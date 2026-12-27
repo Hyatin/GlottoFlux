@@ -46,3 +46,12 @@
 ## 5. 事件最小集
 
 PLAY_REQUESTED, PLAY_STARTED, MEDIA_PROGRESS, ANCHOR_COMPLETED, STEP_COMPLETED, GAP_STARTED, GAP_ENDED, PAUSED, POLICY_REQUESTED, POLICY_APPLIED, POLICY_CANCELED, SEEK_EXPLICIT, REVIEW_ENTER, REVIEW_EXIT, ASSET_MISSING, PLAYBACK_FAILED, CHECKPOINT_SAVED。事件序列由注入宿主及核心逻辑规则产生，墙钟仅诊断。日志记录 ID/版本/原因/区间而非用户全文。P1 review 保存完整主检查点、冻结 F 和义务，独立游标；退出恢复主检查点，新主策略从该检查点应用；异常关闭显式恢复 review 或返回主线。
+
+## 6. I-B-R 媒体边界及 I-C 接口验收
+
+按 [ADR-012](adr/0012-session.md) 执行。I-C 以下项目必须单独实测。
+
+1. 片段只允许在 [startMs,endMs) 发声。旧 owner 在等待、暂停、阻塞、结束、恢复时收到 stop。stop 幂等且只控制匹配 token。连续同资产片段可 handoff(previous, token, slice, rate)，不得重新定位造成断音。适配器须在提交等待期间守住旧终点；无法安全衔接时停止并报告能力或失败。实测解码、丢音、重复、间隙、音高和边界误差。
+2. 按旅程串行提交、串行 await 命令。stop 成功后方可 load/seek/play。任一失败停止剩余批次并回报当前任务错误。交接失败时同时确认旧物理来源停播。过期回调丢弃。事务失败或证据不可信须停播并从最后一致状态恢复暂停。
+3. 每次 load、seek、handoff、缓冲恢复、原位变速后在确认 offset 发送 started。缓冲、跳点、暂停、单独 ended 均不构成曝光。变速前按旧速率提交已确认部分，之后重新确认。progress 的墙钟仅含活动播放时间，单样本和累计均须满足 ADR-012。真实浏览器须结合媒体状态、单调时钟、播放率和连续区间独立采证，测量采样抖动、系统中断、seek 和倍速边界，不能按期望时长倒填。
+4. gap 用活动单调时间增量与预期 revision 驱动。暂停前结算，恢复重新定基，后台睡眠不自动扣减。验证计时器迟到、重入、暂停改参和跨刷新恢复。

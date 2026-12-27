@@ -130,10 +130,18 @@ Policy 的树形中间表示由编译器产生，不需要用户编辑 JSON。�
 
 ## 4. 本地记录及索引
 
-IndexedDB 设计 stores：books、contentVersions、chapters（version+ordinal）、tracks、representations（version+role+kind+range）、assets（digest）、policies、contexts、journeys、checkpoints（journeyId/revision）、storyLedger（journeyId+boundary）、exposures（attemptId+interval）、events（journeyId+sequence, eventId unique）、operations（deviceId+localSequence, operationId unique）、writerLease、settings。元数据与媒体 Blob/静态 fixture 引用分离；同源浏览器存储配额、驱逐、隐私模式必须诊断。交易内仅执行本地数据库操作；外部音频/网络不可宣称同一原子事务。版本迁移保留旧数据或明确拒绝；导出/删除的后续完善不得泄露其他内容。
+IndexedDB 设计 stores：books、contentVersions、chapters（version+ordinal）、tracks、representations（version+role+kind+range）、assets（digest）、policies、contexts、journeys、checkpoints（journeyId/revision）、storyLedger（journeyId+boundary）、exposures（attemptId+interval）、events（journeyId+sequence, eventId unique）、operations（deviceId+journeyId+localSequence, operationId unique）、writerLease、settings。元数据与媒体 Blob/静态 fixture 引用分离；同源浏览器存储配额、驱逐、隐私模式必须诊断。交易内仅执行本地数据库操作；外部音频/网络不可宣称同一原子事务。版本迁移保留旧数据或明确拒绝；导出/删除的后续完善不得泄露其他内容。
 
 首版预置原创 F-A/F-B，禁止把商业小说上传仓库。用户导入阶段需数据授权、删除及生成外发确认；原文、暴露和密钥不进入公开诊断。跨设备操作预留以本地匿名 actor/device ID 为准，不等同账户身份；未来服务建立明确绑定和权限。
 
 ## 5. 一致性边界
 
 持久化校验：F 必须由当前 journey 连续 disposition 推导；不能覆盖相同范围两次；同一事件/attempt 序号去重；一个状态提交对应单调 revision。播放命令只在本地提交后发出；崩溃重放命令可能造成安全重听，不保证物理音频 exactly-once，只保证逻辑提交不重复。资产 digest 不同不得直接续播旧 offset。内容迁移必须显式 anchor 映射及审查，无法映射时保持旧版本。
+
+## 6. I-B-R 执行接口（ADR-012，替代上文对应草图）
+
+运行接口位于 packages/contracts/src/session.ts。SessionScheduler.transition 接收已验证内容窗口、完整 Session v2 和输入。Checkpoint v1 只描述会话的一部分。Session 同时保存内容摘要、上下文、请求及回调水位、启动确认、缓冲、未完成区间的证据和曝光、恢复游标。未知会话版本须拒绝，不从裸 checkpoint 推断。
+
+应用调用 prepareTransaction(book, previous, input, device)，对返回的 row 执行 SessionStore.commit，成功后才能发送命令。事务核对 journey、expectedRevision、writerFence、策略版本唯一性、证据事件及曝光的内容、账本连续性、会话及操作水位，原子写 session、策略、事件、两类账本、操作及 payload。commit 返回 committed、conflict 或 unavailable。load 只返回完整会话，重启另发 restore。validateSession 负责结构和内部一致性；存储层必须另查事实，内存参考实现从合法起点重算并比对写集。禁止将外部会话直接交给 reducer 当作已验证历史。
+
+操作索引按 ADR-012 的设备和旅程联合范围。payload.data.intentVersion=1，含脱敏输入、manifest、策略版本、writerFence 及 eventRefs/storyRefs/exposureRefs。引用需与本地事务记录共同迁移，未来远端协议需显式获取依赖，不承诺单个 payload 可重建全书。compareOperations 区分重复、冲突、独立历史，不合并不同旅程。

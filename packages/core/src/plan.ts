@@ -1,5 +1,5 @@
 import type {
-  ContentManifest,
+  Book,
   Grain,
   Policy,
   Range,
@@ -11,7 +11,7 @@ import type {
 import { validateRange, validateStrategyTree } from '@glottoflux/contracts';
 import { selectPrimary } from './index.ts';
 
-export type Book = Pick<ContentManifest, 'context' | 'content' | 'representations' | 'assets' | 'structures'>;
+export type { Book } from '@glottoflux/contracts';
 export class Block extends Error {
   constructor(
     message: string,

@@ -51,9 +51,10 @@ it('T31–33 T45–46 T53–55 T60 failed CAS, takeover, outbox, replay', async 
   expect(db.snapshot().cp.pending).toBeDefined();
   send({ kind: 'play' });
   const j = db.snapshot().cp.focus!.job;
+  send({ kind: 'media', event: { kind: 'started', token: token(j), sequence: 1, mediaMs: 0 } });
   const e: Input = {
     kind: 'media',
-    event: { kind: 'progress', sequence: 1, token: token(j), fromMs: 0, toMs: 2000, effectiveWallMs: 2000 },
+    event: { kind: 'progress', sequence: 2, token: token(j), fromMs: 0, toMs: 2000, effectiveWallMs: 2000 },
   };
   send(e);
   expect(() => send(e)).toThrow();

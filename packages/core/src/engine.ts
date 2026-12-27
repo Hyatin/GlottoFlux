@@ -1,7 +1,9 @@
 import type {
   Checkpoint,
   Policy,
-  SchedulerInput,
+  Input,
+  Session,
+  SessionScheduler,
   SwitchRequest,
   AudioCommand,
   ExecutionToken,
@@ -11,32 +13,18 @@ import type {
   DomainEvent,
   Range,
 } from '@glottoflux/contracts';
-import { validateCheckpoint, validateSwitchRequest } from '@glottoflux/contracts';
+import {
+  canonical,
+  validateSession,
+  plausible,
+  validateCheckpoint,
+  validateSwitchRequest,
+} from '@glottoflux/contracts';
 import { Block, compile, first, preview, rate, type Book } from './plan.ts';
 
-type Mutable<T> = { -readonly [K in keyof T]: T[K] };
+export type { Input, Session } from '@glottoflux/contracts';
 type Gap = NonNullable<Checkpoint['gap']>;
-export type Session = {
-  schemaVersion: 1;
-  cp: Mutable<Checkpoint>;
-  manifest: string;
-  context: Book['context'];
-  continuous: boolean;
-  sequence: number;
-  intent: number;
-  evidence: string[];
-  problem?: ReturnType<typeof preview> | string;
-  boundaryBlocked?: boolean;
-  buffering?: boolean;
-  deviationMs?: number;
-};
-export type Input =
-  | Exclude<SchedulerInput, { kind: 'play' | 'pause' | 'gap_elapsed' }>
-  | { kind: 'play' | 'pause' | 'retry' }
-  | { kind: 'cancel'; id: string }
-  | { kind: 'elapsed'; ms: number; revision: number }
-  | { kind: 'restore'; runId: string }
-  | { kind: 'continuous'; enabled: boolean };
+export const scheduler: SessionScheduler = { transition: reduce };
 export function initial(b: Book, p: Policy, journeyId: string, runId: string, start = 0): Session {
   compile(p);
   const cp: Checkpoint = {
@@ -55,7 +43,9 @@ export function initial(b: Book, p: Policy, journeyId: string, runId: string, st
   };
   if (!validateCheckpoint(cp, b.content.id, b.content.anchorCount).ok) throw new Block('INVALID_INITIAL');
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
+    started: false,
+    proofs: [],
     cp: structuredClone(cp),
     manifest: b.content.manifestDigest,
     context: structuredClone(b.context),
@@ -70,12 +60,7 @@ export function token(j: Job): ExecutionToken {
   return { runId, epoch, attemptId, logicalId, digest: slice.digest };
 }
 function shape(p: Policy) {
-  return JSON.stringify([
-    p.grain,
-    p.advancement,
-    p.cycleCount,
-    p.steps.map((s) => [s.id, s.selector, s.count]),
-  ]);
+  return canonical([p.grain, p.advancement, p.cycleCount, p.steps.map((s) => [s.id, s.selector, s.count])]);
 }
 function delay(p: Policy, k: Gap['kind'], next: number) {
   switch (k) {
@@ -98,18 +83,12 @@ export function reduce(b: Book, old: Session, input: Input) {
     c = state.cp,
     n = b.content.anchorCount,
     v = b.content.id;
-  if (
-    state.schemaVersion !== 1 ||
-    state.manifest !== b.content.manifestDigest ||
-    JSON.stringify(state.context) !== JSON.stringify(b.context) ||
-    !validateCheckpoint(c, v, n).ok
-  )
-    throw new Block('INCOMPATIBLE_CHECKPOINT');
+  if (!validateSession(old, b)) throw new Block('INCOMPATIBLE_CHECKPOINT');
   const events: DomainEvent[] = [],
     commands: AudioCommand[] = [],
     ledger: StoryLedgerEntry[] = [],
     exposures: Exposure[] = [];
-  const id = () => JSON.stringify([c.journeyId, c.revision, c.eventWatermark]);
+  const id = () => canonical([c.journeyId, c.revision, c.eventWatermark]);
   const record = (kind: string, reason?: string) => {
     const sequence = ++c.eventWatermark;
     events.push({
@@ -127,9 +106,8 @@ export function reduce(b: Book, old: Session, input: Input) {
   };
   c.revision++;
   let running = c.status === 'playing' || c.status === 'gap';
-  const stop = () => {
-    if (c.focus) commands.push({ kind: 'stop', token: token(c.focus.job) });
-  };
+  // The committed input owns the device until the final command batch transfers it.
+  const owner = old.cp.status === 'playing' ? old.cp.focus!.job : undefined;
   function checkFocus() {
     const f = c.focus;
     if (!f) return;
@@ -139,13 +117,20 @@ export function reduce(b: Book, old: Session, input: Input) {
       f.job.stepId !== c.activePolicy.steps[x.stepIndex]?.id ||
       x.cycleIndex !== f.job.cycleIndex ||
       x.repeatIndex !== f.job.repeatIndex ||
-      JSON.stringify(x.range) !== JSON.stringify(f.job.groupRange) ||
+      canonical(x.range) !== canonical(f.job.groupRange) ||
       (f.confirmedMediaMs > f.job.slice.startMs && !state.evidence.length)
     )
       throw new Block('INCONSISTENT_FOCUS');
     const step = c.activePolicy.steps[x.stepIndex]!;
-    const data = first(b, step.selector, f.job.slice.range);
-    if (JSON.stringify(data.slice) !== JSON.stringify(f.job.slice)) throw new Block('ASSET_MISMATCH');
+    const data = first(b, step.selector, { ...x.range, start: f.job.slice.range.start });
+    if (
+      state.proofs.some(
+        (x) =>
+          x.exposure.representationId !== data.r.id || x.exposure.representationVersion !== data.r.version,
+      ) ||
+      canonical(data.slice) !== canonical(f.job.slice)
+    )
+      throw new Block('ASSET_MISMATCH');
     return data.r;
   }
   function start() {
@@ -160,6 +145,7 @@ export function reduce(b: Book, old: Session, input: Input) {
     c.status = running ? 'playing' : 'paused';
     if (!running) return;
     const job = { ...c.focus.job, attemptId: id(), epoch: c.epoch, runId: c.runId };
+    state.started = false;
     delete state.buffering;
     state.sequence = 0;
     c.focus = { ...c.focus, job };
@@ -176,7 +162,7 @@ export function reduce(b: Book, old: Session, input: Input) {
       plan = compile(p);
     const { slice } = first(b, s.selector, { ...x.range, start: at });
     const job: Job = {
-      logicalId: JSON.stringify([
+      logicalId: canonical([
         c.journeyId,
         c.epoch,
         x.range.start,
@@ -224,7 +210,6 @@ export function reduce(b: Book, old: Session, input: Input) {
         state.problem = e.message;
       }
       if (!range) {
-        stop();
         c.status = 'blocked';
         state.boundaryBlocked = !!request;
         record('ASSET_MISSING');
@@ -232,7 +217,6 @@ export function reduce(b: Book, old: Session, input: Input) {
       }
     }
     if (request) {
-      stop();
       if (c.cycle) record('OBLIGATIONS_CANCELED', request.id);
       c.activePolicy = p;
       c.epoch++;
@@ -241,10 +225,13 @@ export function reduce(b: Book, old: Session, input: Input) {
     }
     delete state.problem;
     delete state.boundaryBlocked;
+    delete state.resumeAt;
     delete c.gap;
     delete c.focus;
     delete c.cycle;
-    const evidence = state.evidence;
+    const evidence = state.evidence,
+      proofs = state.proofs;
+    state.proofs = [];
     state.evidence = [];
     if (!range) {
       c.status = 'finished';
@@ -258,11 +245,12 @@ export function reduce(b: Book, old: Session, input: Input) {
       if (
         prior.job.primary &&
         next.job.primary &&
-        JSON.stringify(prior.job.slice) === JSON.stringify(next.job.slice) &&
+        canonical(prior.job.slice) === canonical(next.job.slice) &&
         old.cp.activePolicy.steps[old.cp.cycle!.stepIndex]!.selector.role === p.steps[0]!.selector.role
       ) {
         c.focus = { ...next, confirmedMediaMs: prior.confirmedMediaMs };
         state.evidence = evidence;
+        state.proofs = proofs;
       } else record('SAFE_REPLAY');
     }
     if (unit) wait('unit');
@@ -295,10 +283,29 @@ export function reduce(b: Book, old: Session, input: Input) {
       }
     }
     c.cycle = x;
-    prepare(gap ? x.range.start : end);
-    if (gap) wait(gap);
-    if (c.pending && effective(c.pending) === 'next_anchor') group(c.pending);
-    else start();
+    state.resumeAt = gap ? x.range.start : end;
+    if (c.pending && effective(c.pending) === 'next_anchor') {
+      group(c.pending);
+      // Retain the old delay only when preflight failed and the user may resume the old plan.
+      if (state.boundaryBlocked && gap) wait(gap);
+    } else {
+      if (gap) wait(gap);
+      resume();
+    }
+  }
+  function resume() {
+    try {
+      prepare(state.resumeAt!);
+    } catch (e) {
+      if (!(e instanceof Block)) throw e;
+      c.status = 'blocked';
+      state.problem = e.message;
+      record('ASSET_MISSING', e.message);
+      return;
+    }
+    delete state.resumeAt;
+    delete state.problem;
+    start();
   }
   function disposition(range: Range, kind: StoryLedgerEntry['disposition'], ids: string[]) {
     if (range.start !== c.storyCursor || range.end <= range.start) throw new Block('NON_CONTIGUOUS');
@@ -333,6 +340,7 @@ export function reduce(b: Book, old: Session, input: Input) {
       running = input.kind === 'play';
       record('PLAY_REQUESTED');
       if (state.boundaryBlocked && c.pending) group(c.pending);
+      else if (state.resumeAt !== undefined) resume();
       else if (!c.focus) group();
       else {
         checkFocus();
@@ -341,7 +349,6 @@ export function reduce(b: Book, old: Session, input: Input) {
       break;
     }
     case 'pause':
-      stop();
       c.status = 'paused';
       record('PAUSED');
       break;
@@ -378,12 +385,7 @@ export function reduce(b: Book, old: Session, input: Input) {
         p = r.policy;
       compile(p);
       for (const saved of [c.activePolicy, c.pending?.policy]) {
-        if (
-          saved &&
-          saved.id === p.id &&
-          saved.revision === p.revision &&
-          JSON.stringify(saved) !== JSON.stringify(p)
-        )
+        if (saved && saved.id === p.id && saved.revision === p.revision && canonical(saved) !== canonical(p))
           throw new Block('POLICY_VERSION_CONFLICT');
       }
       if (r.requestSequence <= state.intent) throw new Block('STALE_INTENT');
@@ -403,7 +405,10 @@ export function reduce(b: Book, old: Session, input: Input) {
         const i = c.cycle!.stepIndex,
           j = { ...c.focus.job, rate: rate(p, p.steps[i]!), policyRevision: p.revision };
         c.focus = { ...c.focus, job: j };
-        if (c.status === 'playing') commands.push({ kind: 'rate', token: token(j), rate: j.rate });
+        if (c.status === 'playing') {
+          state.started = false;
+          commands.push({ kind: 'rate', token: token(j), rate: j.rate });
+        }
         if (c.gap) {
           const g = c.gap,
             totalMs = delay(p, g.kind, i),
@@ -433,12 +438,16 @@ export function reduce(b: Book, old: Session, input: Input) {
         !input.reason.trim()
       )
         throw new Block('NEW_JOURNEY_OR_INVALID_SEEK');
-      stop();
+
       c.epoch++;
       delete c.pending;
       delete c.focus;
       delete c.cycle;
       delete c.gap;
+      delete state.resumeAt;
+      delete state.boundaryBlocked;
+      state.evidence = [];
+      state.proofs = [];
       disposition({ contentVersionId: v, start: c.storyCursor, end: input.ordinal }, 'explicit_skip', []);
       group();
       break;
@@ -456,12 +465,13 @@ export function reduce(b: Book, old: Session, input: Input) {
         throw new Block('STALE_CALLBACK');
       state.sequence = e.sequence;
       if (e.kind === 'started' || e.kind === 'buffering') {
+        if (e.kind === 'started' && e.mediaMs !== f.confirmedMediaMs) throw new Block('START_OFFSET');
+        state.started = e.kind === 'started';
         state.buffering = e.kind === 'buffering';
         record(e.kind === 'started' ? 'PLAY_STARTED' : 'BUFFERING');
         break;
       }
       if (e.kind !== 'progress') {
-        stop();
         c.status = e.kind === 'failed' && e.code === 'ASSET_MISSING' ? 'blocked' : 'error';
         record('PLAYBACK_FAILED', e.kind);
         break;
@@ -469,6 +479,8 @@ export function reduce(b: Book, old: Session, input: Input) {
       const j = f.job,
         a = j.slice;
       if (
+        !state.started ||
+        !plausible(e.fromMs, e.toMs, e.effectiveWallMs, j.rate) ||
         state.buffering ||
         e.fromMs !== f.confirmedMediaMs ||
         !Number.isSafeInteger(e.toMs) ||
@@ -478,6 +490,14 @@ export function reduce(b: Book, old: Session, input: Input) {
         e.effectiveWallMs <= 0
       )
         throw new Block('INVALID_EVIDENCE');
+      // Bound cumulative rounding error as well as each sample.
+      let expected = (e.toMs - e.fromMs) / j.rate,
+        observed = e.effectiveWallMs;
+      for (const proof of state.proofs) {
+        expected += (proof.exposure.endMs - proof.exposure.startMs) / proof.rate;
+        observed += proof.exposure.effectiveWallMs;
+      }
+      if (Math.abs(observed - expected) > 2 + 0.05 * expected) throw new Block('INVALID_EVIDENCE');
       const r = checkFocus()!,
         eventId = record('MEDIA_PROGRESS');
       exposures.push({
@@ -494,6 +514,11 @@ export function reduce(b: Book, old: Session, input: Input) {
         review: !j.primary || a.range.end <= c.storyCursor,
       });
       state.evidence.push(eventId);
+      state.proofs.push({
+        event: structuredClone(events.at(-1)!),
+        exposure: structuredClone(exposures.at(-1)!),
+        rate: j.rate,
+      });
       c.focus = { job: j, confirmedMediaMs: e.toMs };
       if (e.toMs === a.endMs) {
         if (j.primary && a.range.start > c.storyCursor) throw new Block('NON_CONTIGUOUS');
@@ -504,14 +529,44 @@ export function reduce(b: Book, old: Session, input: Input) {
             state.evidence,
           );
         state.evidence = [];
+        state.proofs = [];
         advance(a.range.end);
       }
       break;
     }
   }
+  if (c.status !== 'playing') {
+    state.started = false;
+    delete state.buffering;
+  }
+  const next = c.status === 'playing' ? c.focus!.job : undefined;
+  if (owner && next?.attemptId !== owner.attemptId) {
+    const from = owner.slice,
+      to = next?.slice;
+    if (
+      next &&
+      to &&
+      next.epoch === owner.epoch &&
+      input.kind === 'media' &&
+      input.event.kind === 'progress' &&
+      input.event.toMs === from.endMs &&
+      from.assetId === to.assetId &&
+      from.assetVersion === to.assetVersion &&
+      from.digest === to.digest &&
+      from.endMs === to.startMs &&
+      from.range.end === to.range.start
+    ) {
+      commands.splice(0, commands.length, {
+        kind: 'handoff',
+        previous: token(owner),
+        token: token(next),
+        slice: to,
+        rate: next.rate,
+      });
+    } else commands.unshift({ kind: 'stop', token: token(owner) });
+  }
   record('CHECKPOINT_SAVED');
-  const result = validateCheckpoint(c, v, n);
-  if (!result.ok) throw new Block(result.error.code);
+  if (!validateSession(state, b)) throw new Block('INVALID_SESSION');
   return { state, commands, events, ledger, exposures };
 }
 
@@ -530,7 +585,7 @@ export function reread(b: Book, previous: Session, ordinal: number, journeyId: s
   state.cp.eventWatermark = 1;
   const event: DomainEvent = {
     kind: 'SEEK_EXPLICIT',
-    eventId: JSON.stringify([journeyId, 0, 1]),
+    eventId: canonical([journeyId, 0, 1]),
     journeyId,
     sequence: 1,
     runId,
@@ -546,7 +601,7 @@ export function coverage(rows: readonly Exposure[]) {
     totalMs = 0,
     uniqueMs = 0;
   for (const x of rows) {
-    const key = JSON.stringify([x.role, x.representationId, x.representationVersion, x.assetDigest]);
+    const key = canonical([x.role, x.representationId, x.representationVersion, x.assetDigest]);
     const stream = streams.get(key) ?? [];
     stream.push(x);
     streams.set(key, stream);

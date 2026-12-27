@@ -51,7 +51,21 @@ function run(policy = p, start = 0, book = b) {
     return o;
   };
   send({ kind: 'play' });
+  function confirm() {
+    const f = state.cp.focus;
+    if (f && state.cp.status === 'playing' && !state.started && !state.buffering)
+      send({
+        kind: 'media',
+        event: {
+          kind: 'started',
+          token: token(f.job),
+          sequence: state.sequence + 1,
+          mediaMs: f.confirmedMediaMs,
+        },
+      });
+  }
   return {
+    confirm,
     send,
     get cp() {
       return state.cp;
@@ -59,12 +73,14 @@ function run(policy = p, start = 0, book = b) {
     get state() {
       return state;
     },
-    step: (to?: number) =>
-      send(
+    step: (to?: number) => {
+      confirm();
+      return send(
         state.cp.gap
           ? { kind: 'elapsed', revision: state.cp.revision, ms: 60000 }
           : progress(state, to, state.sequence + 1),
-      ),
+      );
+    },
     change: (
       policy: Policy,
       when: SwitchRequest['when'] = 'now',
@@ -215,10 +231,11 @@ it('T16 T21 seeded policy and callback replay', () => {
           rand(2) ? 'now' : 'next_anchor',
         );
       } else {
+        a.confirm();
         const before = a.state;
         const input: Input = a.cp.gap
           ? { kind: 'elapsed', ms: 60000, revision: a.cp.revision }
-          : progress(before);
+          : progress(before, undefined, before.sequence + 1);
         const o = a.send(input);
         expect(reduce(b, before, input)).toEqual(o);
         if (o.ledger.length) expect(o.ledger[0]?.range.start).toBe(f);
@@ -312,6 +329,7 @@ it('T06 T08 T13 T14 T16 T22 T38 cancel from summary, no phantom jobs', () => {
 });
 it('T15 T20 T51 same attempt duplicates, invalid progress and stale timer', () => {
   const a = run(para);
+  a.confirm();
   const first = progress(a.state, 500, 2);
   a.send(first);
   expect(() => a.send(first)).toThrow();

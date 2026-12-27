@@ -27,6 +27,7 @@ export type MediaEvent = Readonly<
   {kind: 'failed'; token: ExecutionToken; sequence: number; code: string}
 >;
 export type AudioCommand = Readonly<
+  {kind: 'handoff'; previous: ExecutionToken; token: ExecutionToken; slice: MediaSlice; rate:number} |
   {kind: 'load'; token: ExecutionToken; slice: MediaSlice; rate: number} |
   {kind: 'play' | 'pause' | 'stop'; token: ExecutionToken} |
   {kind: 'seek'; token: ExecutionToken; mediaMs: number} |
@@ -53,12 +54,14 @@ export type SchedulerOutput = Readonly<{
   checkpoint: Checkpoint; commands: readonly AudioCommand[]; ledger: readonly StoryLedgerEntry[];
   exposures: readonly Exposure[]; events: readonly DomainEvent[]; operations: readonly OperationEnvelope[]; operationPayloads: readonly OperationPayload[];
 }>;
+/** @deprecated I-A only. Use SessionScheduler. */
 export interface Scheduler {
   transition(checkpoint: Checkpoint, window: ContentWindow, input: SchedulerInput): Result<SchedulerOutput>;
 }
 export interface PartitionPlanner {
   next(window: ContentWindow, start: number, grain: Grain, policy: Policy): Result<Range>;
 }
+/** @deprecated I-A only. Use SessionTransaction. */
 export type CommitTransaction = Readonly<{
   journeyId: Id; expectedRevision: number; expectedWriterFence: number;
   checkpoint: Checkpoint; ledger: readonly StoryLedgerEntry[]; exposures: readonly Exposure[];
@@ -67,6 +70,7 @@ export type CommitTransaction = Readonly<{
 export type CommitResult = Readonly<
   {kind: 'committed'; revision: number} | {kind: 'conflict' | 'unavailable'; reason: string}
 >;
+/** @deprecated I-A only. Use SessionStore. */
 export interface CheckpointStore {
   load(journeyId: Id): Promise<Result<Checkpoint | null>>;
   commit(transaction: CommitTransaction): Promise<CommitResult>;
