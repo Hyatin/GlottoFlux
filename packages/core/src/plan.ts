@@ -1,0 +1,106 @@
+import type {ContentManifest,Grain,Policy,Range,Selector,Resolution,StrategyNode,Step} from '@glottoflux/contracts'
+import {validateRange,validateStrategyTree} from '@glottoflux/contracts'
+import {selectPrimary} from './index.ts'
+
+export type Book=Pick<ContentManifest,'context'|'content'|'representations'|'assets'|'structures'>
+export class Block extends Error {
+ constructor(message:string,readonly requested?:Range,readonly candidate?:Range){super(message)}
+}
+export function compile(p:Policy){
+ const primary=selectPrimary(p)
+ if(!primary.ok)throw new Block(primary.error.code)
+ const id=primary.value.stepId
+ if(!id)throw new Block('REVIEW_ONLY')
+ const tree:StrategyNode={kind:'partition',grain:p.grain,child:{kind:'repeat',gap:'cycle',count:p.cycleCount,child:{
+ kind:'sequence',children:p.steps.map(step=>({kind:'repeat',gap:'repeat',count:step.count,child:{
+ kind:'play',step,intent:step.id===id?'primary_candidate':'nonadvancing'}}))}}}
+ const check=validateStrategyTree(tree)
+ if(!check.ok)throw new Block(check.error.code)
+ return {tree,id,disposition:primary.value.disposition}
+}
+export function rate(p:Policy,s:Step){return s.rate??(s.selector.role==='target_full'?p.rates.target:p.rates.native)??p.rates.default}
+
+// Resolve just one evidence block. Inputs come from verified immutable chapter manifests.
+export function first(b:Book,s:Selector,q:Range){
+ const c=b.context
+ if(c.contentVersionId!==b.content.id||!validateRange(q,b.content.id,b.content.anchorCount).ok)throw new Block('incompatible',q)
+ let failure=new Block('missing_representation',q)
+ for(const r of b.representations){
+ if(r.role!==s.role||r.kind!==(s.role==='native_support'?s.supportKind:'full')||r.range.start>q.start||r.range.end<=q.start)continue
+ if(r.quality!=='reviewed'||r.range.contentVersionId!==c.contentVersionId||(s.representationVersion&&s.representationVersion!==r.version)||
+ (r.role!=='native_support'&&r.trackVersion!==(r.role==='target_full'?c.targetTrackVersion:c.nativeTrackVersion))||
+ r.contextRanges.some(x=>x.end>q.end)){failure=new Block('incompatible',q);continue}
+ failure=new Block('missing_audio',q)
+ for(const a of b.assets){
+ if(a.representationId!==r.id)continue
+ if(a.contentVersionId!==c.contentVersionId||a.representationVersion!==r.version||a.textDigest!==r.textDigest||
+ !Number.isSafeInteger(a.durationMs)||a.durationMs<=0){failure=new Block('incompatible',q);continue}
+ const cuts=a.boundaries.filter(x=>x.status==='trusted')
+ const lo=cuts.findLast(x=>x.ordinal<=q.start),hi=cuts.find(x=>x.ordinal>q.start)
+ if(!lo||!hi||lo.ordinal!==q.start||hi.ordinal>q.end||hi.mediaMs<=lo.mediaMs||hi.mediaMs>a.durationMs){
+ failure=new Block('unsafe_boundary',q,lo&&hi?{...q,start:lo.ordinal,end:hi.ordinal}:undefined);continue}
+ return {r,slice:{assetId:a.id,assetVersion:a.version,digest:a.mediaDigest,range:{...q,end:hi.ordinal},startMs:lo.mediaMs,endMs:hi.mediaMs}}
+ }
+ }
+ throw failure
+}
+export function resolve(b:Book,s:Selector,q:Range):Resolution{
+ const representations=[],slices=[]
+ try{
+ let start=q.start
+ do{
+ const {r,slice}=first(b,s,{...q,start})
+ representations.push(r);slices.push(slice);start=slice.range.end
+ }while(start<q.end)
+ return {kind:'ready',representations,slices}
+ }catch(e){
+ if(!(e instanceof Block))throw e
+ return {kind:e.message.startsWith('missing')?'missing':e.message==='unsafe_boundary'?'unsafe_boundary':'incompatible',reason:e.message,requested:q,...(e.candidate?{candidate:e.candidate}:{})}
+ }
+}
+export function partition(b:Book,start:number,g:Grain){
+ const at=(kind:string,i:number)=>{
+ const x=b.structures.find(x=>x.kind===kind&&x.range.start<=i&&i<x.range.end)
+ if(!x||x.range.contentVersionId!==b.content.id)throw new Block('missing_'+kind)
+ return x.range.end
+ }
+ const cap=at('chapter',start)
+ const range=(end:number)=>({contentVersionId:b.content.id,start,end:Math.min(end,cap)})
+ if(g.kind==='count'){
+ if(!Number.isInteger(g.sentences)||g.sentences<1||g.sentences>1000)throw new Block('COUNT')
+ let i=start
+ for(let n=0;n<g.sentences&&i<cap;n++)i=at('sentence',i)
+ return range(i)
+ }
+ if(g.kind!=='duration')return range(at(g.kind,start))
+ if(!Number.isInteger(g.targetMs)||g.targetMs<1000||g.targetMs>3600000)throw new Block('DURATION')
+ let ms=0,i=start,best=start,diff=Infinity,strength=0
+ while(i<cap){
+ const {slice}=first(b,{role:'target_full'},{...range(cap),start:i})
+ ms+=slice.endMs-slice.startMs;i=slice.range.end
+ const score=b.structures.reduce((n,x)=>x.range.end===i?Math.max(n,x.kind==='paragraph'?3:x.kind==='sentence'?2:x.kind==='phrase'?1:0):n,0)
+ if(!score&&i!==cap)continue
+ const d=Math.abs(ms-g.targetMs)
+ if(d<diff||d===diff&&score>strength){best=i;diff=d;strength=score}
+ if(ms>=g.targetMs)break
+ }
+ return range(best)
+}
+export function preview(b:Book,p:Policy,f:number,prefix?:Range){
+ compile(p)
+ const requested=partition(b,f,p.grain)
+ if(prefix&&(prefix.end!==f||prefix.start>=f||prefix.contentVersionId!==requested.contentVersionId||
+ partition(b,prefix.start,{kind:'chapter'}).end<=f))throw new Block('INVALID_PREFIX')
+ const actual=prefix?{...requested,start:prefix.start}:requested
+ const failures=[]
+ for(const s of p.steps){
+ try{
+ let start=actual.start
+ while(start<actual.end)start=first(b,s.selector,{...actual,start}).slice.range.end
+ }catch(e){
+ if(!(e instanceof Block))throw e
+ failures.push({step:s.id,reason:e.message,candidate:e.candidate})
+ }
+ }
+ return {requested,actual,failures}
+}

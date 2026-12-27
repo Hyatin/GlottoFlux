@@ -14,3 +14,4 @@ export function selectPrimary(policy: unknown): Result<PrimarySelection> {
   const disposition = step.selector.role === 'target_full' ? 'full_target' : step.selector.role === 'native_full' ? 'full_native' : 'reduced';
   return {ok:true,value:{stepId:step.id,disposition}};
 }
+export * from './plan.ts'
