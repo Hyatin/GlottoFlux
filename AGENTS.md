@@ -22,3 +22,5 @@ Read README.md, docs/BASELINE.md, docs/PROJECT_CHARTER.md, docs/REQUIREMENTS.md 
 - Commit small coherent changes; do not push unrelated changes. Respect branch and owner instructions. Before changing confirmed principles request owner decision.
 
 Current baseline: 0.2.0-baseline (documentation, not an application version). Phase I-A implementation evidence: docs/evidence/PHASE_I_A.md. Read it before I-B; do not mark the I-A Raspberry Pi/platform gate passed without actual evidence.
+
+I-B-R review baseline: read docs/adr/0012-session.md and docs/evidence/PHASE_I_B_REVIEW.md. Use Session v2 transactions, never restore a bare Checkpoint. Preserve R01–R09 tests, started evidence, token ownership and device + journey sequence scope. I-C requires owner authorization and the hardware/host checks in RUNTIME_SPECIFICATION §6.
