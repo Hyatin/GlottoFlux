@@ -1,0 +1,18 @@
+import type { CheckpointStore, Clock, IdFactory, OutboxPort, ContentRepository, RepresentationResolver, MediaRepository, AudioAdapter, EventSink, Scheduler, SyncPort, WriterLeasePort, PlaybackSnapshot, Policy, Result, SwitchRequest } from '@glottoflux/contracts';
+/** Composition boundary: no concrete scheduler or DB selected in I-A. */
+export interface ApplicationPorts {
+  readonly content: ContentRepository; readonly resolver: RepresentationResolver;
+  readonly media: MediaRepository; readonly audio: AudioAdapter; readonly scheduler: Scheduler;
+  readonly clock: Clock; readonly ids: IdFactory; readonly outbox: OutboxPort; readonly checkpoints: CheckpointStore; readonly events: EventSink;
+  readonly sync: SyncPort; readonly writerLease: WriterLeasePort;
+}
+/** UI can issue intents, never write the story cursor directly. I-B implements the coordinator. */
+export interface PlaybackController {
+  subscribe(listener: (snapshot: PlaybackSnapshot) => void): () => void;
+  play(): Promise<Result<void>>;
+  pause(): Promise<Result<void>>;
+  requestPolicy(request: SwitchRequest): Promise<Result<void>>;
+  cancelPending(requestId: string): Promise<Result<void>>;
+  preview(policy: Policy): Promise<Result<PlaybackSnapshot>>;
+  seekExplicit(ordinal: number, reason: string): Promise<Result<void>>;
+}

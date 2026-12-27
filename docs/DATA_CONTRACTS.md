@@ -1,5 +1,6 @@
 # 数据契约 · Data Contracts
 > GF-DATA · 0.2.0-baseline · 2026-12-27 · 规范性设计，未实现。
+> I-A 已实现的契约子集及新增分页/事务接口见 [ADR-010](adr/0010-contracts-implementation.md) 和 [实施证据](evidence/PHASE_I_A.md)；下列原始基线草图不代表完整运行时已实现。
 
 ## 1. 标识、版本与坐标
 

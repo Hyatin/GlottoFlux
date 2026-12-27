@@ -21,4 +21,4 @@ Read README.md, docs/BASELINE.md, docs/PROJECT_CHARTER.md, docs/REQUIREMENTS.md 
 - For each milestone provide change summary, paths, command results, test evidence, known limitations, ADR changes and exact commit if committed. Do not create release tags or deploy from a docs-only change.
 - Commit small coherent changes; do not push unrelated changes. Respect branch and owner instructions. Before changing confirmed principles request owner decision.
 
-Current baseline: 0.2.0-baseline (documentation, not an application version). First implementation task: Phase I-A.
+Current baseline: 0.2.0-baseline (documentation, not an application version). Phase I-A implementation evidence: docs/evidence/PHASE_I_A.md. Read it before I-B; do not mark the I-A Raspberry Pi/platform gate passed without actual evidence.

@@ -1,0 +1,2150 @@
+{
+  "schemaVersion": 1,
+  "fixtureId": "F-A-unaligned",
+  "mediaAvailability": "virtual_only",
+  "manifest": {
+    "schemaVersion": 1,
+    "source": {
+      "id": "fa-source-v1",
+      "bookId": "fa-book",
+      "language": "zh-Hans",
+      "digest": "sha256:f818b678c3e95be25f3b5f156ff7e5b5c7dc18d17197099f67d66868e8e96cb1",
+      "textRef": "source-text",
+      "provenanceRef": "original-fixture-20261227",
+      "rightsRef": "project-authored-test-text"
+    },
+    "content": {
+      "id": "fa-cv1",
+      "bookId": "fa-book",
+      "sourceDocumentId": "fa-source-v1",
+      "sourceLanguage": "zh-Hans",
+      "anchorCount": 12,
+      "chapterIndex": "chapters-v1",
+      "manifestDigest": "sha256:39e99fb63921b82adb539f210caafdd21a3d4fe3c2caa7c0711d362330f4af83"
+    },
+    "anchors": [
+      {
+        "id": "a00",
+        "ordinal": 0,
+        "chapterId": "chapter-0",
+        "sourceLocator": {
+          "kind": "unicode_code_point",
+          "start": 0,
+          "end": 16
+        }
+      },
+      {
+        "id": "a01",
+        "ordinal": 1,
+        "chapterId": "chapter-0",
+        "sourceLocator": {
+          "kind": "unicode_code_point",
+          "start": 17,
+          "end": 37
+        }
+      },
+      {
+        "id": "a02",
+        "ordinal": 2,
+        "chapterId": "chapter-0",
+        "sourceLocator": {
+          "kind": "unicode_code_point",
+          "start": 38,
+          "end": 54
+        }
+      },
+      {
+        "id": "a03",
+        "ordinal": 3,
+        "chapterId": "chapter-0",
+        "sourceLocator": {
+          "kind": "unicode_code_point",
+          "start": 55,
+          "end": 63
+        }
+      },
+      {
+        "id": "a04",
+        "ordinal": 4,
+        "chapterId": "chapter-0",
+        "sourceLocator": {
+          "kind": "unicode_code_point",
+          "start": 64,
+          "end": 77
+        }
+      },
+      {
+        "id": "a05",
+        "ordinal": 5,
+        "chapterId": "chapter-0",
+        "sourceLocator": {
+          "kind": "unicode_code_point",
+          "start": 78,
+          "end": 92
+        }
+      },
+      {
+        "id": "a06",
+        "ordinal": 6,
+        "chapterId": "chapter-1",
+        "sourceLocator": {
+          "kind": "unicode_code_point",
+          "start": 93,
+          "end": 102
+        }
+      },
+      {
+        "id": "a07",
+        "ordinal": 7,
+        "chapterId": "chapter-1",
+        "sourceLocator": {
+          "kind": "unicode_code_point",
+          "start": 103,
+          "end": 116
+        }
+      },
+      {
+        "id": "a08",
+        "ordinal": 8,
+        "chapterId": "chapter-1",
+        "sourceLocator": {
+          "kind": "unicode_code_point",
+          "start": 117,
+          "end": 131
+        }
+      },
+      {
+        "id": "a09",
+        "ordinal": 9,
+        "chapterId": "chapter-1",
+        "sourceLocator": {
+          "kind": "unicode_code_point",
+          "start": 132,
+          "end": 142
+        }
+      },
+      {
+        "id": "a10",
+        "ordinal": 10,
+        "chapterId": "chapter-1",
+        "sourceLocator": {
+          "kind": "unicode_code_point",
+          "start": 143,
+          "end": 156
+        }
+      },
+      {
+        "id": "a11",
+        "ordinal": 11,
+        "chapterId": "chapter-1",
+        "sourceLocator": {
+          "kind": "unicode_code_point",
+          "start": 157,
+          "end": 171
+        }
+      }
+    ],
+    "structures": [
+      {
+        "id": "sentence-0",
+        "kind": "sentence",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 0,
+          "end": 1
+        }
+      },
+      {
+        "id": "sentence-1",
+        "kind": "sentence",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 1,
+          "end": 2
+        }
+      },
+      {
+        "id": "sentence-2",
+        "kind": "sentence",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 2,
+          "end": 3
+        }
+      },
+      {
+        "id": "sentence-3",
+        "kind": "sentence",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 3,
+          "end": 4
+        }
+      },
+      {
+        "id": "sentence-4",
+        "kind": "sentence",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 4,
+          "end": 5
+        }
+      },
+      {
+        "id": "sentence-5",
+        "kind": "sentence",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 5,
+          "end": 6
+        }
+      },
+      {
+        "id": "sentence-6",
+        "kind": "sentence",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 6,
+          "end": 7
+        }
+      },
+      {
+        "id": "sentence-7",
+        "kind": "sentence",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 7,
+          "end": 8
+        }
+      },
+      {
+        "id": "sentence-8",
+        "kind": "sentence",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 8,
+          "end": 9
+        }
+      },
+      {
+        "id": "sentence-9",
+        "kind": "sentence",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 9,
+          "end": 10
+        }
+      },
+      {
+        "id": "sentence-10",
+        "kind": "sentence",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 10,
+          "end": 11
+        }
+      },
+      {
+        "id": "sentence-11",
+        "kind": "sentence",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 11,
+          "end": 12
+        }
+      },
+      {
+        "id": "chapter-0",
+        "kind": "chapter",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 0,
+          "end": 6
+        }
+      },
+      {
+        "id": "chapter-1",
+        "kind": "chapter",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 6,
+          "end": 12
+        }
+      },
+      {
+        "id": "paragraph-0",
+        "kind": "paragraph",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 0,
+          "end": 3
+        }
+      },
+      {
+        "id": "semantic-0",
+        "kind": "semantic",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 0,
+          "end": 3
+        }
+      },
+      {
+        "id": "paragraph-1",
+        "kind": "paragraph",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 3,
+          "end": 6
+        }
+      },
+      {
+        "id": "semantic-1",
+        "kind": "semantic",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 3,
+          "end": 6
+        }
+      },
+      {
+        "id": "paragraph-2",
+        "kind": "paragraph",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 6,
+          "end": 9
+        }
+      },
+      {
+        "id": "semantic-2",
+        "kind": "semantic",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 6,
+          "end": 9
+        }
+      },
+      {
+        "id": "paragraph-3",
+        "kind": "paragraph",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 9,
+          "end": 12
+        }
+      },
+      {
+        "id": "semantic-3",
+        "kind": "semantic",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 9,
+          "end": 12
+        }
+      }
+    ],
+    "tracks": [
+      {
+        "id": "target_full",
+        "version": "target_full-unaligned-v1",
+        "contentVersionId": "fa-cv1",
+        "language": "en-GB",
+        "role": "target_full",
+        "representationIndex": "target_full-index"
+      },
+      {
+        "id": "native_full",
+        "version": "native_full-unaligned-v1",
+        "contentVersionId": "fa-cv1",
+        "language": "zh-Hans",
+        "role": "native_full",
+        "representationIndex": "native_full-index"
+      }
+    ],
+    "representations": [
+      {
+        "id": "target_full-full-0-3",
+        "version": "target_full-full-0-3-unaligned-v1",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 0,
+          "end": 3
+        },
+        "language": "en-GB",
+        "role": "target_full",
+        "kind": "full",
+        "trackVersion": "target_full-unaligned-v1",
+        "textRef": "target_full-full-0-3-txt",
+        "textDigest": "sha256:6c8072c2b3f4a4a34d4d835938e82e2c5123754dbd6f68b666d050232cf7dfd7",
+        "quality": "reviewed",
+        "coverageKind": "full",
+        "provenanceRef": "original-fixture-authored",
+        "contextRanges": [],
+        "spans": [
+          {
+            "id": "target_full-full-0-3-span-0",
+            "start": 0,
+            "end": 66,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 0,
+              "end": 1
+            }
+          },
+          {
+            "id": "target_full-full-0-3-span-1",
+            "start": 67,
+            "end": 85,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 1,
+              "end": 2
+            }
+          },
+          {
+            "id": "target_full-full-0-3-span-2",
+            "start": 86,
+            "end": 111,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 1,
+              "end": 2
+            }
+          },
+          {
+            "id": "target_full-full-0-3-span-3",
+            "start": 112,
+            "end": 162,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 2,
+              "end": 3
+            }
+          }
+        ]
+      },
+      {
+        "id": "target_full-full-3-6",
+        "version": "target_full-full-3-6-unaligned-v1",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 3,
+          "end": 6
+        },
+        "language": "en-GB",
+        "role": "target_full",
+        "kind": "full",
+        "trackVersion": "target_full-unaligned-v1",
+        "textRef": "target_full-full-3-6-txt",
+        "textDigest": "sha256:edd84fc00d8f2b413cc89f95f5234f0d3494854670c24cae1a166e8d99729152",
+        "quality": "reviewed",
+        "coverageKind": "full",
+        "provenanceRef": "original-fixture-authored",
+        "contextRanges": [],
+        "spans": [
+          {
+            "id": "target_full-full-3-6-span-0",
+            "start": 0,
+            "end": 76,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 3,
+              "end": 5
+            }
+          },
+          {
+            "id": "target_full-full-3-6-span-1",
+            "start": 77,
+            "end": 132,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 5,
+              "end": 6
+            }
+          }
+        ]
+      },
+      {
+        "id": "target_full-full-6-9",
+        "version": "target_full-full-6-9-unaligned-v1",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 6,
+          "end": 9
+        },
+        "language": "en-GB",
+        "role": "target_full",
+        "kind": "full",
+        "trackVersion": "target_full-unaligned-v1",
+        "textRef": "target_full-full-6-9-txt",
+        "textDigest": "sha256:6677e80a61944b6838b28cf16b3dbc7c95c49f1f433deaf688e97f532361869f",
+        "quality": "reviewed",
+        "coverageKind": "full",
+        "provenanceRef": "original-fixture-authored",
+        "contextRanges": [],
+        "spans": [
+          {
+            "id": "target_full-full-6-9-span-0",
+            "start": 0,
+            "end": 42,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 6,
+              "end": 7
+            }
+          },
+          {
+            "id": "target_full-full-6-9-span-1",
+            "start": 43,
+            "end": 78,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 7,
+              "end": 8
+            }
+          },
+          {
+            "id": "target_full-full-6-9-span-2",
+            "start": 79,
+            "end": 141,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 8,
+              "end": 9
+            }
+          }
+        ]
+      },
+      {
+        "id": "target_full-full-9-12",
+        "version": "target_full-full-9-12-unaligned-v1",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 9,
+          "end": 12
+        },
+        "language": "en-GB",
+        "role": "target_full",
+        "kind": "full",
+        "trackVersion": "target_full-unaligned-v1",
+        "textRef": "target_full-full-9-12-txt",
+        "textDigest": "sha256:04596d0a95a8102a6b0e39141d2b202b6b64e745b2587a63a78d3de3cf9bb646",
+        "quality": "reviewed",
+        "coverageKind": "full",
+        "provenanceRef": "original-fixture-authored",
+        "contextRanges": [],
+        "spans": [
+          {
+            "id": "target_full-full-9-12-span-0",
+            "start": 0,
+            "end": 43,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 9,
+              "end": 10
+            }
+          },
+          {
+            "id": "target_full-full-9-12-span-1",
+            "start": 44,
+            "end": 81,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 10,
+              "end": 11
+            }
+          },
+          {
+            "id": "target_full-full-9-12-span-2",
+            "start": 82,
+            "end": 136,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 11,
+              "end": 12
+            }
+          }
+        ]
+      },
+      {
+        "id": "native_full-full-0-3",
+        "version": "native_full-full-0-3-unaligned-v1",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 0,
+          "end": 3
+        },
+        "language": "zh-Hans",
+        "role": "native_full",
+        "kind": "full",
+        "trackVersion": "native_full-unaligned-v1",
+        "textRef": "native_full-full-0-3-txt",
+        "textDigest": "sha256:7890646ae4911dd3400e754b85c2d0aac68dd831e0485dc46e62f86911ea5898",
+        "quality": "reviewed",
+        "coverageKind": "full",
+        "provenanceRef": "original-fixture-authored",
+        "contextRanges": [],
+        "spans": [
+          {
+            "id": "native_full-full-0-3-span-0",
+            "start": 0,
+            "end": 16,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 0,
+              "end": 1
+            }
+          },
+          {
+            "id": "native_full-full-0-3-span-1",
+            "start": 17,
+            "end": 37,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 1,
+              "end": 2
+            }
+          },
+          {
+            "id": "native_full-full-0-3-span-2",
+            "start": 38,
+            "end": 54,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 2,
+              "end": 3
+            }
+          }
+        ]
+      },
+      {
+        "id": "native_full-full-3-6",
+        "version": "native_full-full-3-6-unaligned-v1",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 3,
+          "end": 6
+        },
+        "language": "zh-Hans",
+        "role": "native_full",
+        "kind": "full",
+        "trackVersion": "native_full-unaligned-v1",
+        "textRef": "native_full-full-3-6-txt",
+        "textDigest": "sha256:16f1afeb03911779fa1c43cf749d08cd8c891db22fc0d5d294d9964f5636e6c1",
+        "quality": "reviewed",
+        "coverageKind": "full",
+        "provenanceRef": "original-fixture-authored",
+        "contextRanges": [],
+        "spans": [
+          {
+            "id": "native_full-full-3-6-span-0",
+            "start": 0,
+            "end": 8,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 3,
+              "end": 4
+            }
+          },
+          {
+            "id": "native_full-full-3-6-span-1",
+            "start": 9,
+            "end": 22,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 4,
+              "end": 5
+            }
+          },
+          {
+            "id": "native_full-full-3-6-span-2",
+            "start": 23,
+            "end": 37,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 5,
+              "end": 6
+            }
+          }
+        ]
+      },
+      {
+        "id": "native_full-full-6-9",
+        "version": "native_full-full-6-9-unaligned-v1",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 6,
+          "end": 9
+        },
+        "language": "zh-Hans",
+        "role": "native_full",
+        "kind": "full",
+        "trackVersion": "native_full-unaligned-v1",
+        "textRef": "native_full-full-6-9-txt",
+        "textDigest": "sha256:24e4b4f48a0745bb90cc3ea5fece1684c9b69454e049e37062eebb263f7612d0",
+        "quality": "reviewed",
+        "coverageKind": "full",
+        "provenanceRef": "original-fixture-authored",
+        "contextRanges": [],
+        "spans": [
+          {
+            "id": "native_full-full-6-9-span-0",
+            "start": 0,
+            "end": 9,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 6,
+              "end": 7
+            }
+          },
+          {
+            "id": "native_full-full-6-9-span-1",
+            "start": 10,
+            "end": 23,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 7,
+              "end": 8
+            }
+          },
+          {
+            "id": "native_full-full-6-9-span-2",
+            "start": 24,
+            "end": 38,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 8,
+              "end": 9
+            }
+          }
+        ]
+      },
+      {
+        "id": "native_full-full-9-12",
+        "version": "native_full-full-9-12-unaligned-v1",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 9,
+          "end": 12
+        },
+        "language": "zh-Hans",
+        "role": "native_full",
+        "kind": "full",
+        "trackVersion": "native_full-unaligned-v1",
+        "textRef": "native_full-full-9-12-txt",
+        "textDigest": "sha256:d7b385ec8e7357c0bc74e41a425f81fac990d9721db0b3e9ad1be44756b28444",
+        "quality": "reviewed",
+        "coverageKind": "full",
+        "provenanceRef": "original-fixture-authored",
+        "contextRanges": [],
+        "spans": [
+          {
+            "id": "native_full-full-9-12-span-0",
+            "start": 0,
+            "end": 10,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 9,
+              "end": 10
+            }
+          },
+          {
+            "id": "native_full-full-9-12-span-1",
+            "start": 11,
+            "end": 24,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 10,
+              "end": 11
+            }
+          },
+          {
+            "id": "native_full-full-9-12-span-2",
+            "start": 25,
+            "end": 39,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 11,
+              "end": 12
+            }
+          }
+        ]
+      },
+      {
+        "id": "native_support-simplified-0-1",
+        "version": "native_support-simplified-0-1-unaligned-v1",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 0,
+          "end": 1
+        },
+        "language": "zh-Hans",
+        "role": "native_support",
+        "kind": "simplified",
+        "textRef": "native_support-simplified-0-1-txt",
+        "textDigest": "sha256:46b283462ddc5d2c42b3785a241e0cd4b1037a138cd7beb2520cecdbfa3b902d",
+        "quality": "reviewed",
+        "coverageKind": "reduced",
+        "provenanceRef": "original-fixture-authored",
+        "contextRanges": [],
+        "spans": [
+          {
+            "id": "native_support-simplified-0-1-span-0",
+            "start": 0,
+            "end": 8,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 0,
+              "end": 1
+            }
+          }
+        ]
+      },
+      {
+        "id": "native_support-simplified-1-2",
+        "version": "native_support-simplified-1-2-unaligned-v1",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 1,
+          "end": 2
+        },
+        "language": "zh-Hans",
+        "role": "native_support",
+        "kind": "simplified",
+        "textRef": "native_support-simplified-1-2-txt",
+        "textDigest": "sha256:ca40d9ec2f9f2b6078046e390cc84d25a0bdff7e69ebaa8270941900b9cb0b75",
+        "quality": "reviewed",
+        "coverageKind": "reduced",
+        "provenanceRef": "original-fixture-authored",
+        "contextRanges": [],
+        "spans": [
+          {
+            "id": "native_support-simplified-1-2-span-0",
+            "start": 0,
+            "end": 9,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 1,
+              "end": 2
+            }
+          }
+        ]
+      },
+      {
+        "id": "native_support-simplified-2-3",
+        "version": "native_support-simplified-2-3-unaligned-v1",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 2,
+          "end": 3
+        },
+        "language": "zh-Hans",
+        "role": "native_support",
+        "kind": "simplified",
+        "textRef": "native_support-simplified-2-3-txt",
+        "textDigest": "sha256:a83960499c2d74dfb61cd039cd81c0f88b8108591c4574a804b9abed1a56ee4c",
+        "quality": "reviewed",
+        "coverageKind": "reduced",
+        "provenanceRef": "original-fixture-authored",
+        "contextRanges": [],
+        "spans": [
+          {
+            "id": "native_support-simplified-2-3-span-0",
+            "start": 0,
+            "end": 8,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 2,
+              "end": 3
+            }
+          }
+        ]
+      },
+      {
+        "id": "native_support-simplified-3-4",
+        "version": "native_support-simplified-3-4-unaligned-v1",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 3,
+          "end": 4
+        },
+        "language": "zh-Hans",
+        "role": "native_support",
+        "kind": "simplified",
+        "textRef": "native_support-simplified-3-4-txt",
+        "textDigest": "sha256:9fe4b26d0e52c313b968aa6077967252d71ee9c998e692020e70acbb1458bb2b",
+        "quality": "reviewed",
+        "coverageKind": "reduced",
+        "provenanceRef": "original-fixture-authored",
+        "contextRanges": [],
+        "spans": [
+          {
+            "id": "native_support-simplified-3-4-span-0",
+            "start": 0,
+            "end": 5,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 3,
+              "end": 4
+            }
+          }
+        ]
+      },
+      {
+        "id": "native_support-simplified-4-5",
+        "version": "native_support-simplified-4-5-unaligned-v1",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 4,
+          "end": 5
+        },
+        "language": "zh-Hans",
+        "role": "native_support",
+        "kind": "simplified",
+        "textRef": "native_support-simplified-4-5-txt",
+        "textDigest": "sha256:fe2807856ee88a1ec6c8ae7e7a3ef8fbe234e152ed5f4ac32d9e149660cb812e",
+        "quality": "reviewed",
+        "coverageKind": "reduced",
+        "provenanceRef": "original-fixture-authored",
+        "contextRanges": [],
+        "spans": [
+          {
+            "id": "native_support-simplified-4-5-span-0",
+            "start": 0,
+            "end": 6,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 4,
+              "end": 5
+            }
+          }
+        ]
+      },
+      {
+        "id": "native_support-simplified-5-6",
+        "version": "native_support-simplified-5-6-unaligned-v1",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 5,
+          "end": 6
+        },
+        "language": "zh-Hans",
+        "role": "native_support",
+        "kind": "simplified",
+        "textRef": "native_support-simplified-5-6-txt",
+        "textDigest": "sha256:32a0fb2472e413bbd288979c05b22810f7535f878da49cdc8c7ae47d1e20f11e",
+        "quality": "reviewed",
+        "coverageKind": "reduced",
+        "provenanceRef": "original-fixture-authored",
+        "contextRanges": [],
+        "spans": [
+          {
+            "id": "native_support-simplified-5-6-span-0",
+            "start": 0,
+            "end": 7,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 5,
+              "end": 6
+            }
+          }
+        ]
+      },
+      {
+        "id": "native_support-simplified-6-7",
+        "version": "native_support-simplified-6-7-unaligned-v1",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 6,
+          "end": 7
+        },
+        "language": "zh-Hans",
+        "role": "native_support",
+        "kind": "simplified",
+        "textRef": "native_support-simplified-6-7-txt",
+        "textDigest": "sha256:6e3253bd3a15978530c86ac36417623125ca6e4979537fffcb25d3e1a6509fb1",
+        "quality": "reviewed",
+        "coverageKind": "reduced",
+        "provenanceRef": "original-fixture-authored",
+        "contextRanges": [],
+        "spans": [
+          {
+            "id": "native_support-simplified-6-7-span-0",
+            "start": 0,
+            "end": 7,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 6,
+              "end": 7
+            }
+          }
+        ]
+      },
+      {
+        "id": "native_support-simplified-7-8",
+        "version": "native_support-simplified-7-8-unaligned-v1",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 7,
+          "end": 8
+        },
+        "language": "zh-Hans",
+        "role": "native_support",
+        "kind": "simplified",
+        "textRef": "native_support-simplified-7-8-txt",
+        "textDigest": "sha256:4434c18eece8ebd952444f9ef0ed09beb6ecec7b33dfbc22a0179123d9e8a851",
+        "quality": "reviewed",
+        "coverageKind": "reduced",
+        "provenanceRef": "original-fixture-authored",
+        "contextRanges": [],
+        "spans": [
+          {
+            "id": "native_support-simplified-7-8-span-0",
+            "start": 0,
+            "end": 5,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 7,
+              "end": 8
+            }
+          }
+        ]
+      },
+      {
+        "id": "native_support-simplified-8-9",
+        "version": "native_support-simplified-8-9-unaligned-v1",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 8,
+          "end": 9
+        },
+        "language": "zh-Hans",
+        "role": "native_support",
+        "kind": "simplified",
+        "textRef": "native_support-simplified-8-9-txt",
+        "textDigest": "sha256:8f810d1c1ef61ea862cf91eaebfa592c033a3ef1279f552214c331e8ba69525e",
+        "quality": "reviewed",
+        "coverageKind": "reduced",
+        "provenanceRef": "original-fixture-authored",
+        "contextRanges": [],
+        "spans": [
+          {
+            "id": "native_support-simplified-8-9-span-0",
+            "start": 0,
+            "end": 8,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 8,
+              "end": 9
+            }
+          }
+        ]
+      },
+      {
+        "id": "native_support-simplified-9-10",
+        "version": "native_support-simplified-9-10-unaligned-v1",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 9,
+          "end": 10
+        },
+        "language": "zh-Hans",
+        "role": "native_support",
+        "kind": "simplified",
+        "textRef": "native_support-simplified-9-10-txt",
+        "textDigest": "sha256:41b65ba3f0bc16d9797d03572b55bfb6d21e779974ffe63643189f9ab9366639",
+        "quality": "reviewed",
+        "coverageKind": "reduced",
+        "provenanceRef": "original-fixture-authored",
+        "contextRanges": [],
+        "spans": [
+          {
+            "id": "native_support-simplified-9-10-span-0",
+            "start": 0,
+            "end": 6,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 9,
+              "end": 10
+            }
+          }
+        ]
+      },
+      {
+        "id": "native_support-simplified-10-11",
+        "version": "native_support-simplified-10-11-unaligned-v1",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 10,
+          "end": 11
+        },
+        "language": "zh-Hans",
+        "role": "native_support",
+        "kind": "simplified",
+        "textRef": "native_support-simplified-10-11-txt",
+        "textDigest": "sha256:bee14a3818b273c99a5a736e9a4f92d29114e4beaeb7ed60af914f7f37cb13e2",
+        "quality": "reviewed",
+        "coverageKind": "reduced",
+        "provenanceRef": "original-fixture-authored",
+        "contextRanges": [],
+        "spans": [
+          {
+            "id": "native_support-simplified-10-11-span-0",
+            "start": 0,
+            "end": 8,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 10,
+              "end": 11
+            }
+          }
+        ]
+      },
+      {
+        "id": "native_support-simplified-11-12",
+        "version": "native_support-simplified-11-12-unaligned-v1",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 11,
+          "end": 12
+        },
+        "language": "zh-Hans",
+        "role": "native_support",
+        "kind": "simplified",
+        "textRef": "native_support-simplified-11-12-txt",
+        "textDigest": "sha256:c3b4a99c74bfbd53385450de3e95b70516d468fc0d272df162550408341b79ab",
+        "quality": "reviewed",
+        "coverageKind": "reduced",
+        "provenanceRef": "original-fixture-authored",
+        "contextRanges": [],
+        "spans": [
+          {
+            "id": "native_support-simplified-11-12-span-0",
+            "start": 0,
+            "end": 11,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 11,
+              "end": 12
+            }
+          }
+        ]
+      },
+      {
+        "id": "native_support-summary-0-3",
+        "version": "native_support-summary-0-3-unaligned-v1",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 0,
+          "end": 3
+        },
+        "language": "zh-Hans",
+        "role": "native_support",
+        "kind": "summary",
+        "textRef": "native_support-summary-0-3-txt",
+        "textDigest": "sha256:7e6a316a5bb17d8274a49d790229229b8b2e0c68409a358c725c0f62ba6f5bef",
+        "quality": "reviewed",
+        "coverageKind": "reduced",
+        "provenanceRef": "original-fixture-authored",
+        "contextRanges": [],
+        "spans": [
+          {
+            "id": "native_support-summary-0-3-span-0",
+            "start": 0,
+            "end": 12,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 0,
+              "end": 3
+            }
+          }
+        ]
+      },
+      {
+        "id": "native_support-summary-3-6",
+        "version": "native_support-summary-3-6-unaligned-v1",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 3,
+          "end": 6
+        },
+        "language": "zh-Hans",
+        "role": "native_support",
+        "kind": "summary",
+        "textRef": "native_support-summary-3-6-txt",
+        "textDigest": "sha256:d0f976559416bc71af36367d8395159c4df50bfda3672e0fe702b4ae69f76bac",
+        "quality": "reviewed",
+        "coverageKind": "reduced",
+        "provenanceRef": "original-fixture-authored",
+        "contextRanges": [],
+        "spans": [
+          {
+            "id": "native_support-summary-3-6-span-0",
+            "start": 0,
+            "end": 14,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 3,
+              "end": 6
+            }
+          }
+        ]
+      },
+      {
+        "id": "native_support-summary-6-9",
+        "version": "native_support-summary-6-9-unaligned-v1",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 6,
+          "end": 9
+        },
+        "language": "zh-Hans",
+        "role": "native_support",
+        "kind": "summary",
+        "textRef": "native_support-summary-6-9-txt",
+        "textDigest": "sha256:1bd436a162775d18696b1e43923328118f96a06d8683d946a47d1b13d88d2274",
+        "quality": "reviewed",
+        "coverageKind": "reduced",
+        "provenanceRef": "original-fixture-authored",
+        "contextRanges": [],
+        "spans": [
+          {
+            "id": "native_support-summary-6-9-span-0",
+            "start": 0,
+            "end": 18,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 6,
+              "end": 9
+            }
+          }
+        ]
+      },
+      {
+        "id": "native_support-summary-9-12",
+        "version": "native_support-summary-9-12-unaligned-v1",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 9,
+          "end": 12
+        },
+        "language": "zh-Hans",
+        "role": "native_support",
+        "kind": "summary",
+        "textRef": "native_support-summary-9-12-txt",
+        "textDigest": "sha256:1dd97eee0448630abdc33722ca223a1b348c16aaed120b946daf6684fdbfc196",
+        "quality": "reviewed",
+        "coverageKind": "reduced",
+        "provenanceRef": "original-fixture-authored",
+        "contextRanges": [],
+        "spans": [
+          {
+            "id": "native_support-summary-9-12-span-0",
+            "start": 0,
+            "end": 16,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 9,
+              "end": 12
+            }
+          }
+        ]
+      },
+      {
+        "id": "native_support-explanation-1-2",
+        "version": "native_support-explanation-1-2-unaligned-v1",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 1,
+          "end": 2
+        },
+        "language": "zh-Hans",
+        "role": "native_support",
+        "kind": "explanation",
+        "textRef": "native_support-explanation-1-2-txt",
+        "textDigest": "sha256:9a76cff7e85277a86197cbe3c460c1f288378f2f65c499309366cec0425e7b87",
+        "quality": "reviewed",
+        "coverageKind": "explanation",
+        "provenanceRef": "original-fixture-authored",
+        "contextRanges": [],
+        "spans": [
+          {
+            "id": "native_support-explanation-1-2-span-0",
+            "start": 0,
+            "end": 21,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 1,
+              "end": 2
+            }
+          }
+        ]
+      },
+      {
+        "id": "native_support-explanation-4-5",
+        "version": "native_support-explanation-4-5-unaligned-v1",
+        "range": {
+          "contentVersionId": "fa-cv1",
+          "start": 4,
+          "end": 5
+        },
+        "language": "zh-Hans",
+        "role": "native_support",
+        "kind": "explanation",
+        "textRef": "native_support-explanation-4-5-txt",
+        "textDigest": "sha256:19aa485d739a6f6467a9f91d691fd18df754277133a542120684f9f9a33b2dd9",
+        "quality": "reviewed",
+        "coverageKind": "explanation",
+        "provenanceRef": "original-fixture-authored",
+        "contextRanges": [],
+        "spans": [
+          {
+            "id": "native_support-explanation-4-5-span-0",
+            "start": 0,
+            "end": 17,
+            "range": {
+              "contentVersionId": "fa-cv1",
+              "start": 4,
+              "end": 5
+            }
+          }
+        ]
+      }
+    ],
+    "assets": [
+      {
+        "id": "virtual-audio-target_full-full-0-3",
+        "version": "asset-unaligned-v1",
+        "representationId": "target_full-full-0-3",
+        "representationVersion": "target_full-full-0-3-unaligned-v1",
+        "contentVersionId": "fa-cv1",
+        "textDigest": "sha256:6c8072c2b3f4a4a34d4d835938e82e2c5123754dbd6f68b666d050232cf7dfd7",
+        "mediaDigest": "sha256:dc44848aa7da61b230c325297018b133d85f32b6f9e16431bc8e0c38409407b6",
+        "codec": "wav/pcm_s16le",
+        "durationMs": 9000,
+        "voiceRef": "virtual-silence-not-speech",
+        "synthesisParamsRef": "8khz-mono-silence",
+        "provenanceRef": "virtual-only-not-playable",
+        "boundaries": [
+          {
+            "ordinal": 0,
+            "status": "trusted",
+            "mediaMs": 0,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 1,
+            "status": "trusted",
+            "mediaMs": 2000,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 2,
+            "status": "trusted",
+            "mediaMs": 5000,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 3,
+            "status": "trusted",
+            "mediaMs": 9000,
+            "evidenceRef": "virtual-timecode"
+          }
+        ]
+      },
+      {
+        "id": "virtual-audio-target_full-full-3-6",
+        "version": "asset-unaligned-v1",
+        "representationId": "target_full-full-3-6",
+        "representationVersion": "target_full-full-3-6-unaligned-v1",
+        "contentVersionId": "fa-cv1",
+        "textDigest": "sha256:edd84fc00d8f2b413cc89f95f5234f0d3494854670c24cae1a166e8d99729152",
+        "mediaDigest": "sha256:4eed6f947a02d0c46ccbe475a13b50e36bfb7ca11e2f2ce5c68fb1643f816ff5",
+        "codec": "wav/pcm_s16le",
+        "durationMs": 11000,
+        "voiceRef": "virtual-silence-not-speech",
+        "synthesisParamsRef": "8khz-mono-silence",
+        "provenanceRef": "virtual-only-not-playable",
+        "boundaries": [
+          {
+            "ordinal": 3,
+            "status": "trusted",
+            "mediaMs": 0,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 4,
+            "status": "unavailable",
+            "evidenceRef": "virtual-unavailable"
+          },
+          {
+            "ordinal": 5,
+            "status": "trusted",
+            "mediaMs": 7000,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 6,
+            "status": "trusted",
+            "mediaMs": 11000,
+            "evidenceRef": "virtual-timecode"
+          }
+        ]
+      },
+      {
+        "id": "virtual-audio-target_full-full-6-9",
+        "version": "asset-unaligned-v1",
+        "representationId": "target_full-full-6-9",
+        "representationVersion": "target_full-full-6-9-unaligned-v1",
+        "contentVersionId": "fa-cv1",
+        "textDigest": "sha256:6677e80a61944b6838b28cf16b3dbc7c95c49f1f433deaf688e97f532361869f",
+        "mediaDigest": "sha256:dc44848aa7da61b230c325297018b133d85f32b6f9e16431bc8e0c38409407b6",
+        "codec": "wav/pcm_s16le",
+        "durationMs": 9000,
+        "voiceRef": "virtual-silence-not-speech",
+        "synthesisParamsRef": "8khz-mono-silence",
+        "provenanceRef": "virtual-only-not-playable",
+        "boundaries": [
+          {
+            "ordinal": 6,
+            "status": "trusted",
+            "mediaMs": 0,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 7,
+            "status": "trusted",
+            "mediaMs": 2000,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 8,
+            "status": "trusted",
+            "mediaMs": 5000,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 9,
+            "status": "trusted",
+            "mediaMs": 9000,
+            "evidenceRef": "virtual-timecode"
+          }
+        ]
+      },
+      {
+        "id": "virtual-audio-target_full-full-9-12",
+        "version": "asset-unaligned-v1",
+        "representationId": "target_full-full-9-12",
+        "representationVersion": "target_full-full-9-12-unaligned-v1",
+        "contentVersionId": "fa-cv1",
+        "textDigest": "sha256:04596d0a95a8102a6b0e39141d2b202b6b64e745b2587a63a78d3de3cf9bb646",
+        "mediaDigest": "sha256:c46ca7050a32b0bb5133651542091622b93b94b819c066ada3829abaee4b269e",
+        "codec": "wav/pcm_s16le",
+        "durationMs": 10000,
+        "voiceRef": "virtual-silence-not-speech",
+        "synthesisParamsRef": "8khz-mono-silence",
+        "provenanceRef": "virtual-only-not-playable",
+        "boundaries": [
+          {
+            "ordinal": 9,
+            "status": "trusted",
+            "mediaMs": 0,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 10,
+            "status": "trusted",
+            "mediaMs": 5000,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 11,
+            "status": "trusted",
+            "mediaMs": 7000,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 12,
+            "status": "trusted",
+            "mediaMs": 10000,
+            "evidenceRef": "virtual-timecode"
+          }
+        ]
+      },
+      {
+        "id": "virtual-audio-native_full-full-0-3",
+        "version": "asset-unaligned-v1",
+        "representationId": "native_full-full-0-3",
+        "representationVersion": "native_full-full-0-3-unaligned-v1",
+        "contentVersionId": "fa-cv1",
+        "textDigest": "sha256:7890646ae4911dd3400e754b85c2d0aac68dd831e0485dc46e62f86911ea5898",
+        "mediaDigest": "sha256:ecce058691178795acf7f5b148d1478adc1d77a67048f2792e11907c5b792d5f",
+        "codec": "wav/pcm_s16le",
+        "durationMs": 12000,
+        "voiceRef": "virtual-silence-not-speech",
+        "synthesisParamsRef": "8khz-mono-silence",
+        "provenanceRef": "virtual-only-not-playable",
+        "boundaries": [
+          {
+            "ordinal": 0,
+            "status": "trusted",
+            "mediaMs": 0,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 1,
+            "status": "trusted",
+            "mediaMs": 3000,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 2,
+            "status": "trusted",
+            "mediaMs": 7000,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 3,
+            "status": "trusted",
+            "mediaMs": 12000,
+            "evidenceRef": "virtual-timecode"
+          }
+        ]
+      },
+      {
+        "id": "virtual-audio-native_full-full-3-6",
+        "version": "asset-unaligned-v1",
+        "representationId": "native_full-full-3-6",
+        "representationVersion": "native_full-full-3-6-unaligned-v1",
+        "contentVersionId": "fa-cv1",
+        "textDigest": "sha256:16f1afeb03911779fa1c43cf749d08cd8c891db22fc0d5d294d9964f5636e6c1",
+        "mediaDigest": "sha256:d827c90a9fe950af644cf8c777d804524bd8cd29d6dc54ccd0de8ceaf08f46e5",
+        "codec": "wav/pcm_s16le",
+        "durationMs": 14000,
+        "voiceRef": "virtual-silence-not-speech",
+        "synthesisParamsRef": "8khz-mono-silence",
+        "provenanceRef": "virtual-only-not-playable",
+        "boundaries": [
+          {
+            "ordinal": 3,
+            "status": "trusted",
+            "mediaMs": 0,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 4,
+            "status": "trusted",
+            "mediaMs": 3000,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 5,
+            "status": "trusted",
+            "mediaMs": 9000,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 6,
+            "status": "trusted",
+            "mediaMs": 14000,
+            "evidenceRef": "virtual-timecode"
+          }
+        ]
+      },
+      {
+        "id": "virtual-audio-native_full-full-6-9",
+        "version": "asset-unaligned-v1",
+        "representationId": "native_full-full-6-9",
+        "representationVersion": "native_full-full-6-9-unaligned-v1",
+        "contentVersionId": "fa-cv1",
+        "textDigest": "sha256:24e4b4f48a0745bb90cc3ea5fece1684c9b69454e049e37062eebb263f7612d0",
+        "mediaDigest": "sha256:ecce058691178795acf7f5b148d1478adc1d77a67048f2792e11907c5b792d5f",
+        "codec": "wav/pcm_s16le",
+        "durationMs": 12000,
+        "voiceRef": "virtual-silence-not-speech",
+        "synthesisParamsRef": "8khz-mono-silence",
+        "provenanceRef": "virtual-only-not-playable",
+        "boundaries": [
+          {
+            "ordinal": 6,
+            "status": "trusted",
+            "mediaMs": 0,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 7,
+            "status": "trusted",
+            "mediaMs": 3000,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 8,
+            "status": "trusted",
+            "mediaMs": 7000,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 9,
+            "status": "trusted",
+            "mediaMs": 12000,
+            "evidenceRef": "virtual-timecode"
+          }
+        ]
+      },
+      {
+        "id": "virtual-audio-native_full-full-9-12",
+        "version": "asset-unaligned-v1",
+        "representationId": "native_full-full-9-12",
+        "representationVersion": "native_full-full-9-12-unaligned-v1",
+        "contentVersionId": "fa-cv1",
+        "textDigest": "sha256:d7b385ec8e7357c0bc74e41a425f81fac990d9721db0b3e9ad1be44756b28444",
+        "mediaDigest": "sha256:9cfde2526687c90297ba50b0a1d36618d33be353ceafdae4d981887830943af8",
+        "codec": "wav/pcm_s16le",
+        "durationMs": 13000,
+        "voiceRef": "virtual-silence-not-speech",
+        "synthesisParamsRef": "8khz-mono-silence",
+        "provenanceRef": "virtual-only-not-playable",
+        "boundaries": [
+          {
+            "ordinal": 9,
+            "status": "trusted",
+            "mediaMs": 0,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 10,
+            "status": "trusted",
+            "mediaMs": 6000,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 11,
+            "status": "trusted",
+            "mediaMs": 9000,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 12,
+            "status": "trusted",
+            "mediaMs": 13000,
+            "evidenceRef": "virtual-timecode"
+          }
+        ]
+      },
+      {
+        "id": "virtual-audio-native_support-simplified-0-1",
+        "version": "asset-unaligned-v1",
+        "representationId": "native_support-simplified-0-1",
+        "representationVersion": "native_support-simplified-0-1-unaligned-v1",
+        "contentVersionId": "fa-cv1",
+        "textDigest": "sha256:46b283462ddc5d2c42b3785a241e0cd4b1037a138cd7beb2520cecdbfa3b902d",
+        "mediaDigest": "sha256:56d4af65701c26df20bd4021eda95b6e830348ce3a746086079fe89285548dc9",
+        "codec": "wav/pcm_s16le",
+        "durationMs": 1000,
+        "voiceRef": "virtual-silence-not-speech",
+        "synthesisParamsRef": "8khz-mono-silence",
+        "provenanceRef": "virtual-only-not-playable",
+        "boundaries": [
+          {
+            "ordinal": 0,
+            "status": "trusted",
+            "mediaMs": 0,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 1,
+            "status": "trusted",
+            "mediaMs": 1000,
+            "evidenceRef": "virtual-timecode"
+          }
+        ]
+      },
+      {
+        "id": "virtual-audio-native_support-simplified-1-2",
+        "version": "asset-unaligned-v1",
+        "representationId": "native_support-simplified-1-2",
+        "representationVersion": "native_support-simplified-1-2-unaligned-v1",
+        "contentVersionId": "fa-cv1",
+        "textDigest": "sha256:ca40d9ec2f9f2b6078046e390cc84d25a0bdff7e69ebaa8270941900b9cb0b75",
+        "mediaDigest": "sha256:56d4af65701c26df20bd4021eda95b6e830348ce3a746086079fe89285548dc9",
+        "codec": "wav/pcm_s16le",
+        "durationMs": 1000,
+        "voiceRef": "virtual-silence-not-speech",
+        "synthesisParamsRef": "8khz-mono-silence",
+        "provenanceRef": "virtual-only-not-playable",
+        "boundaries": [
+          {
+            "ordinal": 1,
+            "status": "trusted",
+            "mediaMs": 0,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 2,
+            "status": "trusted",
+            "mediaMs": 1000,
+            "evidenceRef": "virtual-timecode"
+          }
+        ]
+      },
+      {
+        "id": "virtual-audio-native_support-simplified-2-3",
+        "version": "asset-unaligned-v1",
+        "representationId": "native_support-simplified-2-3",
+        "representationVersion": "native_support-simplified-2-3-unaligned-v1",
+        "contentVersionId": "fa-cv1",
+        "textDigest": "sha256:a83960499c2d74dfb61cd039cd81c0f88b8108591c4574a804b9abed1a56ee4c",
+        "mediaDigest": "sha256:56d4af65701c26df20bd4021eda95b6e830348ce3a746086079fe89285548dc9",
+        "codec": "wav/pcm_s16le",
+        "durationMs": 1000,
+        "voiceRef": "virtual-silence-not-speech",
+        "synthesisParamsRef": "8khz-mono-silence",
+        "provenanceRef": "virtual-only-not-playable",
+        "boundaries": [
+          {
+            "ordinal": 2,
+            "status": "trusted",
+            "mediaMs": 0,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 3,
+            "status": "trusted",
+            "mediaMs": 1000,
+            "evidenceRef": "virtual-timecode"
+          }
+        ]
+      },
+      {
+        "id": "virtual-audio-native_support-simplified-3-4",
+        "version": "asset-unaligned-v1",
+        "representationId": "native_support-simplified-3-4",
+        "representationVersion": "native_support-simplified-3-4-unaligned-v1",
+        "contentVersionId": "fa-cv1",
+        "textDigest": "sha256:9fe4b26d0e52c313b968aa6077967252d71ee9c998e692020e70acbb1458bb2b",
+        "mediaDigest": "sha256:56d4af65701c26df20bd4021eda95b6e830348ce3a746086079fe89285548dc9",
+        "codec": "wav/pcm_s16le",
+        "durationMs": 1000,
+        "voiceRef": "virtual-silence-not-speech",
+        "synthesisParamsRef": "8khz-mono-silence",
+        "provenanceRef": "virtual-only-not-playable",
+        "boundaries": [
+          {
+            "ordinal": 3,
+            "status": "trusted",
+            "mediaMs": 0,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 4,
+            "status": "trusted",
+            "mediaMs": 1000,
+            "evidenceRef": "virtual-timecode"
+          }
+        ]
+      },
+      {
+        "id": "virtual-audio-native_support-simplified-5-6",
+        "version": "asset-unaligned-v1",
+        "representationId": "native_support-simplified-5-6",
+        "representationVersion": "native_support-simplified-5-6-unaligned-v1",
+        "contentVersionId": "fa-cv1",
+        "textDigest": "sha256:32a0fb2472e413bbd288979c05b22810f7535f878da49cdc8c7ae47d1e20f11e",
+        "mediaDigest": "sha256:56d4af65701c26df20bd4021eda95b6e830348ce3a746086079fe89285548dc9",
+        "codec": "wav/pcm_s16le",
+        "durationMs": 1000,
+        "voiceRef": "virtual-silence-not-speech",
+        "synthesisParamsRef": "8khz-mono-silence",
+        "provenanceRef": "virtual-only-not-playable",
+        "boundaries": [
+          {
+            "ordinal": 5,
+            "status": "trusted",
+            "mediaMs": 0,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 6,
+            "status": "trusted",
+            "mediaMs": 1000,
+            "evidenceRef": "virtual-timecode"
+          }
+        ]
+      },
+      {
+        "id": "virtual-audio-native_support-simplified-6-7",
+        "version": "asset-unaligned-v1",
+        "representationId": "native_support-simplified-6-7",
+        "representationVersion": "native_support-simplified-6-7-unaligned-v1",
+        "contentVersionId": "fa-cv1",
+        "textDigest": "sha256:6e3253bd3a15978530c86ac36417623125ca6e4979537fffcb25d3e1a6509fb1",
+        "mediaDigest": "sha256:56d4af65701c26df20bd4021eda95b6e830348ce3a746086079fe89285548dc9",
+        "codec": "wav/pcm_s16le",
+        "durationMs": 1000,
+        "voiceRef": "virtual-silence-not-speech",
+        "synthesisParamsRef": "8khz-mono-silence",
+        "provenanceRef": "virtual-only-not-playable",
+        "boundaries": [
+          {
+            "ordinal": 6,
+            "status": "trusted",
+            "mediaMs": 0,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 7,
+            "status": "trusted",
+            "mediaMs": 1000,
+            "evidenceRef": "virtual-timecode"
+          }
+        ]
+      },
+      {
+        "id": "virtual-audio-native_support-simplified-7-8",
+        "version": "asset-unaligned-v1",
+        "representationId": "native_support-simplified-7-8",
+        "representationVersion": "native_support-simplified-7-8-unaligned-v1",
+        "contentVersionId": "fa-cv1",
+        "textDigest": "sha256:4434c18eece8ebd952444f9ef0ed09beb6ecec7b33dfbc22a0179123d9e8a851",
+        "mediaDigest": "sha256:56d4af65701c26df20bd4021eda95b6e830348ce3a746086079fe89285548dc9",
+        "codec": "wav/pcm_s16le",
+        "durationMs": 1000,
+        "voiceRef": "virtual-silence-not-speech",
+        "synthesisParamsRef": "8khz-mono-silence",
+        "provenanceRef": "virtual-only-not-playable",
+        "boundaries": [
+          {
+            "ordinal": 7,
+            "status": "trusted",
+            "mediaMs": 0,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 8,
+            "status": "trusted",
+            "mediaMs": 1000,
+            "evidenceRef": "virtual-timecode"
+          }
+        ]
+      },
+      {
+        "id": "virtual-audio-native_support-simplified-8-9",
+        "version": "asset-unaligned-v1",
+        "representationId": "native_support-simplified-8-9",
+        "representationVersion": "native_support-simplified-8-9-unaligned-v1",
+        "contentVersionId": "fa-cv1",
+        "textDigest": "sha256:8f810d1c1ef61ea862cf91eaebfa592c033a3ef1279f552214c331e8ba69525e",
+        "mediaDigest": "sha256:56d4af65701c26df20bd4021eda95b6e830348ce3a746086079fe89285548dc9",
+        "codec": "wav/pcm_s16le",
+        "durationMs": 1000,
+        "voiceRef": "virtual-silence-not-speech",
+        "synthesisParamsRef": "8khz-mono-silence",
+        "provenanceRef": "virtual-only-not-playable",
+        "boundaries": [
+          {
+            "ordinal": 8,
+            "status": "trusted",
+            "mediaMs": 0,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 9,
+            "status": "trusted",
+            "mediaMs": 1000,
+            "evidenceRef": "virtual-timecode"
+          }
+        ]
+      },
+      {
+        "id": "virtual-audio-native_support-simplified-9-10",
+        "version": "asset-unaligned-v1",
+        "representationId": "native_support-simplified-9-10",
+        "representationVersion": "native_support-simplified-9-10-unaligned-v1",
+        "contentVersionId": "fa-cv1",
+        "textDigest": "sha256:41b65ba3f0bc16d9797d03572b55bfb6d21e779974ffe63643189f9ab9366639",
+        "mediaDigest": "sha256:56d4af65701c26df20bd4021eda95b6e830348ce3a746086079fe89285548dc9",
+        "codec": "wav/pcm_s16le",
+        "durationMs": 1000,
+        "voiceRef": "virtual-silence-not-speech",
+        "synthesisParamsRef": "8khz-mono-silence",
+        "provenanceRef": "virtual-only-not-playable",
+        "boundaries": [
+          {
+            "ordinal": 9,
+            "status": "trusted",
+            "mediaMs": 0,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 10,
+            "status": "trusted",
+            "mediaMs": 1000,
+            "evidenceRef": "virtual-timecode"
+          }
+        ]
+      },
+      {
+        "id": "virtual-audio-native_support-simplified-10-11",
+        "version": "asset-unaligned-v1",
+        "representationId": "native_support-simplified-10-11",
+        "representationVersion": "native_support-simplified-10-11-unaligned-v1",
+        "contentVersionId": "fa-cv1",
+        "textDigest": "sha256:bee14a3818b273c99a5a736e9a4f92d29114e4beaeb7ed60af914f7f37cb13e2",
+        "mediaDigest": "sha256:56d4af65701c26df20bd4021eda95b6e830348ce3a746086079fe89285548dc9",
+        "codec": "wav/pcm_s16le",
+        "durationMs": 1000,
+        "voiceRef": "virtual-silence-not-speech",
+        "synthesisParamsRef": "8khz-mono-silence",
+        "provenanceRef": "virtual-only-not-playable",
+        "boundaries": [
+          {
+            "ordinal": 10,
+            "status": "trusted",
+            "mediaMs": 0,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 11,
+            "status": "trusted",
+            "mediaMs": 1000,
+            "evidenceRef": "virtual-timecode"
+          }
+        ]
+      },
+      {
+        "id": "virtual-audio-native_support-simplified-11-12",
+        "version": "asset-unaligned-v1",
+        "representationId": "native_support-simplified-11-12",
+        "representationVersion": "native_support-simplified-11-12-unaligned-v1",
+        "contentVersionId": "fa-cv1",
+        "textDigest": "sha256:c3b4a99c74bfbd53385450de3e95b70516d468fc0d272df162550408341b79ab",
+        "mediaDigest": "sha256:56d4af65701c26df20bd4021eda95b6e830348ce3a746086079fe89285548dc9",
+        "codec": "wav/pcm_s16le",
+        "durationMs": 1000,
+        "voiceRef": "virtual-silence-not-speech",
+        "synthesisParamsRef": "8khz-mono-silence",
+        "provenanceRef": "virtual-only-not-playable",
+        "boundaries": [
+          {
+            "ordinal": 11,
+            "status": "trusted",
+            "mediaMs": 0,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 12,
+            "status": "trusted",
+            "mediaMs": 1000,
+            "evidenceRef": "virtual-timecode"
+          }
+        ]
+      },
+      {
+        "id": "virtual-audio-native_support-summary-0-3",
+        "version": "asset-unaligned-v1",
+        "representationId": "native_support-summary-0-3",
+        "representationVersion": "native_support-summary-0-3-unaligned-v1",
+        "contentVersionId": "fa-cv1",
+        "textDigest": "sha256:7e6a316a5bb17d8274a49d790229229b8b2e0c68409a358c725c0f62ba6f5bef",
+        "mediaDigest": "sha256:59db6dfb709393b7aab8efcc2b395df4def43f1c976d8b157bb9009dbacdc0ec",
+        "codec": "wav/pcm_s16le",
+        "durationMs": 3000,
+        "voiceRef": "virtual-silence-not-speech",
+        "synthesisParamsRef": "8khz-mono-silence",
+        "provenanceRef": "virtual-only-not-playable",
+        "boundaries": [
+          {
+            "ordinal": 0,
+            "status": "trusted",
+            "mediaMs": 0,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 3,
+            "status": "trusted",
+            "mediaMs": 3000,
+            "evidenceRef": "virtual-timecode"
+          }
+        ]
+      },
+      {
+        "id": "virtual-audio-native_support-summary-3-6",
+        "version": "asset-unaligned-v1",
+        "representationId": "native_support-summary-3-6",
+        "representationVersion": "native_support-summary-3-6-unaligned-v1",
+        "contentVersionId": "fa-cv1",
+        "textDigest": "sha256:d0f976559416bc71af36367d8395159c4df50bfda3672e0fe702b4ae69f76bac",
+        "mediaDigest": "sha256:59db6dfb709393b7aab8efcc2b395df4def43f1c976d8b157bb9009dbacdc0ec",
+        "codec": "wav/pcm_s16le",
+        "durationMs": 3000,
+        "voiceRef": "virtual-silence-not-speech",
+        "synthesisParamsRef": "8khz-mono-silence",
+        "provenanceRef": "virtual-only-not-playable",
+        "boundaries": [
+          {
+            "ordinal": 3,
+            "status": "trusted",
+            "mediaMs": 0,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 6,
+            "status": "trusted",
+            "mediaMs": 3000,
+            "evidenceRef": "virtual-timecode"
+          }
+        ]
+      },
+      {
+        "id": "virtual-audio-native_support-summary-6-9",
+        "version": "asset-unaligned-v1",
+        "representationId": "native_support-summary-6-9",
+        "representationVersion": "native_support-summary-6-9-unaligned-v1",
+        "contentVersionId": "fa-cv1",
+        "textDigest": "sha256:1bd436a162775d18696b1e43923328118f96a06d8683d946a47d1b13d88d2274",
+        "mediaDigest": "sha256:59db6dfb709393b7aab8efcc2b395df4def43f1c976d8b157bb9009dbacdc0ec",
+        "codec": "wav/pcm_s16le",
+        "durationMs": 3000,
+        "voiceRef": "virtual-silence-not-speech",
+        "synthesisParamsRef": "8khz-mono-silence",
+        "provenanceRef": "virtual-only-not-playable",
+        "boundaries": [
+          {
+            "ordinal": 6,
+            "status": "trusted",
+            "mediaMs": 0,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 9,
+            "status": "trusted",
+            "mediaMs": 3000,
+            "evidenceRef": "virtual-timecode"
+          }
+        ]
+      },
+      {
+        "id": "virtual-audio-native_support-summary-9-12",
+        "version": "asset-unaligned-v1",
+        "representationId": "native_support-summary-9-12",
+        "representationVersion": "native_support-summary-9-12-unaligned-v1",
+        "contentVersionId": "fa-cv1",
+        "textDigest": "sha256:1dd97eee0448630abdc33722ca223a1b348c16aaed120b946daf6684fdbfc196",
+        "mediaDigest": "sha256:59db6dfb709393b7aab8efcc2b395df4def43f1c976d8b157bb9009dbacdc0ec",
+        "codec": "wav/pcm_s16le",
+        "durationMs": 3000,
+        "voiceRef": "virtual-silence-not-speech",
+        "synthesisParamsRef": "8khz-mono-silence",
+        "provenanceRef": "virtual-only-not-playable",
+        "boundaries": [
+          {
+            "ordinal": 9,
+            "status": "trusted",
+            "mediaMs": 0,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 12,
+            "status": "trusted",
+            "mediaMs": 3000,
+            "evidenceRef": "virtual-timecode"
+          }
+        ]
+      },
+      {
+        "id": "virtual-audio-native_support-explanation-1-2",
+        "version": "asset-unaligned-v1",
+        "representationId": "native_support-explanation-1-2",
+        "representationVersion": "native_support-explanation-1-2-unaligned-v1",
+        "contentVersionId": "fa-cv1",
+        "textDigest": "sha256:9a76cff7e85277a86197cbe3c460c1f288378f2f65c499309366cec0425e7b87",
+        "mediaDigest": "sha256:78f82cd49af869013e8ec414a15d71f5f4f2ec8d006b6a0c50527c91eaa7a85f",
+        "codec": "wav/pcm_s16le",
+        "durationMs": 2000,
+        "voiceRef": "virtual-silence-not-speech",
+        "synthesisParamsRef": "8khz-mono-silence",
+        "provenanceRef": "virtual-only-not-playable",
+        "boundaries": [
+          {
+            "ordinal": 1,
+            "status": "trusted",
+            "mediaMs": 0,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 2,
+            "status": "trusted",
+            "mediaMs": 2000,
+            "evidenceRef": "virtual-timecode"
+          }
+        ]
+      },
+      {
+        "id": "virtual-audio-native_support-explanation-4-5",
+        "version": "asset-unaligned-v1",
+        "representationId": "native_support-explanation-4-5",
+        "representationVersion": "native_support-explanation-4-5-unaligned-v1",
+        "contentVersionId": "fa-cv1",
+        "textDigest": "sha256:19aa485d739a6f6467a9f91d691fd18df754277133a542120684f9f9a33b2dd9",
+        "mediaDigest": "sha256:78f82cd49af869013e8ec414a15d71f5f4f2ec8d006b6a0c50527c91eaa7a85f",
+        "codec": "wav/pcm_s16le",
+        "durationMs": 2000,
+        "voiceRef": "virtual-silence-not-speech",
+        "synthesisParamsRef": "8khz-mono-silence",
+        "provenanceRef": "virtual-only-not-playable",
+        "boundaries": [
+          {
+            "ordinal": 4,
+            "status": "trusted",
+            "mediaMs": 0,
+            "evidenceRef": "virtual-timecode"
+          },
+          {
+            "ordinal": 5,
+            "status": "trusted",
+            "mediaMs": 2000,
+            "evidenceRef": "virtual-timecode"
+          }
+        ]
+      }
+    ],
+    "context": {
+      "id": "context-unaligned",
+      "localActorId": "fixture-actor",
+      "bookId": "fa-book",
+      "contentVersionId": "fa-cv1",
+      "targetTrackVersion": "target_full-unaligned-v1",
+      "nativeTrackVersion": "native_full-unaligned-v1"
+    }
+  },
+  "texts": {
+    "source-text": "窗外下着细雨，她把地图摊在桌上。\n她听见门铃响了，随后是两声轻轻的敲门声。\n门口的男孩递来一封没有署名的信。\n信上画着一座桥。\n她认出了桥旁那棵弯曲的树。\n她收起地图，决定沿河走一趟。\n河边的石路还湿着。\n一位老人正在修理一盏旧灯。\n老人说，桥下的水位比昨天低。\n她沿着石阶走到桥边。\n桥洞里有一个蓝色的小盒子。\n她拿起盒子，却没有马上打开。",
+    "target_full-full-0-3-txt": "A fine rain fell outside, and she spread the map across the table. The doorbell rang. Two soft knocks followed. The boy at the door handed her an unsigned letter.",
+    "target_full-full-3-6-txt": "A bridge was drawn on the letter. She recognized the crooked tree beside it. She folded the map and decided to walk along the river.",
+    "target_full-full-6-9-txt": "The stone path by the river was still wet. An old man was repairing a lantern. He said the water beneath the bridge was lower than yesterday.",
+    "target_full-full-9-12-txt": "She followed the stone steps to the bridge. A small blue box lay inside the arch. She picked up the box but did not open it immediately.",
+    "native_full-full-0-3-txt": "窗外下着细雨，她把地图摊在桌上。 她听见门铃响了，随后是两声轻轻的敲门声。 门口的男孩递来一封没有署名的信。",
+    "native_full-full-3-6-txt": "信上画着一座桥。 她认出了桥旁那棵弯曲的树。 她收起地图，决定沿河走一趟。",
+    "native_full-full-6-9-txt": "河边的石路还湿着。 一位老人正在修理一盏旧灯。 老人说，桥下的水位比昨天低。",
+    "native_full-full-9-12-txt": "她沿着石阶走到桥边。 桥洞里有一个蓝色的小盒子。 她拿起盒子，却没有马上打开。",
+    "native_support-simplified-0-1-txt": "雨天，她看地图。",
+    "native_support-simplified-1-2-txt": "门铃响后有人敲门。",
+    "native_support-simplified-2-3-txt": "男孩给她匿名信。",
+    "native_support-simplified-3-4-txt": "信上有桥。",
+    "native_support-simplified-4-5-txt": "她认出了树。",
+    "native_support-simplified-5-6-txt": "她决定去河边。",
+    "native_support-simplified-6-7-txt": "河边路是湿的。",
+    "native_support-simplified-7-8-txt": "老人修灯。",
+    "native_support-simplified-8-9-txt": "老人说水位变低。",
+    "native_support-simplified-9-10-txt": "她走到桥边。",
+    "native_support-simplified-10-11-txt": "桥洞里有蓝盒子。",
+    "native_support-simplified-11-12-txt": "她拿起盒子，没有打开。",
+    "native_support-summary-0-3-txt": "她在雨天收到一封匿名信。",
+    "native_support-summary-3-6-txt": "信里的桥和树让她决定去河边。",
+    "native_support-summary-6-9-txt": "她在河边遇到一位老人，得知水位下降。",
+    "native_support-summary-9-12-txt": "她在桥下发现盒子，暂时没有打开。",
+    "native_support-explanation-1-2-txt": "soft knocks 指轻轻敲门的声音。",
+    "native_support-explanation-4-5-txt": "crooked 表示弯曲而不笔直。"
+  }
+}

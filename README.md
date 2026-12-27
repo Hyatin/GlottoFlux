@@ -3,8 +3,8 @@
 **One story. Infinite ways to learn.**  
 同一个故事，无数种学习方式。
 
-> 2026-12-27 · Phase 0.2 · 开发文档基线 0.2.0
-> 维护者 Hyatin · 私有项目 · 尚未开发可运行软件
+> 2026-12-27 · Phase I-A · 开发文档基线 0.2.0
+> 维护者 Hyatin · 公开项目 · 工程基础及媒体探针（非可用产品）
 
 面向用户自选长篇内容的动态多粒度语义听读与语言学习 Web 软件。让语言学习适应用户拥有的每一段时间，而不是让用户寻找适合学习语言的时间。
 
@@ -29,4 +29,19 @@
 - [IMPLEMENTATION_PLAN](docs/IMPLEMENTATION_PLAN.md)
 - [PRIOR_ART](docs/PRIOR_ART.md)
 
-历史： [架构评审](docs/ARCHITECTURE_REVIEW.md) · [所有者需求补充](docs/OWNER_REQUIREMENTS_ADDENDUM.md)。两者保留设计过程，不覆盖现行规则。所有外部查新结果仍待复核，所有软件验收 NOT RUN。不把文档基线版本当作产品发布版本。
+历史： [架构评审](docs/ARCHITECTURE_REVIEW.md) · [所有者需求补充](docs/OWNER_REQUIREMENTS_ADDENDUM.md)。两者保留设计过程，不覆盖现行规则。所有外部查新结果仍待复核，完整产品验收尚未执行，已完成的 I-A 局部证据见下。不把文档基线版本当作产品发布版本。
+
+
+## 开发者快速开始
+
+本阶段只有领域契约、验证器、原创测试夹具和浏览器媒体探针。正式动态播放引擎、IndexedDB、书籍生成、同步及面向用户的播放器尚未实现。
+
+```bash
+npm ci
+npm run check
+npm run dev:probe
+```
+
+Node 24.x、npm 11/12（树莓派 ARM64 待验证）。探针默认监听本机；不启动生产服务。浏览器测试：先构建，再运行 `npm run probe:browser`；需要已安装的 Playwright Chromium，或显式设置 `GF_BROWSER_EXECUTABLE` 指向可执行的兼容 Chromium。测试信号不是语音，未证明精确跨语切换或听感。
+
+状态及证据：[Phase I-A 实施记录](docs/evidence/PHASE_I_A.md) · [实现细化 ADR-010](docs/adr/0010-contracts-implementation.md)。
