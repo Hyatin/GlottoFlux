@@ -16,3 +16,4 @@ export interface PlaybackController {
   preview(policy: Policy): Promise<Result<PlaybackSnapshot>>;
   seekExplicit(ordinal: number, reason: string): Promise<Result<void>>;
 }
+export * from './memory.ts'
