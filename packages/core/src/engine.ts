@@ -27,6 +27,8 @@ export type Session = {
   evidence: string[];
   problem?: ReturnType<typeof preview> | string;
   boundaryBlocked?: boolean;
+  buffering?: boolean;
+  deviationMs?: number;
 };
 export type Input =
   | Exclude<SchedulerInput, { kind: 'play' | 'pause' | 'gap_elapsed' }>
@@ -56,7 +58,7 @@ export function initial(b: Book, p: Policy, journeyId: string, runId: string, st
     schemaVersion: 1,
     cp: structuredClone(cp),
     manifest: b.content.manifestDigest,
-    context: b.context,
+    context: structuredClone(b.context),
     continuous: true,
     sequence: 0,
     intent: 0,
@@ -131,7 +133,17 @@ export function reduce(b: Book, old: Session, input: Input) {
   function checkFocus() {
     const f = c.focus;
     if (!f) return;
-    const step = c.activePolicy.steps[c.cycle!.stepIndex]!;
+    const x = c.cycle;
+    if (
+      !x ||
+      f.job.stepId !== c.activePolicy.steps[x.stepIndex]?.id ||
+      x.cycleIndex !== f.job.cycleIndex ||
+      x.repeatIndex !== f.job.repeatIndex ||
+      JSON.stringify(x.range) !== JSON.stringify(f.job.groupRange) ||
+      (f.confirmedMediaMs > f.job.slice.startMs && !state.evidence.length)
+    )
+      throw new Block('INCONSISTENT_FOCUS');
+    const step = c.activePolicy.steps[x.stepIndex]!;
     const data = first(b, step.selector, f.job.slice.range);
     if (JSON.stringify(data.slice) !== JSON.stringify(f.job.slice)) throw new Block('ASSET_MISMATCH');
     return data.r;
@@ -148,6 +160,7 @@ export function reduce(b: Book, old: Session, input: Input) {
     c.status = running ? 'playing' : 'paused';
     if (!running) return;
     const job = { ...c.focus.job, attemptId: id(), epoch: c.epoch, runId: c.runId };
+    delete state.buffering;
     state.sequence = 0;
     c.focus = { ...c.focus, job };
     const t = token(job);
@@ -202,7 +215,10 @@ export function reduce(b: Book, old: Session, input: Input) {
       try {
         const result = preview(b, p, f, request?.approvedReplayPrefix);
         if (result.failures.length) state.problem = result;
-        else range = result.actual;
+        else {
+          range = result.actual;
+          state.deviationMs = result.deviationMs;
+        }
       } catch (e) {
         if (!(e instanceof Block)) throw e;
         state.problem = e.message;
@@ -285,7 +301,7 @@ export function reduce(b: Book, old: Session, input: Input) {
     else start();
   }
   function disposition(range: Range, kind: StoryLedgerEntry['disposition'], ids: string[]) {
-    if (range.start !== c.storyCursor) throw new Block('NON_CONTIGUOUS');
+    if (range.start !== c.storyCursor || range.end <= range.start) throw new Block('NON_CONTIGUOUS');
     ledger.push({
       id: record(kind === 'explicit_skip' ? 'SEEK_EXPLICIT' : 'ANCHOR_COMPLETED'),
       journeyId: c.journeyId,
@@ -361,9 +377,20 @@ export function reduce(b: Book, old: Session, input: Input) {
       const r = parsed.value,
         p = r.policy;
       compile(p);
+      for (const saved of [c.activePolicy, c.pending?.policy]) {
+        if (
+          saved &&
+          saved.id === p.id &&
+          saved.revision === p.revision &&
+          JSON.stringify(saved) !== JSON.stringify(p)
+        )
+          throw new Block('POLICY_VERSION_CONFLICT');
+      }
       if (r.requestSequence <= state.intent) throw new Block('STALE_INTENT');
       state.intent = r.requestSequence;
       if (c.pending) record('POLICY_CANCELED', c.pending.id);
+      delete state.boundaryBlocked;
+      delete state.problem;
       c.pending = r;
       record('POLICY_REQUESTED', r.id);
       const when = effective(r);
@@ -429,6 +456,7 @@ export function reduce(b: Book, old: Session, input: Input) {
         throw new Block('STALE_CALLBACK');
       state.sequence = e.sequence;
       if (e.kind === 'started' || e.kind === 'buffering') {
+        state.buffering = e.kind === 'buffering';
         record(e.kind === 'started' ? 'PLAY_STARTED' : 'BUFFERING');
         break;
       }
@@ -441,6 +469,7 @@ export function reduce(b: Book, old: Session, input: Input) {
       const j = f.job,
         a = j.slice;
       if (
+        state.buffering ||
         e.fromMs !== f.confirmedMediaMs ||
         !Number.isSafeInteger(e.toMs) ||
         e.toMs <= e.fromMs ||
@@ -467,6 +496,7 @@ export function reduce(b: Book, old: Session, input: Input) {
       state.evidence.push(eventId);
       c.focus = { job: j, confirmedMediaMs: e.toMs };
       if (e.toMs === a.endMs) {
+        if (j.primary && a.range.start > c.storyCursor) throw new Block('NON_CONTIGUOUS');
         if (j.primary && a.range.end > c.storyCursor)
           disposition(
             { ...a.range, start: c.storyCursor },
@@ -483,4 +513,52 @@ export function reduce(b: Book, old: Session, input: Input) {
   const result = validateCheckpoint(c, v, n);
   if (!result.ok) throw new Block(result.error.code);
   return { state, commands, events, ledger, exposures };
+}
+
+// Explicit reread forks a journey. Retain the prior journey and its exposure history.
+export function reread(b: Book, previous: Session, ordinal: number, journeyId: string, runId: string) {
+  const c = previous.cp;
+  if (
+    ordinal > c.storyCursor ||
+    c.journeyId === journeyId ||
+    c.runId === runId ||
+    previous.manifest !== b.content.manifestDigest
+  )
+    throw new Block('INVALID_REREAD');
+  const state = initial(b, c.activePolicy, journeyId, runId, ordinal);
+  state.cp.status = 'paused';
+  state.cp.eventWatermark = 1;
+  const event: DomainEvent = {
+    kind: 'SEEK_EXPLICIT',
+    eventId: JSON.stringify([journeyId, 0, 1]),
+    journeyId,
+    sequence: 1,
+    runId,
+    epoch: 0,
+    contentVersionId: b.content.id,
+    reason: 'reread',
+  };
+  return { state, event, previousJourneyId: c.journeyId };
+}
+export function coverage(rows: readonly Exposure[]) {
+  const streams = new Map<string, Exposure[]>();
+  let wallMs = 0,
+    totalMs = 0,
+    uniqueMs = 0;
+  for (const x of rows) {
+    const key = JSON.stringify([x.role, x.representationId, x.representationVersion, x.assetDigest]);
+    const stream = streams.get(key) ?? [];
+    stream.push(x);
+    streams.set(key, stream);
+    wallMs += x.effectiveWallMs;
+    totalMs += x.endMs - x.startMs;
+  }
+  for (const stream of streams.values()) {
+    let end = 0;
+    for (const x of stream.sort((a, b) => a.startMs - b.startMs)) {
+      uniqueMs += Math.max(0, x.endMs - Math.max(end, x.startMs));
+      end = Math.max(end, x.endMs);
+    }
+  }
+  return { wallMs, uniqueMs, repeatedMs: totalMs - uniqueMs };
 }

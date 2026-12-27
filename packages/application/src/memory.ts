@@ -7,6 +7,7 @@ type Row = Omit<Delta, 'state' | 'commands'> & {
   operation: OperationEnvelope;
   payload: OperationPayload;
   input: Input;
+  writerFence: number;
 };
 type Expected = Pick<Session['cp'], 'revision' | 'writerFence'>;
 // One instance per journey. No await or external effects in the CAS critical section.
@@ -15,18 +16,40 @@ export class MemoryJourney {
   #device: string;
   #rows: Row[] = [];
   #halted = false;
+  #policies = new Map<string, string>();
   failNext = false;
   constructor(initial: Session, device: string) {
     if (initial.cp.revision !== 0 || initial.cp.storyCursor !== initial.cp.journeyStart)
       throw new Block('NOT_INITIAL');
     this.#state = structuredClone(initial);
     this.#device = device;
+    const p = initial.cp.activePolicy;
+    this.#policies.set(JSON.stringify([p.id, p.revision]), JSON.stringify(p));
   }
   snapshot() {
     return structuredClone(this.#state);
   }
   history() {
     return structuredClone(this.#rows);
+  }
+  static replay(initial: Session, device: string, rows: readonly Row[], windowFor: (state: Session) => Book) {
+    const db = new MemoryJourney(initial, device);
+    for (const row of rows) {
+      const c = db.#state.cp;
+      if (row.writerFence !== c.writerFence) {
+        if (
+          !Number.isSafeInteger(row.writerFence) ||
+          row.writerFence < c.writerFence ||
+          row.input.kind !== 'restore'
+        )
+          throw new Block('INVALID_FENCE');
+        c.writerFence = row.writerFence;
+      }
+      db.dispatch(windowFor(db.snapshot()), c, row.input);
+      if (JSON.stringify(db.#rows.at(-1)) !== JSON.stringify(row)) throw new Block('INCONSISTENT_HISTORY');
+    }
+    db.#halted = true;
+    return db;
   }
   get halted() {
     return this.#halted;
@@ -42,6 +65,10 @@ export class MemoryJourney {
     if (c.writerFence !== expected.writerFence || c.revision !== expected.revision)
       throw new Block('CONFLICT');
     if (this.#halted && input.kind !== 'restore') throw new Block('RESTORE_REQUIRED');
+    const policy = input.kind === 'policy_request' ? input.request.policy : undefined;
+    const key = policy ? JSON.stringify([policy.id, policy.revision]) : '';
+    if (policy && this.#policies.has(key) && this.#policies.get(key) !== JSON.stringify(policy))
+      throw new Block('POLICY_VERSION_CONFLICT');
     const { state, commands, ...delta } = reduce(book, this.#state, input);
     let f = c.storyCursor;
     for (const entry of delta.ledger) {
@@ -90,13 +117,14 @@ export class MemoryJourney {
               },
             }
           : input;
-    const row = structuredClone({ ...delta, input: safe, operation, payload });
+    const row = structuredClone({ ...delta, input: safe, operation, payload, writerFence: c.writerFence });
     if (this.failNext) {
       this.failNext = false;
       this.#halted = true;
       const safety: AudioCommand[] = c.focus ? [{ kind: 'stop', token: token(c.focus.job) }] : [];
       return { kind: 'unavailable' as const, commands: safety };
     }
+    if (policy) this.#policies.set(key, JSON.stringify(policy));
     this.#rows.push(row);
     this.#state = state;
     this.#halted = false;

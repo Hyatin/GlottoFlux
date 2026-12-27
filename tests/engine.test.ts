@@ -77,7 +77,7 @@ function run(policy = p, start = 0, book = b) {
           id: 'r',
           requestSequence: state.intent + 1,
           when,
-          policy,
+          policy: { ...policy, revision: state.intent + 100 },
           disposition: keep ? 'preserve_pending' : 'cancel_pending',
           ...(approvedReplayPrefix ? { approvedReplayPrefix } : {}),
         },
@@ -250,4 +250,107 @@ it('T20 T32 T34 T40 T51 no credit on ended, wrong token, discontinuity or pause'
   a.send({ kind: 'play' });
   expect(() => a.send(old)).toThrow();
   expect(a.step().ledger[0]?.evidenceEventIds).toHaveLength(2);
+});
+it('T19 T40 buffering and independent journey history', async () => {
+  const { coverage, reread } = await import('@glottoflux/core');
+  const a = run({ ...p, steps: [{ ...t, count: 2 }] });
+  const j = a.cp.focus!.job;
+  const callback = { token: token(j), mediaMs: 0, sequence: 1 };
+  a.send({ kind: 'media', event: { ...callback, kind: 'buffering' } });
+  expect(() => a.step()).toThrow();
+  a.send({ kind: 'media', event: { ...callback, sequence: 2, kind: 'started' } });
+  const rows = a.step().exposures;
+  a.step();
+  rows.push(...a.step().exposures);
+  expect(coverage(rows)).toEqual({ uniqueMs: 2000, repeatedMs: 2000, wallMs: 4000 });
+  expect(reread(b, a.state, 0, 'other', 'new').state.cp.storyCursor).toBe(0);
+  expect(a.cp.storyCursor).toBe(1);
+});
+it('T04 T22 T24 T25 T44 T47 duration deviation, support variants and reordered spans', async () => {
+  const { preview, resolve } = await import('@glottoflux/core');
+  expect(preview(b, { ...p, grain: { kind: 'duration', targetMs: 1000 } }, 0).deviationMs).toBe(1000);
+  for (const sourceLanguage of ['zh', 'en', 'fr']) {
+    const book = { ...b, content: { ...b.content, sourceLanguage } };
+    const steps: Step[] = [
+      t,
+      n,
+      ...(['simplified', 'explanation'] as const).map((supportKind) => ({
+        id: supportKind,
+        selector: { role: 'native_support' as const, supportKind },
+        count: 1,
+      })),
+    ];
+    expect(preview(book, { ...p, steps }, 1).failures).toEqual([]);
+  }
+  const r = b.representations[0]!;
+  const book = { ...b, representations: [{ ...r, spans: [...r.spans].reverse() }] };
+  expect(resolve(book, t.selector, { ...r.range, end: 1 }).kind).toBe('unsafe_boundary');
+  expect(resolve(book, t.selector, r.range).kind).toBe('ready');
+  const a = run(),
+    d = run(p, 0, { ...b, assets: b.assets.map((x) => ({ ...x, voiceRef: 'alternative' })) });
+  expect(a.step().ledger).toEqual(d.step().ledger);
+});
+it('T06 T08 T13 T14 T16 T22 T38 cancel from summary, no phantom jobs', () => {
+  const a = run(para);
+  const digest = b.assets.map((x) => x.mediaDigest);
+  for (let i = 0; i < 20 && a.cp.focus!.job.stepId !== 's'; i++) a.step();
+  if (a.cp.gap) a.step();
+  expect(a.cp.focus?.job.stepId).toBe('s');
+  a.change({ ...p, revision: 4, steps: [{ ...t, rate: 1.25 }] });
+  expect(a.cp.focus?.job).toMatchObject({ rate: 1.25, groupRange: { start: 3, end: 4 } });
+  expect(a.cp.gap).toBeUndefined();
+  expect(b.assets.map((x) => x.mediaDigest)).toEqual(digest);
+  const d = run({ ...p, steps: [t, { ...t, id: 'again' }, n, { ...t, id: 'last' }], stepGapMs: 0 });
+  const executions = Array.from({ length: 4 }, () => d.step());
+  expect(executions.flatMap((x) => x.exposures.map((e) => e.role))).toEqual([
+    'target_full',
+    'target_full',
+    'native_full',
+    'target_full',
+  ]);
+  expect(executions.flatMap((x) => x.ledger)).toHaveLength(1);
+});
+it('T15 T20 T51 same attempt duplicates, invalid progress and stale timer', () => {
+  const a = run(para);
+  const first = progress(a.state, 500, 2);
+  a.send(first);
+  expect(() => a.send(first)).toThrow();
+  expect(() => a.send(progress(a.state, 1000, 1))).toThrow();
+  a.step();
+  a.step();
+  a.step();
+  const revision = a.cp.revision;
+  a.send({ kind: 'pause' });
+  expect(() => a.send({ kind: 'elapsed', revision, ms: 100 })).toThrow();
+});
+it('T49 no gap at asset seam, final target-only book traversal', () => {
+  const a = run({ ...p, grain: { kind: 'chapter' } });
+  for (let i = 0; i < 12; i++) {
+    expect(a.cp.focus?.job.slice.range).toMatchObject({ start: i, end: i + 1 });
+    expect(a.cp.gap).toBeUndefined();
+    expect(a.step().ledger).toHaveLength(1);
+  }
+  expect(a.cp.status).toBe('finished');
+});
+it('T18 T19 previous and next semantic range at chapter seam, immutable policy revision', async () => {
+  const { navigation } = await import('@glottoflux/core');
+  expect(navigation(b, para, 6)).toMatchObject({
+    previous: { start: 3, end: 6 },
+    current: { start: 6, end: 9 },
+    bookFraction: 0.5,
+    chapterFraction: 0,
+  });
+  const a = run();
+  expect(() =>
+    a.send({
+      kind: 'policy_request',
+      request: {
+        id: 'collision',
+        policy: { ...p, steps: [n] },
+        when: 'now',
+        requestSequence: 1,
+        disposition: 'cancel_pending',
+      },
+    }),
+  ).toThrow('POLICY_VERSION_CONFLICT');
 });

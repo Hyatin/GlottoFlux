@@ -94,7 +94,17 @@ export function first(b: Book, s: Selector, q: Range) {
         failure = new Block('incompatible', q);
         continue;
       }
-      const cuts = a.boundaries.filter((x) => x.status === 'trusted');
+      // A timestamp cannot prove a semantic cut through a spanning or reordered text mapping.
+      const cuts = a.boundaries
+        .filter((x) => x.status === 'trusted')
+        .filter(({ ordinal }) => {
+          let right = false;
+          for (const span of r.spans) {
+            if (span.range.start >= ordinal) right = true;
+            else if (right || span.range.end > ordinal) return false;
+          }
+          return true;
+        });
       const lo = cuts.findLast((x) => x.ordinal <= q.start),
         hi = cuts.find((x) => x.ordinal > q.start);
       if (
@@ -218,5 +228,43 @@ export function preview(b: Book, p: Policy, f: number, prefix?: Range) {
       failures.push({ step: s.id, reason: e.message, candidate: e.candidate });
     }
   }
-  return { requested, actual, failures };
+  let deviationMs = 0;
+  if (p.grain.kind === 'duration') {
+    deviationMs = -p.grain.targetMs;
+    let start = f;
+    while (start < requested.end) {
+      const { slice } = first(b, { role: 'target_full' }, { ...requested, start });
+      deviationMs += slice.endMs - slice.startMs;
+      start = slice.range.end;
+    }
+  }
+  return { requested, actual, failures, deviationMs };
+}
+
+// Navigation is a preview only. A host must explicitly request a skip or a new journey.
+export function navigation(b: Book, p: Policy, at: number) {
+  compile(p);
+  const n = b.content.anchorCount;
+  if (!Number.isSafeInteger(at) || at < 0 || at > n) throw new Block('INVALID_POSITION');
+  const chapter = b.structures.find(
+    (s) => s.kind === 'chapter' && s.range.start <= Math.min(at, n - 1) && Math.min(at, n - 1) < s.range.end,
+  )?.range;
+  if (!chapter) throw new Block('missing_chapter');
+  let previous: Range | undefined;
+  if (at > 0) {
+    const parent = b.structures.find((s) => s.kind === 'chapter' && s.range.start < at && at <= s.range.end);
+    if (!parent) throw new Block('missing_previous_chapter');
+    let i = parent.range.start;
+    while (i < at) {
+      previous = partition(b, i, p.grain);
+      i = previous.end;
+    }
+  }
+  return {
+    chapter,
+    bookFraction: at / n,
+    chapterFraction: (at - chapter.start) / (chapter.end - chapter.start),
+    previous,
+    current: at < n ? partition(b, at, p.grain) : undefined,
+  };
 }

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { MemoryJourney } from '@glottoflux/application';
-import { initial, token, reduce, type Book, type Input } from '@glottoflux/core';
+import { initial, token, type Book, type Input } from '@glottoflux/core';
 import { LocalOnlySync } from '@glottoflux/adapters';
 import type { Policy } from '@glottoflux/contracts';
 import fa from '../fixtures/F-A.json';
@@ -66,8 +66,11 @@ it('T31–33 T45–46 T53–55 T60 failed CAS, takeover, outbox, replay', async 
   });
   expect(rows.every((r) => r.payload.id === r.operation.payloadRef)).toBe(true);
   expect(JSON.stringify(rows)).not.toContain(fa.texts[fa.manifest.source.textRef as keyof typeof fa.texts]);
-  const replay = rows.reduce((s, r) => reduce(b, s, r.input).state, seed);
-  expect({ ...replay, cp: { ...replay.cp, writerFence: 2 } }).toEqual(db.snapshot());
+  const replay = MemoryJourney.replay(seed, 'device', rows, () => b);
+  expect(replay.snapshot()).toEqual(db.snapshot());
+  expect(replay.halted).toBe(true);
+  rows.at(-1)!.ledger = [];
+  expect(() => MemoryJourney.replay(seed, 'device', rows, () => b)).toThrow('INCONSISTENT_HISTORY');
 });
 it('T40 T54 committed resource failure and randomized write faults', () => {
   const db = new MemoryJourney(seed, 'device');
