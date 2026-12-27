@@ -1,0 +1,52 @@
+# 系统架构
+> GF-ARCH · 0.2.0-baseline · 2026-12-27 · 工程基线，未实现。
+
+## 1. 架构原则
+
+Web-first、逻辑优先、内容与播放解耦、local-first、可移植适配器。不是微服务优先；不依赖在线大模型生成才能播放。首版不建登录、账户或远程同步服务，不更改 MainWeb、CookWhat、ChronoGestalt 的端口、进程或发布目录。开发在独立仓库；树莓派 5 候选开发/静态服务宿主，Windows GPU 候选内容生产宿主；设备实际能力验收后才选择部署。首期静态 Web + 原创 fixture，无后台服务依赖。
+
+```mermaid
+flowchart TD
+  U[Responsive Web UI] --> APP[Application controller]
+  APP --> CORE[Pure policy compiler and scheduler]
+  APP --> CONTENT[Content and representation ports]
+  APP --> MEDIA[Media and audio ports]
+  APP --> STORE[Checkpoint and event ports]
+  STORE --> IDB[(IndexedDB local)]
+  STORE --> SYNC[SyncPort local only]
+  CONTENT --> FIX[Versioned chapter manifests]
+  MEDIA --> ASSET[Versioned audio assets]
+  MEDIA --> BROWSER[Browser audio adapter]
+  PIPE[Future content pipeline] -.-> FIX
+  PIPE -.-> ASSET
+  SYNC -.-> CLOUD[Future identity and sync API]
+```
+
+## 2. 模块及目录（目标结构，尚未创建）
+
+| 路径 | 职责 |
+|---|---|
+| packages/contracts | schema、稳定领域类型、验证、版本迁移；无宿主依赖 |
+| packages/core | 粒度拆分、策略编译、惰性 scheduler、reducer、证据/ledger 和状态机；无 DOM/网络/数据库 |
+| packages/application | use cases、事务编排、资源解析、适配器生命周期、状态订阅和 operation envelope |
+| packages/adapters | 浏览器 IndexedDB、媒体、时钟、fixture content、local SyncPort、诊断；虚拟实现供测试 |
+| apps/web | React + TypeScript + Vite 响应式 Web，控件与可达性、文本、编辑器和当前/待生效状态 |
+| fixtures | 原创 F-A/F-B/F-C，manifest 与对齐、质检来源及小规模合法音频 |
+| tests | 跨模块集成、竞态/故障注入、端到端、真机验收和回放 |
+| tools/content-pipeline | Phase II 预留，翻译/TTS/对齐/检查；不在首次 core 开发中构建 |
+
+pnpm/npm workspace 选择 npm workspaces 初始默认（现有树莓派 Node/npm 环境，不引入额外包管理器）；TS strict，锁文件，Node LTS/ARM64 实际验证后固定工具链版本。Vitest 纯逻辑/适配器测试、Playwright Web E2E 为拟采用技术，安装和兼容性在 I-A 验证；未经核查不硬编码版本号。构建脚本应为 npm run lint/typecheck/test/build，测试分层，CI 不依赖外部付费服务。不要先引入数据库服务器、容器编排、账户或 AI SDK。
+
+## 3. 数据流和边界
+
+导入/准备（未来）→ source 原文件 → immutable content spine → 独立全文轨道 + 可选辅助 → 审校媒体映射。播放控制 → validated Policy → partition/resolve → lazy Jobs → 音频端回调 → evidence/ledger → 事务检查点 → UI & future sync envelope。文本/音频缓存和用户策略存储分离；同一本书多个策略共用内容版本。应用控制器是唯一命令出口，UI 不直调媒体定位后推进状态。核心测试用虚拟时钟和故障注入，不依赖真实时间；真实 Web 音频另做设备测试。
+
+本地应用采用 HTMLMediaElement 为第一候选，通过端口隔离 seek 精度、playbackRate、preservesPitch、缓冲与中断；是否需要 Web Audio/其他宿主待真机证据。浏览器后台和锁屏、Media Session、PWA 缓存能力不保证；I-A 先作桌面/Android/iOS 可行性矩阵（有设备才测），无设备记 NOT RUN，后续按实际能力定义产品支持。缓存必须考虑 quota、驱逐和断网；静态内置 fixture 不等于保证全书离线。前端无外部 API 密钥。
+
+## 4. 同步预留契约
+
+从第一版即建立 actorId（本地匿名）、deviceId、journeyId、contentVersion、operationId、localSequence、expectedRevision、writerFence；事务 outbox 与状态一起写入；local SyncPort 不执行网络，仅记录待未来迁移的数据。未来远程 API 负责身份授权、幂等去重、按 journey 版本 CAS、拉取操作/快照及显式冲突状态。并发 seek、策略编辑、复习进度不能简单取更大 F；将两端旅程或冲突操作保留供用户选取/合并，最终协议需另行评审。曝光合并须独立去重，不覆盖文本/轨道版本；删除、权限、内容版本和设备撤销须有后续协议。Phase I 只验证端口和 envelope 可用、离线不影响本地正确性，不宣称真正跨设备同步。
+
+## 5. 安全、运维与规模
+
+元数据按章分页，音频独立缓存，媒体完整性检查；长章调度用迭代器而非递归/整书展开。原文、音频、日志默认私有；仓库仅原创/合法 fixture；避免在日志中存储全文及个人行为细节。未来内容管线按任务去重、断点、费用和音频授权管理，生成失败不能破坏已有内容。服务接入前再制定 auth、CORS、路径校验、文件限制、恶意 EPUB、密钥管理、备份、HTTPS 和 Cloudflare Tunnel 方案；Phase I 不公开发布、不改变现有系统。资源预算、CPU/RAM、磁盘、边界误差从实际 Pi/手机/桌面测量，不能由架构图推断性能。

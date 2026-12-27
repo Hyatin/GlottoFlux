@@ -1,0 +1,24 @@
+# GlottoFlux · 语漾 — repository instructions
+
+## Required reading and precedence
+
+Read README.md, docs/BASELINE.md, docs/PROJECT_CHARTER.md, docs/REQUIREMENTS.md and relevant normative architecture/protocol/data/runtime/interaction/acceptance docs before changes. Historical review/addendum/prior-art are context only. Owner-confirmed requirements take precedence; if normative specs conflict, stop and document the conflict instead of silently choosing a weaker behavior. ADR engineering defaults can be revised with traceability.
+
+## Product invariants
+
+- Dynamic granularity, arbitrary ordered steps, independent step and cycle repeats, rate and gap controls must be user-editable in the first interactive Web prototype. Never substitute fixed presets or a fixed exported audio file.
+- Preserve source, target full, native full and optional native support separately. A summary is not a full track, and may coexist with the full native track. No implicit content loss or spoilers.
+- Shared versioned semantic story cursor, distinct focus/exposure/learning state. No silent skipping, duplicated logical advancement, or regeneration of existing audio on policy change.
+- Real-time settings respect safe boundaries, explicit pending-cancellation/retention, transactional checkpoint and errors. Missing resources or unsupported platform features must be visible.
+- Web-first, local-first, sync contract reserved now; no network sync or account system in initial prototype.
+
+## Engineering workflow
+
+- Work in incremental milestones per IMPLEMENTATION_PLAN. No application scaffold in Phase 0.2; I-A contracts/feasibility before full scheduler. Keep interfaces versioned; core deterministic and independent of browser, AI provider, storage and clock.
+- No edits to adjacent repositories, live services, Cloudflare routes or production deployment without separate authorization. No destructive git commands, force push, credentials in code or unauthorized content. Check repository status and existing changes; preserve user work.
+- Use original/licensed fixture material only, no commercial books committed. No paid remote generation or transmission of user text without explicit authorization. Do not copy commercial UI.
+- Add tests for each changed behavior, especially representative negative/edge cases and concurrency. Keep requirements/test IDs stable. Separate pure, adapter, actual audio, hardware and human validation; do not claim PASS without evidence. If tool/device unavailable mark NOT RUN/BLOCKED.
+- For each milestone provide change summary, paths, command results, test evidence, known limitations, ADR changes and exact commit if committed. Do not create release tags or deploy from a docs-only change.
+- Commit small coherent changes; do not push unrelated changes. Respect branch and owner instructions. Before changing confirmed principles request owner decision.
+
+Current baseline: 0.2.0-baseline (documentation, not an application version). First implementation task: Phase I-A.

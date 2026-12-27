@@ -2,6 +2,8 @@
 > GF-ARCH · 0.1.0-proposed · 2026-12-27
 > 基于 PROJECT_CHARTER、REQUIREMENTS、CORE_PROTOCOL、ACCEPTANCE_CRITERIA 的设计评审。本文不覆盖原有 CONFIRMED 原则；冲突处为待批准修订建议。未实现、未实测。
 
+> 历史评审记录（Phase 0.1）。现行实施语义见 [BASELINE](BASELINE.md)、[ADR](adr/DECISIONS.md)、[CORE_PROTOCOL](CORE_PROTOCOL.md)；本文中的候选默认值不再作为独立实现依据。
+
 ## 1. 评审发现与追踪
 | ID | 风险 | 建议 | 关联 |
 |---|---|---|---|
