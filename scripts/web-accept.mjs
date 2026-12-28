@@ -5,7 +5,17 @@ import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
 const mode = process.argv[2] ?? 'smoke';
 const port =
-  mode === 'ten' ? 4295 : mode === 'long' ? 4291 : mode === 'gold' ? 4293 : mode === 'preserve' ? 4294 : 4292;
+  mode === 'soak'
+    ? 4297
+    : mode === 'ten'
+      ? 4295
+      : mode === 'long'
+        ? 4291
+        : mode === 'gold'
+          ? 4293
+          : mode === 'preserve'
+            ? 4294
+            : 4292;
 const url = 'http://127.0.0.1:' + port;
 const server = createServer(async (req, res) => {
   const file = new URL(req.url, url).pathname;
@@ -95,17 +105,20 @@ try {
     if (m.type() === 'error') console.log(m.text());
   });
   page.on('dialog', (d) => d.accept());
-  await page.goto(url + (['long', 'gold', 'preserve'].includes(mode) ? '/?book=F-B' : ''));
+  await page.goto(url + (['long', 'gold', 'preserve', 'soak'].includes(mode) ? '/?book=F-B' : ''));
   await ready();
+  if (mode === 'pitch') await (await import('./pitch.mjs')).pitch(page);
+  if (mode === 'soak')
+    await (await import('./soak.mjs')).soak(page, { ready, click, set, apply, grain, waitFor });
   if (mode === 'smoke') {
-    await page.screenshot({ path: 'docs/evidence/ica/regression-desktop.png', fullPage: true });
+    await page.screenshot({ path: 'docs/evidence/id/regression-desktop.png', fullPage: true });
     await click('Play');
     const s = await waitFor((s) => s.cp.storyCursor > 0);
     console.log('first boundary', s.cp.storyCursor, s.cp.status);
     await click('Pause');
     await waitFor((s) => s.cp.status === 'paused');
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.screenshot({ path: 'docs/evidence/ica/regression-mobile.png', fullPage: true });
+    await page.screenshot({ path: 'docs/evidence/id/regression-mobile.png', fullPage: true });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.reload();
     await ready();
