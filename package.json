@@ -20,7 +20,8 @@
     "test:browser": "node scripts/web-accept.mjs",
     "dev:probe": "npm run dev --workspace @glottoflux/web",
     "check": "npm run lint && npm run typecheck && npm test && npm run build",
-    "probe:browser": "node scripts/probe-browser.mjs"
+    "probe:browser": "node scripts/probe-browser.mjs",
+    "api": "node --experimental-transform-types apps/api/server.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.58.2",
@@ -28,6 +29,7 @@
     "@types/react": "19.2.2",
     "@types/react-dom": "19.2.2",
     "eslint": "10.17.0",
+    "prettier": "^3.10.3",
     "typescript": "5.9.3",
     "typescript-eslint": "8.77.0",
     "vitest": "4.1.12"

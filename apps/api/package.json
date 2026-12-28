@@ -1,0 +1,17 @@
+{
+  "name": "@glottoflux/api",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "dependencies": {
+    "@glottoflux/adapters": "0.0.0",
+    "@glottoflux/application": "0.0.0",
+    "@glottoflux/contracts": "0.0.0",
+    "@glottoflux/core": "0.0.0",
+    "@types/express": "^5.0.6",
+    "@types/express-session": "^1.19.0",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "express-session": "^1.19.0"
+  }
+}
