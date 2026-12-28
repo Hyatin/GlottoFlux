@@ -15,7 +15,7 @@ export type Input =
   | { kind: 'play' | 'pause' | 'retry' }
   | { kind: 'cancel'; id: string }
   | { kind: 'elapsed'; ms: number; revision: number }
-  | { kind: 'restore'; runId: string }
+  | { kind: 'restore'; runId: string; freshAttempt?: boolean }
   | { kind: 'continuous'; enabled: boolean };
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 export type Session = {

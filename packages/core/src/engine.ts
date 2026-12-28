@@ -329,7 +329,7 @@ export function reduce(b: Book, old: Session, input: Input) {
       checkFocus();
       c.runId = input.runId;
       c.epoch++;
-      if (c.focus) c.focus = { ...c.focus, job: { ...c.focus.job, runId: c.runId, epoch: c.epoch } };
+      if (c.focus) c.focus = { ...c.focus, job: { ...c.focus.job, runId: c.runId, epoch: c.epoch, ...(input.freshAttempt ? { attemptId: id() } : {}) } };
       c.status = 'paused';
       record('RESTORED');
       break;

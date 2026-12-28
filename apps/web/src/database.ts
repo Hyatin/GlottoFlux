@@ -350,6 +350,7 @@ export class Library implements SessionStore {
         ack: (await get<number>(m, ['ack', id])) ?? 0,
         v: (await get<number>(m, ['server', id])) ?? 0,
         parent: await get<string>(m, ['parent', id]),
+        parentV: await get<number>(m, ['server', (await get<string>(m, ['parent', id])) ?? '']),
       };
     });
   }
