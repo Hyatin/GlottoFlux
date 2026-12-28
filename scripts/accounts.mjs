@@ -179,7 +179,28 @@ try {
   await stop();
   await start();
   const b = await page();
-  await login(b);
+  const offsets = [];
+  await b.route('**/api/pull', async (route) => {
+    const offset = route.request().postDataJSON().from;
+    offsets.push(offset);
+    if (offsets.length === 2) {
+      db.prepare("update books set v=v+1 where a=? and b='F-A'").run(id);
+    }
+    await route.continue();
+  });
+  await click(b, 'Account');
+  await btn(b, 'Username').fill('river');
+  await btn(b, 'Password').fill(password);
+  await click(b, 'login');
+  await b
+    .getByText(/Error: CONFLICT/)
+    .first()
+    .waitFor();
+  assert.equal(await btn(b, 'Play').count(), 0);
+  await b.reload();
+  await ready(b);
+  assert.deepEqual(offsets, [0, 48, 48]);
+  console.log('D-R01 staged conflict resumed', offsets);
   const restored = await until(b, (r) => !r.count && r.cp.status === 'paused');
   assert.equal(restored.cp.journeyId, last.cp.journeyId);
   assert.notEqual(restored.cp.runId, last.cp.runId);
@@ -197,7 +218,7 @@ try {
   ]) {
     await b.setViewportSize({ width: w, height: h });
     assert(await b.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await b.screenshot({ path: 'docs/evidence/ica/' + file + '.png' });
+    await b.screenshot({ path: 'docs/evidence/id/' + file + '.png' });
   }
   await click(b, 'Close');
   await b.setViewportSize({ width: 1280, height: 920 });
@@ -254,6 +275,44 @@ try {
   assert((await read(b)).count > 0);
   assert.match(await btn(b, 'Account').innerText(), /冲突|Conflict/);
   console.log('A16 divergent revisions');
+  const exportRows = await rpc(c, 'exportPage', { table: 'operations', after: 0 });
+  assert.equal(exportRows.data.length, 48);
+  assert.equal((await rpc(c, 'exportPage', { table: 'sessions', after: 0 })).status, 400);
+  console.log('D-R04 D-R05 paginated export / denied sessions');
+  await Promise.all([c.waitForEvent('load'), btn(c, 'Book').selectOption('F-B')]);
+  await ready(c);
+  await c.context().setOffline(true);
+  await apply(c, 'paragraph');
+  await c.context().setOffline(false);
+  await Promise.all([c.waitForEvent('load'), btn(c, 'Book').selectOption('F-A')]);
+  await ready(c);
+  await c.waitForResponse(
+    (r) => r.url().endsWith('/push') && r.request().postDataJSON().b === 'F-B' && r.ok(),
+    { timeout: 10000 },
+  );
+  console.log('D-R03 retry inactive F-B');
+  const d = await c.context().newPage();
+  d.on('dialog', (x) => x.accept());
+  await d.goto(url);
+  await click(d, 'Account');
+  await btn(d, 'Username').fill('river');
+  await btn(d, 'Password').fill(password);
+  await click(d, 'login');
+  await d
+    .getByText(/接管播放|Take over/)
+    .first()
+    .click();
+  await ready(d);
+  await d.reload();
+  await ready(d);
+  await c
+    .getByText(/READ_ONLY/)
+    .first()
+    .waitFor();
+  await d.close();
+  await c.getByText('接管播放').click();
+  await ready(c);
+  console.log('D-R02 same account takeover and reload');
   assert.equal((await rpc(c, 'profile', { version: 9 })).status, 400);
   const broken = structuredClone(copy.data.page);
   broken.seed.schemaVersion = 6;

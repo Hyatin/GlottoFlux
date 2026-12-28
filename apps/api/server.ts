@@ -54,11 +54,20 @@ const derive = (pw: string, salt: string) =>
 const production = process.env.NODE_ENV === 'production';
 const port = Number(process.env.GF_PORT ?? 4317);
 const origin = process.env.GF_ORIGIN ?? 'http://127.0.0.1:' + port;
+if (production) check(new URL(origin).origin === origin, 'CONFIG');
 const secret = process.env.GF_SECRET ?? (production ? '' : randomBytes(48).toString('hex'));
 check(secret.length >= 32 && (!production || origin.startsWith('https://')), 'CONFIG');
 process.umask(0o077);
 const db = migrate(process.env.GF_DB ?? 'glottoflux.sqlite');
 const app = express();
+db.exec('CREATE INDEX IF NOT EXISTS expiration ON sessions(expires)');
+function expire() {
+  db.prepare('delete from sessions where expires<=?').run(Date.now());
+}
+expire();
+setInterval(expire, 3600000).unref();
+const cookieName = (tab: string) => (production ? '__Host-' : '') + 'gf.' + tab;
+
 app.disable('x-powered-by');
 app.use((_req, res, next) => {
   res.set(
@@ -72,6 +81,7 @@ app.use(express.static('apps/web/dist'));
 const uuid = /^[a-f0-9-]{36}$/;
 app.use(
   '/api',
+  rateLimit({ windowMs: 60000, limit: 1200 }),
   (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     const tab = req.get('X-Tab') ?? '';
@@ -85,7 +95,7 @@ app.use(
       return;
     }
     session({
-      name: (production ? '__Host-' : '') + 'gf.' + tab,
+      name: cookieName(tab),
       secret,
       store: new Sessions(db),
       resave: false,
@@ -157,6 +167,12 @@ app.post('/api/:action', (req, res) => {
       .prepare('select 1 from sessions where sid=? and a=? and expires>?')
       .get(digest(req.sessionID), a, Date.now())
   ) {
+    if (!a || req.get('X-Account') === a)
+      res.clearCookie(cookieName(req.get('X-Tab')!), {
+        secure: production,
+        sameSite: 'strict',
+        httpOnly: true,
+      });
     res.sendStatus(401);
     return;
   }
@@ -207,7 +223,25 @@ app.post('/api/:action', (req, res) => {
     case 'pull':
     case 'push':
       return send(exchange(db, a, req.params.action, x));
+    case 'exportPage': {
+      const { table, after } = x;
+      check(
+        ['settings', 'books', 'journeys', 'operations', 'facts'].includes(table) &&
+          Number.isSafeInteger(after) &&
+          after >= 0,
+      );
+      const rows = db
+        .prepare(
+          'select rowid as position,* from ' + table + ' where a=? and rowid>? order by rowid limit 48',
+        )
+        .all(a, after);
+      return send(rows);
+    }
     case 'export':
+      if (db.prepare('select 1 from operations where a=? limit 1 offset 500').get(a)) {
+        res.sendStatus(413);
+        return;
+      }
       return send(
         Object.fromEntries(
           ['settings', 'books', 'journeys', 'operations', 'facts']
@@ -222,9 +256,19 @@ app.post('/api/:action', (req, res) => {
       db.prepare('delete from sessions where a=? and handle=?').run(a, x.handle);
       return send(true);
     case 'delete':
+      res.clearCookie(cookieName(req.get('X-Tab')!), {
+        secure: production,
+        sameSite: 'strict',
+        httpOnly: true,
+      });
       db.prepare('delete from accounts where a=?').run(a);
       return send(true);
     case 'logout':
+      res.clearCookie(cookieName(req.get('X-Tab')!), {
+        secure: production,
+        sameSite: 'strict',
+        httpOnly: true,
+      });
       db.prepare('delete from sessions where a=? and handle=?').run(a, handle);
       return send(true);
     default:

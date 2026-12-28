@@ -1,5 +1,14 @@
 import { Account, Scopes } from './account.tsx';
-import { account, profile, refresh as loadProfile, pull, sync, save, preference } from './cloud.ts';
+import {
+  account,
+  profile,
+  refresh as loadProfile,
+  pull,
+  flushShelf,
+  delivery,
+  save,
+  preference,
+} from './cloud.ts';
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { loadSpeechBook, type SpeechBook } from '@glottoflux/adapters';
@@ -513,6 +522,12 @@ function App() {
   const tick = () => refresh((x) => x + 1);
   async function connect(l: Library, take = false, start?: number) {
     try {
+      if (take && account) {
+        await l.reserve();
+        await loadProfile();
+        await pull(l);
+        take = false;
+      }
       const { state, restore } = await l.claim(
         ctrl?.state.cp.activePolicy ?? preference(bookId) ?? preference('default') ?? defaults,
         take,
@@ -541,16 +556,18 @@ function App() {
       ready(data.value);
       if (account) await loadProfile();
       const l = await Library.connect(data.value.manifest, account);
+      store(l);
       if (account) {
+        report(t('恢复中', 'Restoring'));
         language(profile?.settings.find((x) => x.scope === 'language')?.data === '"en"');
         try {
           await pull(l);
         } catch (e) {
-          if (!String(e).includes('CONFLICT') || !(await l.info())) throw e;
+          if (!String(e).includes('CONFLICT') || (await l.staged()) || !(await l.info())) throw e;
+          delivery.set(bookId, 'conflict');
           report('CONFLICT');
         }
       }
-      store(l);
       await connect(l);
     })().catch((e) => warn(String(e)));
   }, []);
@@ -588,23 +605,29 @@ function App() {
   }, [ctrl, lib]);
   useEffect(() => {
     if (!account || !lib || !ctrl) return;
-    let conflict = false,
-      busy = false,
+    let busy = false,
       closed = false;
+    const others = new Map<string, Library>();
     const flush = async () => {
-      if (conflict || busy || closed) return;
+      if (busy || closed) return;
       busy = true;
       try {
-        await sync(lib);
-        const local = await lib.info();
-        if (!closed) report(local?.ack === local?.n ? t('已同步', 'Synced') : t('同步中', 'Syncing'));
-      } catch (e) {
-        conflict = String(e).includes('CONFLICT');
+        await flushShelf(lib, others);
         if (!closed)
           report(
-            String(e).includes('CONFLICT')
-              ? t('冲突 · 同步暂停', 'Conflict · Sync paused')
-              : t('离线 · 待重试', 'Offline · Retry pending'),
+            Array.from(
+              delivery,
+              ([b, v]) =>
+                b +
+                ' ' +
+                (v === 'conflict'
+                  ? t('冲突 · 同步暂停', 'Conflict · Sync paused')
+                  : v === 'retry'
+                    ? t('待重试', 'Retry')
+                    : v === 'pending'
+                      ? t('待同步', 'Pending')
+                      : t('已同步', 'Synced')),
+            ).join(' · '),
           );
       } finally {
         busy = false;
@@ -646,6 +669,7 @@ function App() {
             onChange={async (e) => {
               const id = e.target.value;
               if (ctrl) await ctrl.pause();
+              if (lib && ctrl) await lib.renew(true);
               location.href = '/?book=' + id;
             }}
           >
@@ -663,6 +687,35 @@ function App() {
           </button>
         </div>
       </div>
+      {lib && ctrl && delivery.get(bookId) === 'conflict' && (
+        <div className="shell notice">
+          {t('独立本地分支，未上传。', 'Local branch retained, not uploaded.')}
+          <button
+            aria-label="Archive branch"
+            onClick={async () => {
+              if (
+                !confirm(
+                  t(
+                    '保留本机分支并切换到远端？本机分支将封存，不再上传。',
+                    'Archive local branch and switch to server copy?',
+                  ),
+                )
+              )
+                return;
+              await ctrl.pause();
+              try {
+                await lib.archiveBranch();
+                ctrl.close();
+                location.reload();
+              } catch (e) {
+                report(String(e));
+              }
+            }}
+          >
+            {t('封存本地并恢复远端', 'Archive and restore remote')}
+          </button>
+        </div>
+      )}
       <Account t={t} status={status} book={book?.manifest} />{' '}
     </header>
   );
@@ -672,7 +725,12 @@ function App() {
         {header}
         <main className="shell empty">
           {error || t('正在校验本地故事…', 'Checking story…')}
-          {error.includes('READ_ONLY') && (
+          {error && account && (
+            <button onClick={() => location.reload()}>
+              {t('恢复中断 · 重新核验', 'Recovery interrupted · Retry')}
+            </button>
+          )}
+          {lib && error.includes('READ_ONLY') && (
             <button
               className="apply"
               onClick={() => {
@@ -681,7 +739,7 @@ function App() {
                     t('接管会停止旧会话，可能重听未确认部分。', 'Take over? Unconfirmed audio may replay.'),
                   )
                 )
-                  void connect(lib!, true);
+                  void connect(lib, true);
               }}
             >
               {t('接管播放', 'Take over')}

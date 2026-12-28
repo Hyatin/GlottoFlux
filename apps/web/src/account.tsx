@@ -218,7 +218,27 @@ export function Account({ t, status, book }: { t: T; status: string; book: Book 
                   run(async () => {
                     const a = document.createElement('a');
                     a.download = 'GlottoFlux.json';
-                    a.href = URL.createObjectURL(new Blob([JSON.stringify(await api('export'))]));
+                    const chunks: string[] = [
+                      '{"version":1,"account":' +
+                        JSON.stringify(account) +
+                        ',"name":' +
+                        JSON.stringify(profile?.name) +
+                        ',"devices":' +
+                        JSON.stringify(profile?.devices),
+                    ];
+                    for (const table of ['settings', 'books', 'journeys', 'operations', 'facts']) {
+                      chunks.push(',"' + table + '":[');
+                      let after = 0;
+                      for (;;) {
+                        const rows = await api<{ position: number }[]>('exportPage', { table, after });
+                        if (!rows.length) break;
+                        chunks.push((after ? ',' : '') + JSON.stringify(rows).slice(1, -1));
+                        after = rows.at(-1)!.position;
+                      }
+                      chunks.push(']');
+                    }
+                    chunks.push('}');
+                    a.href = URL.createObjectURL(new Blob(chunks));
                     a.click();
                     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
                   })
@@ -231,8 +251,8 @@ export function Account({ t, status, book }: { t: T; status: string; book: Book 
               </button>
               <p>
                 {t(
-                  '退出后未同步记录留在本机，重新登录继续同步。',
-                  'Unsent changes stay here until you sign back in.',
+                  '导出不含本地未同步记录。退出后这些记录留在本机，重新登录继续同步。',
+                  'Exports exclude unsent changes. They stay here until you sign back in.',
                 )}
               </p>
               <button

@@ -96,10 +96,19 @@ export function browserDevice() {
   localStorage.setItem('gf-device', d);
   return d;
 }
-export function erase(a: string) {
+export async function erase(a: string) {
+  assert(a);
+  const databases = await indexedDB.databases();
+  await Promise.all(
+    databases
+      .filter((x) => x.name === namespace(a) || x.name?.startsWith(namespace(a) + '.'))
+      .map((x) => removeDatabase(x.name!)),
+  );
+}
+function removeDatabase(a: string) {
   assert(a);
   return new Promise<void>((ok, no) => {
-    const r = indexedDB.deleteDatabase(namespace(a));
+    const r = indexedDB.deleteDatabase(a);
     r.onsuccess = () => ok();
     r.onerror = () => no(r.error);
     r.onblocked = () => no(Error('CLOSE_OTHER_TABS'));
@@ -119,11 +128,18 @@ export class Library implements SessionStore {
     this.book = book;
     this.slot = 'book:' + book.context.id + (account ? ':' + account + ':' + book.content.id : '');
   }
-  static async connect(book: Book, account = '') {
-    const lib = new Library(await open(account), book, account);
+  static async connect(book: Book, account = '', passive = false) {
+    let lib = new Library(await open(account), book, account);
+    for (; account;) {
+      const next = await atomic(lib.db, 'readonly', (s) => get<string>(s('meta'), ['redirect', lib.slot]));
+      if (!next) break;
+      lib.db.close();
+      lib = new Library(await open(account + '.' + next), book, account);
+    }
+    lib.account = account;
     // A reload can reclaim its own slot. A newly opened tab never inherits this right.
     const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
-    if (nav?.type === 'reload') lib.reloading = sessionStorage.getItem(lib.slot);
+    if (!passive && nav?.type === 'reload') lib.reloading = sessionStorage.getItem(lib.slot);
 
     await atomic(lib.db, 'readwrite', async (s) => {
       const m = s('meta');
@@ -219,15 +235,64 @@ export class Library implements SessionStore {
     try {
       return {
         ok: true,
-        value: await atomic(this.db, 'readonly', async (s) => (await this.verify(s, id)).state),
+        value: await atomic(this.db, 'readonly', async (s) => {
+          await this.available(s);
+          return (await this.verify(s, id)).state;
+        }),
       };
     } catch (e) {
       return { ok: false, error: { code: String(e) } };
     }
   }
+  account = '';
+  private async available(s: Stores) {
+    assert(!(await get(s('meta'), ['redirect', this.slot])), 'STALE_WRITER');
+    assert(!(await get(s('meta'), ['staging', this.slot])), 'RECOVERY_INCOMPLETE');
+  }
+  async archiveBranch() {
+    assert(this.account && this.id);
+    await atomic(this.db, 'readwrite', async (s) => {
+      await this.available(s);
+      const l = await get<Lease>(s('leases'), this.slot);
+      assert(l?.owner === this.owner && l.fence === this.fence && l.until > Date.now(), 'STALE_WRITER');
+      s('leases').delete(this.slot);
+      s('meta').add(crypto.randomUUID(), ['redirect', this.slot]);
+    });
+  }
+  async reserve() {
+    const fence = await atomic(this.db, 'readwrite', async (s) => {
+      const l = await get<Lease>(s('leases'), this.slot);
+      const fence = (l?.fence ?? 0) + 1;
+      s('leases').put({ fence, owner: this.owner, until: Date.now() + lifespan }, this.slot);
+      return fence;
+    });
+    this.fence = fence;
+    this.reloading = this.owner;
+    sessionStorage.setItem(this.slot, this.owner);
+  }
+  async staged() {
+    return atomic(this.db, 'readonly', (s) => get<string>(s('meta'), ['staging', this.slot]));
+  }
+  async publish(id: string, n: number, v: number, cursor: number) {
+    await atomic(this.db, 'readwrite', async (s) => {
+      const m = s('meta');
+      const lease = await get<Lease>(s('leases'), this.slot);
+      assert(!lease || lease.until <= Date.now() || lease.owner === this.reloading, 'READ_ONLY');
+      assert((await get(m, ['staging', this.slot])) === id, 'CONFLICT');
+      const h = await this.verify(s, id);
+      assert(
+        h.state.cp.storyCursor === cursor && h.state.cp.revision === n && (await get(m, ['ack', id])) === n,
+        'CONFLICT',
+      );
+      m.put(id, this.slot);
+      m.put(v, ['server', id]);
+      m.delete(['staging', this.slot]);
+    });
+  }
   async claim(policy: Policy, take = false, start?: number) {
     const result = await atomic(this.db, 'readwrite', async (s) => {
       const lease = await get<Lease>(s('leases'), this.slot);
+      await this.available(s);
       const existing = await get<string>(s('meta'), this.slot);
       const busy = lease && lease.until > Date.now() && lease.owner !== this.owner;
       if (start !== undefined)
@@ -412,7 +477,11 @@ export class Library implements SessionStore {
         old = await get<string>(m, this.slot);
       const lease = await get<Lease>(s('leases'), this.slot);
       assert(!lease || lease.until <= Date.now() || lease.owner === this.reloading, 'READ_ONLY');
-      assert(!old || old === id || old === parent, 'CONFLICT');
+      assert(!(await get(m, ['redirect', this.slot])), 'STALE_WRITER');
+      const stage = await get(m, ['staging', this.slot]);
+      assert(!stage || stage === id, 'CONFLICT');
+      m.put(id, ['staging', this.slot]);
+      assert(!old || old === id || old === parent || stage === id, 'CONFLICT');
       if (old && old !== id) {
         const previous = await this.verify(s, old);
         assert(previous.state.cp.revision === ((await get<number>(m, ['ack', old])) ?? 0), 'CONFLICT');
@@ -423,13 +492,14 @@ export class Library implements SessionStore {
         const state = seedFor(this.book, page.seed);
         h = { state, ids: [], exposureIds: [] };
         m.add(state, ['seed', id]);
-        m.put(id, this.slot);
+
         const p = state.cp.activePolicy;
         s('policies').add(p, [id, p.id, p.revision]);
         s('sessions').add(state, id);
         s('heads').add(h, id);
       } else {
         h = await this.verify(s, id);
+        assert(canonical(await get(m, ['seed', id])) === canonical(page.seed), 'CONFLICT');
         assert(h.state.cp.revision === page.from && (await get(m, ['ack', id])) === page.from, 'CONFLICT');
       }
       for (const f of page.facts) {
