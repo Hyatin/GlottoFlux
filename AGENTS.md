@@ -10,7 +10,7 @@ Read README.md, docs/BASELINE.md, docs/PROJECT_CHARTER.md, docs/REQUIREMENTS.md 
 - Preserve source, target full, native full and optional native support separately. A summary is not a full track, and may coexist with the full native track. No implicit content loss or spoilers.
 - Shared versioned semantic story cursor, distinct focus/exposure/learning state. No silent skipping, duplicated logical advancement, or regeneration of existing audio on policy change.
 - Real-time settings respect safe boundaries, explicit pending-cancellation/retention, transactional checkpoint and errors. Missing resources or unsupported platform features must be visible.
-- Web-first, local-first, sync contract reserved now; no network sync or account system in initial prototype.
+- Web-first, local-first, optional accounts per ADR-014.
 
 ## Engineering workflow
 
@@ -26,3 +26,7 @@ Current baseline: 0.2.0-baseline (documentation, not an application version). Ph
 I-B-R review baseline: read docs/adr/0012-session.md and docs/evidence/PHASE_I_B_REVIEW.md. Use Session v2 transactions, never restore a bare Checkpoint. Preserve R01–R09 tests, started evidence, token ownership and device + journey sequence scope. I-C requires owner authorization and the hardware/host checks in RUNTIME_SPECIFICATION §6.
 
 The owner authorized I-C after 17741db. Read docs/adr/0013-web.md and docs/evidence/PHASE_I_C.md for current Web and IndexedDB decisions. Keep virtual fixtures and real speech distinct. Run npm run build before npm run test:browser -- smoke. Do not equate headless rendering with verified physical output, listening quality or product acceptance.
+
+## I-C-A · ADR-014
+
+Guest stays local. Registered accounts require authenticated, local-first sequential sync in I-C-A. Keep identities isolated, migration opt-in and conflicts explicit. No network dependency in playback commits.

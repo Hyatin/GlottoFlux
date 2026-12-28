@@ -124,7 +124,7 @@ Policy 的树形中间表示由编译器产生，不需要用户编辑 JSON。�
 | Clock | 单调时钟、可暂停计时；virtual clock 可注入 |
 | CheckpointStore | load + compare-and-swap 原子 commit（预期 revision/fence、状态、ledger、事件去重、outbox） |
 | EventSink | 诊断事件，脱敏；不可替代事务 |
-| SyncPort | pending operations / ack / pull / conflict 语义预留；Phase I 使用 no-op/local 实现，不发网络 |
+| SyncPort | pending operations / ack / pull / conflict 语义预留；游客使用 no-op/local 实现，不发网络 |
 
 纯核心不依赖 DOM、Date.now、网络、浏览器数据库、TTS、随机 UUID。必要 ID 与时钟由宿主注入，或按规范确定生成；同一输入可重放。错误为类型化结果而不是默认回退。CheckpointStore 返回 committed/conflict/unavailable；失败不发送后续音频命令。UI 只订阅状态，不能直接修改 F 或提交音频完成。
 
@@ -145,3 +145,7 @@ IndexedDB 设计 stores：books、contentVersions、chapters（version+ordinal�
 应用调用 prepareTransaction(book, previous, input, device)，对返回的 row 执行 SessionStore.commit，成功后才能发送命令。事务核对 journey、expectedRevision、writerFence、策略版本唯一性、证据事件及曝光的内容、账本连续性、会话及操作水位，原子写 session、策略、事件、两类账本、操作及 payload。commit 返回 committed、conflict 或 unavailable。load 只返回完整会话，重启另发 restore。validateSession 负责结构和内部一致性；存储层必须另查事实，内存参考实现从合法起点重算并比对写集。禁止将外部会话直接交给 reducer 当作已验证历史。
 
 操作索引按 ADR-012 的设备和旅程联合范围。payload.data.intentVersion=1，含脱敏输入、manifest、策略版本、writerFence 及 eventRefs/storyRefs/exposureRefs。引用需与本地事务记录共同迁移，未来远端协议需显式获取依赖，不承诺单个 payload 可重建全书。compareOperations 区分重复、冲突、独立历史，不合并不同旅程。
+
+## I-C-A · ADR-014
+
+ADR-014 增补 ADR-012。账户内保留原始操作三元键。Session v2、同步协议 v1，历史独立于待上传队列。

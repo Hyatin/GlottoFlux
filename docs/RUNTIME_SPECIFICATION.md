@@ -41,7 +41,7 @@
 
 初始策略：每次主边界、步骤/周期、设置、pause、seek、gap 切换均持久化；连续播放 focus/曝光每至多 1 秒采样一次候选 checkpoint（以实际宿主支持验证，不能宣称崩溃永久无损）。数据库写入异常时停在最近一致提交状态；连续音频允许先前物理播放但重启后保守重听。恢复先检查 schema/content/track/asset digest；用新 runId/epoch fencing 拒绝历史回调；默认 paused，显示上次一致位置及必要重听。gap 恢复剩余，不把关机时间当等待。重试新 attempt，不重复记同一逻辑完成。进度事件日志可按策略整理，但不能丢失 ledger、幂等水位、未同步操作或审计必要记录。
 
-本地单写者：每 journey 同一浏览器同源只允许一个执行宿主。IndexedDB 事务 lease + fencing revision 为正确性依据，BroadcastChannel/Web Locks 如可用只辅助提示；第二标签只读，主动接管必须先持久化或显示旧会话可能重听，并使旧 fence 写入失败。过期 lease/休眠不允许两个有效写者；接管后旧音频尽力停止，不能承诺硬件立即无声。跨设备暂不协调，未来由 SyncPort 和服务端并发规则解决。
+本地单写者：每 journey 同一浏览器同源只允许一个执行宿主。IndexedDB 事务 lease + fencing revision 为正确性依据，BroadcastChannel/Web Locks 如可用只辅助提示；第二标签只读，主动接管必须先持久化或显示旧会话可能重听，并使旧 fence 写入失败。过期 lease/休眠不允许两个有效写者；接管后旧音频尽力停止，不能承诺硬件立即无声。跨设备由 SyncPort 和服务端并发规则解决。
 
 ## 5. 事件最小集
 
@@ -55,3 +55,7 @@ PLAY_REQUESTED, PLAY_STARTED, MEDIA_PROGRESS, ANCHOR_COMPLETED, STEP_COMPLETED, 
 2. 按旅程串行提交、串行 await 命令。stop 成功后方可 load/seek/play。任一失败停止剩余批次并回报当前任务错误。交接失败时同时确认旧物理来源停播。过期回调丢弃。事务失败或证据不可信须停播并从最后一致状态恢复暂停。
 3. 每次 load、seek、handoff、缓冲恢复、原位变速后在确认 offset 发送 started。缓冲、跳点、暂停、单独 ended 均不构成曝光。变速前按旧速率提交已确认部分，之后重新确认。progress 的墙钟仅含活动播放时间，单样本和累计均须满足 ADR-012。真实浏览器须结合媒体状态、单调时钟、播放率和连续区间独立采证，测量采样抖动、系统中断、seek 和倍速边界，不能按期望时长倒填。
 4. gap 用活动单调时间增量与预期 revision 驱动。暂停前结算，恢复重新定基，后台睡眠不自动扣减。验证计时器迟到、重入、暂停改参和跨刷新恢复。
+
+## I-C-A · ADR-014
+
+跨设备顺序拉取、服务端 CAS 和冲突暂停按 ADR-014。恢复先验证并换本地租约、运行身份，默认暂停。

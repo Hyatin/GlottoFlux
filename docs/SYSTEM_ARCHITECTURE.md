@@ -3,7 +3,7 @@
 
 ## 1. 架构原则
 
-Web-first、逻辑优先、内容与播放解耦、local-first、可移植适配器。不是微服务优先；不依赖在线大模型生成才能播放。首版不建登录、账户或远程同步服务，不更改 MainWeb、CookWhat、ChronoGestalt 的端口、进程或发布目录。开发在独立仓库；树莓派 5 候选开发/静态服务宿主，Windows GPU 候选内容生产宿主；设备实际能力验收后才选择部署。首期静态 Web + 原创 fixture，无后台服务依赖。
+Web-first、逻辑优先、内容与播放解耦、local-first、可移植适配器。不是微服务优先；不依赖在线大模型生成才能播放。首版提供可选账户服务，不更改 MainWeb、CookWhat、ChronoGestalt 的端口、进程或发布目录。开发在独立仓库；树莓派 5 候选开发/静态服务宿主，Windows GPU 候选内容生产宿主；设备实际能力验收后才选择部署。游客静态 Web + 原创 fixture，无后台服务依赖。
 
 ```mermaid
 flowchart TD
@@ -13,13 +13,13 @@ flowchart TD
   APP --> MEDIA[Media and audio ports]
   APP --> STORE[Checkpoint and event ports]
   STORE --> IDB[(IndexedDB local)]
-  STORE --> SYNC[SyncPort local only]
+  STORE --> SYNC[SyncPort local first]
   CONTENT --> FIX[Versioned chapter manifests]
   MEDIA --> ASSET[Versioned audio assets]
   MEDIA --> BROWSER[Browser audio adapter]
   PIPE[Future content pipeline] -.-> FIX
   PIPE -.-> ASSET
-  SYNC -.-> CLOUD[Future identity and sync API]
+  SYNC -.-> CLOUD[Optional identity and sync API]
 ```
 
 ## 2. 模块及目录（目标结构，尚未创建）
@@ -35,7 +35,7 @@ flowchart TD
 | tests | 跨模块集成、竞态/故障注入、端到端、真机验收和回放 |
 | tools/content-pipeline | Phase II 预留，翻译/TTS/对齐/检查；不在首次 core 开发中构建 |
 
-pnpm/npm workspace 选择 npm workspaces 初始默认（现有树莓派 Node/npm 环境，不引入额外包管理器）；TS strict，锁文件，Node LTS/ARM64 实际验证后固定工具链版本。Vitest 纯逻辑/适配器测试、Playwright Web E2E 为拟采用技术，安装和兼容性在 I-A 验证；未经核查不硬编码版本号。构建脚本应为 npm run lint/typecheck/test/build，测试分层，CI 不依赖外部付费服务。不要先引入数据库服务器、容器编排、账户或 AI SDK。
+pnpm/npm workspace 选择 npm workspaces 初始默认（现有树莓派 Node/npm 环境，不引入额外包管理器）；TS strict，锁文件，Node LTS/ARM64 实际验证后固定工具链版本。Vitest 纯逻辑/适配器测试、Playwright Web E2E 为拟采用技术，安装和兼容性在 I-A 验证；未经核查不硬编码版本号。构建脚本应为 npm run lint/typecheck/test/build，测试分层，CI 不依赖外部付费服务。不要先引入数据库服务器、容器编排或 AI SDK。
 
 ## 3. 数据流和边界
 
@@ -45,8 +45,12 @@ pnpm/npm workspace 选择 npm workspaces 初始默认（现有树莓派 Node/npm
 
 ## 4. 同步预留契约
 
-从第一版即建立 actorId（本地匿名）、deviceId、journeyId、contentVersion、operationId、localSequence、expectedRevision、writerFence；事务 outbox 与状态一起写入；local SyncPort 不执行网络，仅记录待未来迁移的数据。未来远程 API 负责身份授权、幂等去重、按 journey 版本 CAS、拉取操作/快照及显式冲突状态。并发 seek、策略编辑、复习进度不能简单取更大 F；将两端旅程或冲突操作保留供用户选取/合并，最终协议需另行评审。曝光合并须独立去重，不覆盖文本/轨道版本；删除、权限、内容版本和设备撤销须有后续协议。Phase I 只验证端口和 envelope 可用、离线不影响本地正确性，不宣称真正跨设备同步。
+从第一版即建立 actorId（本地匿名）、deviceId、journeyId、contentVersion、operationId、localSequence、expectedRevision、writerFence；事务 outbox 与状态一起写入；游客 SyncPort 不执行网络，仅记录待未来迁移的数据。账户 API 负责身份授权、幂等去重、按 journey 版本 CAS、拉取操作/快照及显式冲突状态。并发 seek、策略编辑、复习进度不能简单取更大 F；将两端旅程或冲突操作保留供用户选取/合并，最终协议需另行评审。曝光合并须独立去重，不覆盖文本/轨道版本；删除、权限、内容版本和设备撤销须有后续协议。I-A/B 只验证端口和 envelope 可用、离线不影响本地正确性，不宣称真正跨设备同步。
 
 ## 5. 安全、运维与规模
 
 元数据按章分页，音频独立缓存，媒体完整性检查；长章调度用迭代器而非递归/整书展开。原文、音频、日志默认私有；仓库仅原创/合法 fixture；避免在日志中存储全文及个人行为细节。未来内容管线按任务去重、断点、费用和音频授权管理，生成失败不能破坏已有内容。服务接入前再制定 auth、CORS、路径校验、文件限制、恶意 EPUB、密钥管理、备份、HTTPS 和 Cloudflare Tunnel 方案；Phase I 不公开发布、不改变现有系统。资源预算、CPU/RAM、磁盘、边界误差从实际 Pi/手机/桌面测量，不能由架构图推断性能。
+
+## I-C-A · ADR-014
+
+游客沿用本地端口。注册用户经独立 apps/api 与 SQLite 通信，播放事务不等待网络。见 ADR-014。
