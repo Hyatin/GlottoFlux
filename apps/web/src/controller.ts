@@ -27,7 +27,7 @@ export class Controller implements PlaybackController {
   }
   private timer: number;
   private since = 0;
-  private ticking = false;
+  private alarm: number | undefined;
   private dead = false;
   private listeners = new Set<(s: PlaybackSnapshot) => void>();
   error = '';
@@ -51,10 +51,6 @@ export class Controller implements PlaybackController {
     this.timer = window.setInterval(() => {
       if (this.dead) return;
       if (this.state.cp.status === 'playing') this.audio.heartbeat();
-      if (this.state.cp.status === 'gap' && !this.ticking) {
-        this.ticking = true;
-        void this.serial(() => this.settle()).finally(() => (this.ticking = false));
-      }
     }, 100);
     document.addEventListener('visibilitychange', this.visibility);
     window.addEventListener('pagehide', this.interrupt);
@@ -72,6 +68,7 @@ export class Controller implements PlaybackController {
     this.dead = true;
     this.generation++;
     clearInterval(this.timer);
+    clearTimeout(this.alarm);
     document.removeEventListener('visibilitychange', this.visibility);
     window.removeEventListener('pagehide', this.interrupt);
     document.removeEventListener('freeze', this.interrupt);
@@ -112,7 +109,21 @@ export class Controller implements PlaybackController {
     this.queue = run.then(() => {});
     return run;
   }
-  private async settle() {
+  // The timer is just a wake-up. Only measured active time can consume the gap.
+  private armGap() {
+    clearTimeout(this.alarm);
+    const c = this.state.cp;
+    if (this.dead || c.status !== 'gap' || !c.gap) return;
+    const due = this.since + Math.min(c.gap.remainingMs, 500);
+    this.alarm = window.setTimeout(() => {
+      void this.serial(async () => {
+        if (this.state.cp.revision !== c.revision) return;
+        await this.settle();
+        if (this.state.cp.revision === c.revision) this.armGap();
+      });
+    }, Math.max(1, Math.ceil(due - performance.now())));
+  }
+  private async settle(pausing = false) {
     const c = this.state.cp;
     if (c.status !== 'gap') return;
     const elapsed = Math.floor(performance.now() - this.since);
@@ -121,9 +132,11 @@ export class Controller implements PlaybackController {
       await this.commit({ kind: 'pause' });
       return;
     }
-    if (elapsed > 0) {
-      this.since += elapsed;
-      await this.commit({ kind: 'elapsed', revision: c.revision, ms: elapsed });
+    // A concurrent pause must not start a new source just to retire it.
+    const ms = pausing ? Math.min(elapsed, c.gap!.remainingMs - 1) : elapsed;
+    if (ms > 0) {
+      this.since += ms;
+      await this.commit({ kind: 'elapsed', revision: c.revision, ms });
     }
   }
   private async commit(input: Input) {
@@ -138,6 +151,7 @@ export class Controller implements PlaybackController {
     }
     this.state = row.state;
     if (before.status !== 'gap' && this.state.cp.status === 'gap') this.since = performance.now();
+    this.armGap();
     if (this.dead) return;
     for (const cmd of commands) {
       if (cmd.kind === 'rate') {
@@ -177,7 +191,7 @@ export class Controller implements PlaybackController {
       if (input.kind === 'media' && gen !== this.generation) return;
       if (input.kind !== 'media' && input.kind !== 'restore') {
         this.error = '';
-        await this.settle();
+        await this.settle(input.kind === 'pause');
       }
       if (input.kind === 'media' && input.event.kind === 'failed') this.error = input.event.code;
       await this.commit(input);

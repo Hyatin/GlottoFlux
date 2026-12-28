@@ -1,0 +1,78 @@
+// Playwright emulates focus on every page. Use a private Chromium pipe for visibility checks.
+import { spawn } from 'node:child_process';
+import { mkdtemp } from 'node:fs/promises';
+import assert from 'node:assert/strict';
+import { setTimeout as delay } from 'node:timers/promises';
+export async function visibility(url) {
+  const profile = await mkdtemp('/tmp/glotto-visibility-');
+  const proc = spawn(
+    process.env.GF_BROWSER_EXECUTABLE ?? '/usr/bin/chromium',
+    [
+      '--headless=new',
+      '--disable-gpu',
+      '--mute-audio',
+      '--no-first-run',
+      '--disable-background-networking',
+      '--no-default-browser-check',
+      '--remote-debugging-pipe',
+      '--user-data-dir=' + profile,
+      'about:blank',
+    ],
+    { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] },
+  );
+  let seq = 0,
+    buf = '';
+  const callbacks = new Map();
+  proc.stdio[4].setEncoding('utf8').on('data', (data) => {
+    buf += data;
+    while (buf.includes('\0')) {
+      const i = buf.indexOf('\0');
+      const r = JSON.parse(buf.slice(0, i));
+      buf = buf.slice(i + 1);
+      callbacks.get(r.id)?.(r);
+      callbacks.delete(r.id);
+    }
+  });
+  function send(method, params = {}, sessionId) {
+    const id = ++seq;
+    return new Promise((ok, no) => {
+      const timer = setTimeout(() => no(Error('timeout ' + method)), 8000);
+      callbacks.set(id, (r) => {
+        clearTimeout(timer);
+        if (r.error) no(Error(r.error.message));
+        else ok(r.result);
+      });
+      proc.stdio[3].write(JSON.stringify({ id, method, params, sessionId }) + '\0');
+    });
+  }
+  try {
+    const { targetId } = await send('Target.createTarget', { url });
+    const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
+    const run = async (expression) =>
+      (await send('Runtime.evaluate', { expression, returnByValue: true, userGesture: true }, sessionId))
+        .result.value;
+    await send('Target.activateTarget', { targetId });
+    for (let i = 0; i < 60; i++) {
+      if (await run('!!document.querySelector(".play")')) break;
+      await delay(100);
+    }
+    await run('document.querySelector(".play").click()');
+    await delay(950);
+    assert.equal(await run('document.querySelector(".play").ariaLabel'), 'Pause');
+    await run(
+      "window.changes=[];document.addEventListener('visibilitychange',()=>changes.push(document.visibilityState));window.open('about:blank','_blank');true",
+    );
+    await delay(450);
+    assert.equal(await run('document.visibilityState'), 'hidden');
+    await send('Page.setWebLifecycleState', { state: 'frozen' }, sessionId);
+    await delay(1400);
+    await send('Page.setWebLifecycleState', { state: 'active' }, sessionId);
+    await send('Target.activateTarget', { targetId });
+    await delay(450);
+    assert.deepEqual(await run('window.changes'), ['hidden', 'visible']);
+    assert.equal(await run('document.querySelector(".play").ariaLabel'), 'Play');
+    console.log('hidden / frozen / active → paused');
+  } finally {
+    proc.kill();
+  }
+}
