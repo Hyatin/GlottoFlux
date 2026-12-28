@@ -22,6 +22,13 @@ export async function loadFixture(x:unknown,hash:HashText=sha256Text):Promise<Re
   const o=x as Record<string,unknown>;
   if(o.schemaVersion!==SCHEMA_VERSION||typeof o.fixtureId!=='string'||o.mediaAvailability!=='virtual_only'||
     typeof o.texts!=='object'||o.texts===null||Array.isArray(o.texts))return {ok:false,error:{code:'INVALID_FIXTURE'}};
+  const verified=await loadSpeechBook(o,hash)
+  if(!verified.ok)return verified
+  return {ok:true,value:{schemaVersion:1,fixtureId:o.fixtureId,mediaAvailability:'virtual_only',...verified.value}}
+}
+export type SpeechBook=Pick<Fixture,'manifest'|'texts'>
+export async function loadSpeechBook(o:unknown,hash:HashText=sha256Text):Promise<Result<SpeechBook>>{
+  if(!o||typeof o!=='object'||!('manifest' in o)||!('texts' in o)||!o.texts||typeof o.texts!=='object'||Array.isArray(o.texts))return {ok:false,error:{code:'INVALID_FIXTURE'}}
   const result=validateManifest(o.manifest);if(!result.ok)return result;
   const m=result.value,t=o.texts as Record<string,unknown>;
   if(Object.values(t).some(v=>typeof v!=='string'))return {ok:false,error:{code:'INVALID_FIXTURE_TEXT'}};
@@ -36,7 +43,7 @@ export async function loadFixture(x:unknown,hash:HashText=sha256Text):Promise<Re
   }
   const expected=await hash(canonical({...m,content:{...m.content,manifestDigest:''}}));
   if(expected!==m.content.manifestDigest)return {ok:false,error:{code:'MANIFEST_DIGEST_MISMATCH'}};
-  return {ok:true,value:{schemaVersion:1,fixtureId:o.fixtureId,mediaAvailability:'virtual_only',manifest:m,texts:structuredClone(t) as Record<string,string>}};
+  return {ok:true,value:{manifest:m,texts:structuredClone(t) as Record<string,string>}};
 }
 /** In-memory deterministic fixture repository; not production chapter storage or a media repository. */
 export class FixtureRepository implements ContentRepository {
