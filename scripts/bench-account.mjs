@@ -1,3 +1,6 @@
+import { chromium } from '@playwright/test';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { migrate } from '../apps/api/schema.ts';
 import { exchange } from '../apps/api/sync.ts';
 import data from '../apps/web/public/F-A/book.json' with { type: 'json' };
@@ -9,6 +12,11 @@ import assert from 'node:assert/strict';
 const dir = mkdtempSync('/tmp/gf-growth-'),
   file = dir + '/growth.sqlite';
 const db = migrate(file);
+const live = process.argv.includes('--history');
+let server, browser;
+const origin = 'http://127.0.0.1:4399',
+  password = randomUUID();
+
 try {
   const book = data.manifest;
   const p = {
@@ -25,7 +33,26 @@ try {
     unitGapMs: 0,
     advancement: { kind: 'auto' },
   };
-  db.exec("insert into accounts values('test','test','unused','unused')");
+  let account = 'test';
+  if (live) {
+    server = spawn(process.execPath, ['--experimental-transform-types', 'apps/api/server.ts'], {
+      env: { ...process.env, GF_PORT: '4399', GF_DB: file },
+      stdio: ['ignore', 'pipe', 'inherit'],
+    });
+    await Promise.race([
+      once(server.stdout, 'data'),
+      once(server, 'exit').then(() => {
+        throw Error('api');
+      }),
+    ]);
+    const response = await fetch(origin + '/api/register', {
+      method: 'POST',
+      headers: { Origin: origin, 'Content-Type': 'application/json', 'X-Tab': randomUUID() },
+      body: JSON.stringify({ name: 'history', password, device: randomUUID(), version: 1 }),
+    });
+    assert(response.ok);
+    account = (await response.json()).account;
+  } else db.exec("insert into accounts values('test','test','unused','unused')");
   const seed = initial(book, p, randomUUID(), randomUUID());
   let state = seed,
     v = 0;
@@ -46,7 +73,7 @@ try {
       facts.push({ payload: row.payload, operation: row.operation });
     }
     const start = performance.now();
-    const result = exchange(db, 'test', 'push', { b: 'F-A', page: { seed, from, guest: false, facts }, v });
+    const result = exchange(db, account, 'push', { b: 'F-A', page: { seed, from, guest: false, facts }, v });
     times.push(performance.now() - start);
     assert.equal(result.n, state.cp.revision);
     v = result.v;
@@ -61,7 +88,49 @@ try {
       peak: times.at(-1),
     }),
   );
+  if (live) {
+    browser = await chromium.launch({ executablePath: '/usr/bin/chromium' });
+    const pg = await browser.newPage();
+    const offsets = [];
+    pg.on('request', (req) => {
+      if (req.url().endsWith('/pull')) offsets.push(req.postDataJSON().from);
+    });
+    await pg.goto(origin);
+    const f = (k) => pg.locator('[aria-label="' + k + '"]');
+    await f('Account').click();
+    await f('Username').fill('history');
+    await f('Password').fill(password);
+    const t = performance.now();
+    await Promise.all([pg.waitForEvent('load'), f('login').click()]);
+    await f('Play').waitFor({ timeout: 120000 });
+    const elapsed = performance.now() - t;
+    assert.equal(offsets.length, 100);
+    assert(offsets.every((x, i) => x === i * 48));
+    await pg.waitForFunction(() =>
+      document.querySelector('[aria-label=Account]').innerText.includes('已同步'),
+    );
+    console.log(
+      'first login ms',
+      elapsed,
+      'pages',
+      offsets.length,
+      await pg.evaluate(async () => ({
+        storage: (await navigator.storage.estimate()).usage,
+        heap: performance.memory.usedJSHeapSize,
+      })),
+    );
+    const start = performance.now();
+    await pg.reload();
+    await f('Play').waitFor();
+    assert.equal(offsets.length, 100);
+    console.log('warm reload ms', performance.now() - start, 'extra pages', offsets.length - 100);
+  }
 } finally {
+  await browser?.close();
+  if (server && server.exitCode === null) {
+    server.kill();
+    await once(server, 'exit');
+  }
   db.close();
   rmSync(dir, { recursive: true });
 }

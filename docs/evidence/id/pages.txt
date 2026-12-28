@@ -1,0 +1,40 @@
+156.0.8078.159 pages
+{
+  size: 10000,
+  cold: 228.51824599999986,
+  midSeek: 151.01282300000003,
+  lastSeek: 76.5989299999992,
+  heard: '49.77%',
+  before: '99.84%',
+  requests: [
+    '0.json', '1.json',
+    '4.json', '5.json',
+    '0.json', '5.json',
+    '0.json', '0.json',
+    '1.json', '5.json',
+    '0.json'
+  ],
+  heap: 22304031,
+  storage: 274432,
+  flac: 0
+}
+{
+  size: 100000,
+  cold: 195.4059529999995,
+  midSeek: 153.129954,
+  lastSeek: 71.19669600000088,
+  heard: '49.985%',
+  before: '99.984%',
+  requests: [
+    '0.json', '1.json',
+    '3.json', '4.json',
+    '5.json', '2.json',
+    '3.json', '0.json',
+    '1.json', '2.json',
+    '3.json'
+  ],
+  heap: 40336119,
+  storage: 495616,
+  flac: 0
+}
+PASS pages

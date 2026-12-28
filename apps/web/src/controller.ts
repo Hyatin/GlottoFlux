@@ -1,3 +1,4 @@
+import { windowFor } from './paging.ts';
 import {
   canonical,
   type SessionStore,
@@ -97,6 +98,7 @@ export class Controller implements PlaybackController {
         this.error = code;
         if (
           this.dead ||
+          code.startsWith('PAGE_') ||
           code === 'INVALID_EVIDENCE' ||
           code === 'START_OFFSET' ||
           code === 'ASSET_MISMATCH'
@@ -146,6 +148,9 @@ export class Controller implements PlaybackController {
   }
   private async commit(input: Input) {
     const before = this.state.cp;
+    await windowFor(this.book, before, input).catch(() => {
+      throw Error('PAGE_UNAVAILABLE');
+    });
     const { row, commands } = prepareTransaction(this.book, this.state, input, this.device);
     const saved = await this.store
       .commit(row)

@@ -109,6 +109,8 @@ try {
   await ready();
   if (mode === 'actions')
     await (await import('./media-actions.mjs')).mediaActions(page, ready, click, waitFor);
+  if (mode === 'pages')
+    await (await import('./paged-test.mjs')).pages(page, url, ready, click, grain, apply, field);
   if (mode === 'pitch') await (await import('./pitch.mjs')).pitch(page);
   if (mode === 'soak')
     await (await import('./soak.mjs')).soak(page, { ready, click, set, apply, grain, waitFor });

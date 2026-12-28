@@ -1,3 +1,4 @@
+import { sha256Text } from '@glottoflux/adapters';
 import {
   canonical,
   validateSession,
@@ -259,6 +260,17 @@ export class Library implements SessionStore {
       s('meta').add(crypto.randomUUID(), ['redirect', this.slot]);
     });
   }
+  async abandonStage() {
+    await atomic(this.db, 'readwrite', async (s) => {
+      const m = s('meta'),
+        id = await get<string>(m, ['staging', this.slot]);
+      assert(id, 'NO_STAGING');
+      const lease = await get<Lease>(s('leases'), this.slot);
+      assert(!lease || lease.until <= Date.now() || lease.owner === this.reloading, 'READ_ONLY');
+      assert((await this.verify(s, id)).state.cp.revision === (await get(m, ['ack', id])), 'CONFLICT');
+      m.add(crypto.randomUUID(), ['redirect', this.slot]);
+    });
+  }
   async reserve() {
     const fence = await atomic(this.db, 'readwrite', async (s) => {
       const l = await get<Lease>(s('leases'), this.slot);
@@ -273,15 +285,24 @@ export class Library implements SessionStore {
   async staged() {
     return atomic(this.db, 'readonly', (s) => get<string>(s('meta'), ['staging', this.slot]));
   }
-  async publish(id: string, n: number, v: number, cursor: number) {
+  async publish(id: string, n: number, v: number, cursor: number, digest: string) {
+    // WebCrypto cannot be awaited in an open IDB write transaction.
+    const expected = await atomic(this.db, 'readonly', async (s) =>
+      canonical((await this.verify(s, id)).state),
+    );
+    assert((await sha256Text(expected)) === digest, 'REMOTE_STATE_MISMATCH');
     await atomic(this.db, 'readwrite', async (s) => {
       const m = s('meta');
+      assert(!(await get(m, ['redirect', this.slot])), 'STALE_WRITER');
       const lease = await get<Lease>(s('leases'), this.slot);
       assert(!lease || lease.until <= Date.now() || lease.owner === this.reloading, 'READ_ONLY');
       assert((await get(m, ['staging', this.slot])) === id, 'CONFLICT');
       const h = await this.verify(s, id);
       assert(
-        h.state.cp.storyCursor === cursor && h.state.cp.revision === n && (await get(m, ['ack', id])) === n,
+        canonical(h.state) === expected &&
+          h.state.cp.storyCursor === cursor &&
+          h.state.cp.revision === n &&
+          (await get(m, ['ack', id])) === n,
         'CONFLICT',
       );
       m.put(id, this.slot);
@@ -475,6 +496,7 @@ export class Library implements SessionStore {
       const m = s('meta'),
         id = page.seed.cp.journeyId,
         old = await get<string>(m, this.slot);
+      assert(!(await get(m, ['redirect', this.slot])), 'STALE_WRITER');
       const lease = await get<Lease>(s('leases'), this.slot);
       assert(!lease || lease.until <= Date.now() || lease.owner === this.reloading, 'READ_ONLY');
       assert(!(await get(m, ['redirect', this.slot])), 'STALE_WRITER');

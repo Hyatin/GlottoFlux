@@ -188,8 +188,9 @@ app.post('/api/:action', (req, res) => {
           .prepare('select handle,device,expires from sessions where a=? and expires>?')
           .all(a, Date.now()),
         books: db
-          .prepare('select b,j,v,cursor,rev as n from books join journeys using(a,j,b) where a=?')
-          .all(a),
+          .prepare('select b,j,v,cursor,rev as n,state from books join journeys using(a,j,b) where a=?')
+          .all(a)
+          .map(({ state, ...row }) => ({ ...row, sessionDigest: 'sha256:' + digest(String(state)) })),
         settings: db.prepare('select scope,max(v) as v,data from settings where a=? group by scope').all(a),
       });
     case 'setting': {

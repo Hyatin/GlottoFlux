@@ -1,0 +1,12 @@
+(node:2979311) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:2979328) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+v24.24.0 arm64 [Object: null prototype] { sqlite: '3.54.1' } 81920
+operations 1200 bytes 2953216 rss 243843072
+operations 2400 bytes 5840896 rss 243843072
+operations 3600 bytes 8724480 rss 243843072
+operations 4800 bytes 11599872 rss 243843072
+100 x 48 metadata operations, SQLite exchange ms {"sum":1486.639958999999,"p95":19.091088999999556,"peak":25.420650000000023}
+first login ms 7236.359552999999 pages 100 { storage: 27766784, heap: 5113463 }
+warm reload ms 161.70925700000043 extra pages 0

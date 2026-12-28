@@ -23,3 +23,9 @@
 | Safari / WebKit | NOT RUN，当前环境缺少对应引擎 |
 | Android / iOS | NOT RUN，无连接真机。移动视口只测排版 |
 | 耳机、手机系统中断、断连、锁屏、硬件休眠、音质 | NOT RUN。没有开局域网或 HTTPS 入口 |
+
+## I-D.3 · 长篇与历史
+
+[ADR-018](../adr/0018-paging.md)。D-L01 两组 Vitest 验证窗口最多 80 个锚点、全文及辅助预检、摘要损坏时原窗口不变。[真实 Chromium 分页宿主](id/pages.txt) 在 10k/100k 分别用时 229/195 ms 打开，151/153 ms 跳到中段，77/71 ms 跳到末章，含自动化等待。播放 F-B 语音，句→章→句后继续；末章暂停刷新，进度保持 99.84% / 99.984%，刷新未自动获取 FLAC。首测固定等待 3.5 秒时较长片段尚未完成，改为等实际主线事件并保留推进断言。固定模板重复，不代表同等数量不同音频。
+
+D-L02 [大历史](id/history.txt) 运行 node --experimental-transform-types scripts/bench-account.mjs --history。4,800 条合成元数据经服务端重算，SQLite 81,920 → 11,599,872 B。真实 HTTP 到独立 Chromium 和 IndexedDB，100 页首次登录恢复约 7.24 秒，浏览器存储估算 27,766,784 B。热重载约 162 ms，额外请求 0 页。此次增加了服务端完整 Session 摘要及发布前二次核对。初版测量为 5.70 秒和 172 ms，非对照实验。未使用破坏性压缩。

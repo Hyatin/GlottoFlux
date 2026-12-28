@@ -4,7 +4,7 @@ import { type Page } from '@glottoflux/application';
 import { Library, browserDevice, erase } from './database.ts';
 import { compile } from '@glottoflux/core';
 
-type Head = { b: string; j: string; v: number; cursor: number; n: number };
+type Head = { sessionDigest: string; b: string; j: string; v: number; cursor: number; n: number };
 type Profile = {
   name: string;
   handle: string;
@@ -163,7 +163,7 @@ export async function pull(lib: Library) {
       last.cursor !== remote.cursor
     )
       throw Error('RECOVERY_CONFLICT');
-    await lib.publish(last.j, last.n, last.v, last.cursor);
+    await lib.publish(last.j, last.n, last.v, last.cursor, last.sessionDigest);
   }
 }
 async function upload(lib: Library, id?: string, budget = { left: 4 }) {

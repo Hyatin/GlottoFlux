@@ -1,3 +1,4 @@
+import { paged, windowFor } from './paging.ts';
 import { Account, Scopes } from './account.tsx';
 import {
   account,
@@ -20,8 +21,9 @@ import { Coast, Icon } from './art.tsx';
 import './style.css';
 
 const bookId = new URLSearchParams(location.search).get('book') === 'F-B' ? 'F-B' : 'F-A';
-const long = bookId === 'F-B';
-const path = '/' + bookId;
+const fc = account ? 0 : Number(new URLSearchParams(location.search).get('fc'));
+const long = !!fc || bookId === 'F-B';
+const path = fc ? '/F-B' : '/' + bookId;
 const choices = ['target_full', 'native_full', 'simplified', 'summary', 'explanation'] as const;
 const grains = ['phrase', 'sentence', 'count', 'paragraph', 'semantic', 'duration', 'chapter'] as const;
 function selector(k: string): Selector {
@@ -533,6 +535,7 @@ function App() {
         take,
         start,
       );
+      await windowFor(l.book, state.cp);
       ctrl?.close();
       const host = new Controller(l.book, state, l.device, l, path, tick);
       if (restore) {
@@ -551,7 +554,9 @@ function App() {
   }
   useEffect(() => {
     void (async () => {
-      const data = await loadSpeechBook(await (await fetch(path + '/book.json')).json());
+      const data = fc
+        ? { ok: true as const, value: await paged(fc) }
+        : await loadSpeechBook(await (await fetch(path + '/book.json')).json());
       if (!data.ok) throw Error(data.error.code);
       ready(data.value);
       if (account) await loadProfile();
@@ -767,7 +772,14 @@ function App() {
           </button>
         </div>
       )}
-      <Account t={t} status={status} book={book?.manifest} />{' '}
+      {fc ? (
+        <div className="shell">
+          F-C · {fc} · {t('合成压力夹具 · 仅本机', 'Synthetic fixture · Local only')}{' '}
+          <a href="/">GlottoFlux</a>
+        </div>
+      ) : (
+        <Account t={t} status={status} book={book?.manifest} />
+      )}{' '}
     </header>
   );
   if (!ctrl || !book || !lib)
@@ -779,6 +791,28 @@ function App() {
           {error && account && (
             <button onClick={() => location.reload()}>
               {t('恢复中断 · 重新核验', 'Recovery interrupted · Retry')}
+            </button>
+          )}
+          {lib && error.includes('RECOVERY_CONFLICT') && (
+            <button
+              onClick={async () => {
+                if (
+                  confirm(
+                    t(
+                      '保留中断副本并从服务器重新开始恢复？',
+                      'Archive partial copy and start recovery again?',
+                    ),
+                  )
+                )
+                  try {
+                    await lib.abandonStage();
+                    location.reload();
+                  } catch (e) {
+                    warn(String(e));
+                  }
+              }}
+            >
+              {t('重新拉取远端', 'Restart from server')}
             </button>
           )}
           {lib && error.includes('READ_ONLY') && (
@@ -816,7 +850,7 @@ function App() {
   const current =
     x?.range ??
     b.structures.find((z) => z.kind === 'sentence' && z.range.start <= at && at < z.range.end)!.range;
-  const pct = Math.round((f * 100) / N);
+  const pct = fc ? Math.floor((f * 100000) / N) / 1000 : Math.round((f * 100) / N);
   const focus = c.focus;
   const mood = {
     playing: t('播放中', 'Playing'),
@@ -907,28 +941,47 @@ function App() {
               <Coast night={long} />
               <div className="heroText">
                 <div className="kicker">
-                  {t('双语故事', 'BILINGUAL STORY')} <span> / </span> {bookId}
+                  {t('双语故事', 'BILINGUAL STORY')} <span> / </span> {fc ? 'F-C' : bookId}
                 </div>
                 <h1>{long ? t('夜渡', 'The Night Ferry') : t('雨中的信', 'A Letter in the Rain')}</h1>
                 <div className="subtitle">
                   {long ? t('The Night Ferry', '夜渡') : t('A Letter in the Rain', '雨中的信')}
                 </div>
-                <select
-                  aria-label="Chapter"
-                  value={ch}
-                  onChange={(e) => jump(chapters[Number(e.target.value)]!.range.start)}
-                >
-                  {chapters.map((z, k) => (
-                    <option key={z.id} value={k}>
-                      {t('第 ' + (k + 1) + ' 章', 'Chapter ' + (k + 1))} ·{' '}
-                      {long
-                        ? [t('绿皮本', 'The notebook'), t('旧旅馆', 'The hotel'), t('午夜汽笛', 'Midnight')][
-                            k
-                          ]
-                        : [t('匿名来信', 'Unsigned'), t('河岸', 'The bank')][k]}
-                    </option>
-                  ))}
-                </select>
+                {fc ? (
+                  <label>
+                    {t('章节', 'Chapter')} {Math.floor(at / 16) + 1} / {fc / 16}
+                    <input
+                      aria-label="Go to chapter"
+                      type="number"
+                      min={1}
+                      max={fc / 16}
+                      placeholder="↵"
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && e.currentTarget.checkValidity() && e.currentTarget.value)
+                          void jump((e.currentTarget.valueAsNumber - 1) * 16);
+                      }}
+                    />
+                  </label>
+                ) : (
+                  <select
+                    aria-label="Chapter"
+                    value={ch}
+                    onChange={(e) => jump(chapters[Number(e.target.value)]!.range.start)}
+                  >
+                    {chapters.map((z, k) => (
+                      <option key={z.id} value={k}>
+                        {t('第 ' + (k + 1) + ' 章', 'Chapter ' + (k + 1))} ·{' '}
+                        {long
+                          ? [
+                              t('绿皮本', 'The notebook'),
+                              t('旧旅馆', 'The hotel'),
+                              t('午夜汽笛', 'Midnight'),
+                            ][k]
+                          : [t('匿名来信', 'Unsigned'), t('河岸', 'The bank')][k]}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
             </div>
             <div className="transport">
@@ -947,9 +1000,10 @@ function App() {
               </div>
               <div className="bar">
                 <div style={{ width: pct + '%' }} />
-                {chapters.slice(1).map((z) => (
-                  <i key={z.id} style={{ left: (z.range.start / N) * 100 + '%' }} />
-                ))}
+                {!fc &&
+                  chapters
+                    .slice(1)
+                    .map((z) => <i key={z.id} style={{ left: (z.range.start / N) * 100 + '%' }} />)}
               </div>
               <div className="controls">
                 <button
@@ -1066,7 +1120,7 @@ function App() {
             {tab === 'source' ? (
               <p>
                 {b.anchors
-                  .slice(current.start, current.end)
+                  .filter((a) => a.ordinal >= current.start && a.ordinal < current.end)
                   .map((a) =>
                     [...book.texts[b.source.textRef]!]
                       .slice(a.sourceLocator.start, a.sourceLocator.end)
