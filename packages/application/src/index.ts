@@ -42,3 +42,4 @@ export interface PlaybackController {
   seekExplicit(ordinal: number, reason: string): Promise<Result<void>>;
 }
 export * from './memory.ts';
+export * from './transfer.ts';

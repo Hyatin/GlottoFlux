@@ -10,7 +10,7 @@ import {
   type Result,
   type StoryLedgerEntry,
 } from '@glottoflux/contracts';
-import { prepareTransaction } from '@glottoflux/application';
+import { prepareTransaction, reproduce, seedFor, type Page, type Fact } from '@glottoflux/application';
 import { initial } from '@glottoflux/core';
 
 const names = [
@@ -45,9 +45,10 @@ function get<T>(s: IDBObjectStore, key: IDBValidKey): Promise<T | undefined> {
 function assert(ok: unknown, code = 'INCONSISTENT_HISTORY'): asserts ok {
   if (!ok) throw Error(code);
 }
-function open() {
+const namespace = (a: string) => 'GlottoFlux.sessions' + (a ? '.' + a : '');
+function open(account: string) {
   return new Promise<IDBDatabase>((ok, no) => {
-    const r = indexedDB.open('GlottoFlux.sessions', 1);
+    const r = indexedDB.open(namespace(account), 1);
     r.onupgradeneeded = () => {
       for (const n of names) {
         const store = r.result.createObjectStore(n);
@@ -90,6 +91,20 @@ async function atomic<T>(
     throw e;
   }
 }
+export function browserDevice() {
+  const d = localStorage.getItem('gf-device') ?? crypto.randomUUID();
+  localStorage.setItem('gf-device', d);
+  return d;
+}
+export function erase(a: string) {
+  assert(a);
+  return new Promise<void>((ok, no) => {
+    const r = indexedDB.deleteDatabase(namespace(a));
+    r.onsuccess = () => ok();
+    r.onerror = () => no(r.error);
+    r.onblocked = () => no(Error('CLOSE_OTHER_TABS'));
+  });
+}
 export class Library implements SessionStore {
   readonly owner = crypto.randomUUID();
   private reloading: string | null = null;
@@ -99,13 +114,13 @@ export class Library implements SessionStore {
   device = '';
   id = '';
   fence = 0;
-  constructor(db: IDBDatabase, book: Book) {
+  constructor(db: IDBDatabase, book: Book, account: string) {
     this.db = db;
     this.book = book;
-    this.slot = 'book:' + book.context.id;
+    this.slot = 'book:' + book.context.id + (account ? ':' + book.content.id : '');
   }
-  static async connect(book: Book) {
-    const lib = new Library(await open(), book);
+  static async connect(book: Book, account = '') {
+    const lib = new Library(await open(account), book, account);
     // A reload can reclaim its own slot. A newly opened tab never inherits this right.
     const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
     if (nav?.type === 'reload') lib.reloading = sessionStorage.getItem(lib.slot);
@@ -113,7 +128,7 @@ export class Library implements SessionStore {
 
     await atomic(lib.db, 'readwrite', async (s) => {
       const m = s('meta');
-      lib.device = (await get<string>(m, 'device')) ?? crypto.randomUUID();
+      lib.device = (await get<string>(m, 'device')) ?? browserDevice();
       m.put(lib.device, 'device');
     });
     return lib;
@@ -173,11 +188,13 @@ export class Library implements SessionStore {
     }
     if (c.revision) {
       const op = head.operation;
-      assert(op && op.localSequence === c.revision && op.journeyId === id && op.deviceId === this.device);
-      checks.push(
-        check('operations', [this.device, id, c.revision], op),
-        check('outbox', op.operationId, op),
+      assert(
+        op &&
+          op.localSequence === c.revision &&
+          op.journeyId === id &&
+          op.operationId === canonical([op.deviceId, id, c.revision]),
       );
+      checks.push(check('operations', [op.deviceId, id, c.revision], op));
       checks.push(
         get<SessionTransaction['payload']>(s('payloads'), op.payloadRef).then((p) =>
           assert(
@@ -230,6 +247,8 @@ export class Library implements SessionStore {
       else {
         const state = initial(this.book, policy, id, crypto.randomUUID(), start ?? 0);
         head = { state, ids: [], exposureIds: [] };
+        s('meta').add(state, ['seed', id]);
+        if (existing) s('meta').put(existing, ['parent', id]);
         s('policies').add(policy, [id, policy.id, policy.revision]);
         if (start !== undefined)
           s('meta').add({ kind: 'SEEK_EXPLICIT', parent: existing, start }, 'fork:' + id);
@@ -287,30 +306,135 @@ export class Library implements SessionStore {
         if (saved) assert(canonical(saved) === canonical(policy), 'POLICY_VERSION_CONFLICT');
         else s('policies').add(policy, key);
         assert(valid(lease), 'STALE_WRITER');
-        for (const e of tx.events) s('events').add(e, [id, e.eventId]);
-        for (const x of tx.exposures) s('exposures').add(x, [id, x.id]);
-        for (const x of tx.ledger) {
-          s('stories').add(x, [id, x.id]);
-          h.last = x;
-        }
-        s('operations').add(tx.operation, [this.device, id, tx.operation.localSequence]);
-        s('payloads').add(tx.payload, tx.payload.id);
-        s('outbox').add(tx.operation, tx.operation.operationId);
-        s('sessions').put(tx.state, id);
-        s('heads').put(
-          {
-            ...h,
-            state: tx.state,
-            operation: tx.operation,
-            ids: tx.events.map((x) => x.eventId),
-            exposureIds: tx.exposures.map((x) => x.id),
-          },
-          id,
-        );
+        this.append(s, h, tx, true);
         return { kind: 'committed', revision: tx.state.cp.revision };
       });
     } catch (e) {
       return { kind: 'unavailable', reason: String(e) };
     }
+  }
+
+  private append(s: Stores, h: Head, tx: SessionTransaction, pending: boolean) {
+    const id = tx.state.cp.journeyId;
+    for (const e of tx.events) s('events').add(e, [id, e.eventId]);
+    for (const x of tx.exposures) s('exposures').add(x, [id, x.id]);
+    for (const x of tx.ledger) {
+      s('stories').add(x, [id, x.id]);
+      h.last = x;
+    }
+    s('operations').add(tx.operation, [tx.operation.deviceId, id, tx.operation.localSequence]);
+    s('payloads').add(tx.payload, tx.payload.id);
+    s('meta').add(tx.operation.deviceId, ['producer', id, tx.operation.localSequence]);
+    if (pending) s('outbox').add(tx.operation, tx.operation.operationId);
+    s('sessions').put(tx.state, id);
+    s('heads').put(
+      {
+        ...h,
+        state: tx.state,
+        operation: tx.operation,
+        ids: tx.events.map((x) => x.eventId),
+        exposureIds: tx.exposures.map((x) => x.id),
+      },
+      id,
+    );
+  }
+  async info() {
+    return atomic(this.db, 'readonly', async (s) => {
+      const m = s('meta'),
+        id = await get<string>(m, this.slot);
+      if (!id) return;
+      const h = await this.verify(s, id);
+      return {
+        id,
+        n: h.state.cp.revision,
+        ack: (await get<number>(m, ['ack', id])) ?? 0,
+        v: (await get<number>(m, ['server', id])) ?? 0,
+        parent: await get<string>(m, ['parent', id]),
+      };
+    });
+  }
+  async batch(id: string, from: number, guest = false): Promise<Page> {
+    return atomic(this.db, 'readonly', async (s) => {
+      const m = s('meta'),
+        h = await this.verify(s, id);
+      let seed = await get<Session>(m, ['seed', id]);
+      if (!seed) {
+        // Pre-account guest databases have no seed record.
+        const ev = await get<SessionTransaction['events'][number]>(s('events'), [id, canonical([id, 1, 1])]);
+        const policies = await new Promise<Policy[]>((ok, no) => {
+          const r = s('policies').getAll(IDBKeyRange.bound([id], [id, []]));
+          r.onsuccess = () => ok(r.result);
+          r.onerror = () => no(r.error);
+        });
+        seed = initial(
+          this.book,
+          policies.sort((x, y) => x.revision - y.revision)[0]!,
+          id,
+          ev?.runId ?? h.state.cp.runId,
+          h.state.cp.journeyStart,
+        );
+      }
+      const facts: Fact[] = [];
+      for (let n = from + 1; n <= Math.min(from + 48, h.state.cp.revision); n++) {
+        const d = (await get<string>(m, ['producer', id, n])) ?? this.device;
+        const operation = await get<Fact['operation']>(s('operations'), [d, id, n]);
+        assert(operation);
+        const payload = await get<Fact['payload']>(s('payloads'), operation.payloadRef);
+        assert(payload);
+        facts.push({ operation, payload });
+      }
+      return { seed, from, facts, guest };
+    });
+  }
+  async ack(page: Page, v: number) {
+    await atomic(this.db, 'readwrite', async (s) => {
+      const id = page.seed.cp.journeyId,
+        m = s('meta'),
+        end = page.from + page.facts.length;
+      assert(Number.isSafeInteger(v) && v > 0);
+      if (((await get<number>(m, ['ack', id])) ?? 0) > end) return;
+      for (const f of page.facts) s('outbox').delete(f.operation.operationId);
+      m.put(end, ['ack', id]);
+      m.put(v, ['server', id]);
+    });
+  }
+  async ingest(page: Page, v: number, parent?: string) {
+    await atomic(this.db, 'readwrite', async (s) => {
+      const m = s('meta'),
+        id = page.seed.cp.journeyId,
+        old = await get<string>(m, this.slot);
+      const lease = await get<Lease>(s('leases'), this.slot);
+      assert(!lease || lease.until <= Date.now() || lease.owner === this.reloading, 'READ_ONLY');
+      assert(!old || old === id || old === parent, 'CONFLICT');
+      let h: Head;
+      if (!page.from) {
+        assert(!(await get(s('sessions'), id)), 'CONFLICT');
+        const state = seedFor(this.book, page.seed);
+        h = { state, ids: [], exposureIds: [] };
+        m.add(state, ['seed', id]);
+        m.put(id, this.slot);
+        const p = state.cp.activePolicy;
+        s('policies').add(p, [id, p.id, p.revision]);
+        s('sessions').add(state, id);
+        s('heads').add(h, id);
+      } else {
+        h = await this.verify(s, id);
+        assert(h.state.cp.revision === page.from && (await get(m, ['ack', id])) === page.from, 'CONFLICT');
+      }
+      for (const f of page.facts) {
+        const row = reproduce(this.book, h.state, f);
+        if (row.input.kind === 'policy_request') {
+          const p = row.input.request.policy,
+            k = [id, p.id, p.revision],
+            old = await get(s('policies'), k);
+          assert(!old || canonical(old) === canonical(p));
+          s('policies').put(p, k);
+        }
+        this.append(s, h, row, false);
+        h.state = row.state;
+      }
+      m.put(h.state.cp.revision, ['ack', id]);
+      m.put(v, ['server', id]);
+    });
   }
 }
