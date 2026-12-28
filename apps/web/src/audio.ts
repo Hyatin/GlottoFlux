@@ -48,7 +48,8 @@ export class Speech implements AudioAdapter {
       node.connect(ctx.destination);
       node.onprocessorerror = () => this.fail('PROCESSOR_ERROR');
       ctx.onstatechange = () => {
-        if (ctx.state !== 'running' && this.mode === 'playing') this.fail('INTERRUPTED');
+        if (ctx.state !== 'running' && ['playing', 'starting', 'buffering'].includes(this.mode))
+          this.fail('INTERRUPTED');
       };
       node.port.onmessage = ({ data: d }) => {
         if (d.gen !== this.generation || !this.current) return;
@@ -80,6 +81,9 @@ export class Speech implements AudioAdapter {
     this.stop();
     this.listener(event);
   }
+  live() {
+    return this.context?.state === 'running' && !!this.node;
+  }
   heartbeat() {
     this.node?.port.postMessage({ kind: 'heartbeat' });
   }
@@ -92,6 +96,9 @@ export class Speech implements AudioAdapter {
   }
   async close() {
     this.stop();
+    if (this.node) this.node.port.onmessage = null;
+    delete this.pcm;
+    delete this.node;
     await this.context?.close();
   }
   private begin() {

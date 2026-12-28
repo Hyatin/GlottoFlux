@@ -1,0 +1,13 @@
+156.0.8078.159 hidden
+hidden frontier 8%
+hidden / frozen / active → paused
+PASS hidden
+156.0.8078.159 background
+hidden / frozen / active → paused
+PASS background
+156.0.8078.159 meter
+[{"gen":2,"peak":0.23343880474567413,"from":0,"to":1786,"wall":1786,"clock":1786.6666666666665,"observed":1750},{"gen":3,"peak":0.6148543357849121,"from":1786,"to":4372,"wall":2586,"clock":2578.666666666667,"observed":2559.5},{"gen":5,"peak":0.5789303183555603,"from":4372,"to":7515,"wall":2095.3333333333335,"clock":2128,"observed":2090.5},{"gen":6,"peak":0.2939792573451996,"from":7515,"to":10461,"wall":1964,"clock":1981.3333333333344,"observed":1962.300000011921}]
+PASS meter
+156.0.8078.159 timing
+buffer, stale render generation, rate change OK
+PASS timing

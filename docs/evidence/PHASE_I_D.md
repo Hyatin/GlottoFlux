@@ -11,3 +11,15 @@
 ## I-D.1 · 播放速率与证据
 
 [ADR-016](../adr/0016-pitch.md)；[Chromium OfflineAudioContext 实测](id/pitch.txt)。48kHz、800ms 的 220Hz 独立信号，前后有越界哨兵。0.5、0.75、1、1.25、1.5、2、2.5 倍，原路径 110–550Hz，WSOLA 零交叉估计 220–222.5Hz，末帧与期望一致。无外加输出队列。此层不测物理延迟。真实 FLAC、变速、恢复、handoff 和 CPU 另列。
+
+## I-D.2 · 媒体及生命周期
+
+[ADR-017](../adr/0017-background.md)；[真实桌面 Chromium 标签与 FLAC](id/media.txt) 私有 CDP 管道切到另一标签，主动选择后台后隐藏时 F 到 8%，freeze 后返回暂停；默认隐藏暂停。调速实测 1.5× 下 3143 ms 片段输出 2095.33 ms，语义切片端点守恒。播放器保留原证据容差。[Media Session](id/actions.txt) 实际注册回调，由测试调用，确认播放、暂停、上下项、AudioContext.suspend 及手动恢复。不是蓝牙硬件按键证据。
+
+| 平台 | 结果及范围 |
+|---|---|
+| Chromium 156 ARM64 | PASS 上述桌面无头用例，无物理扬声器结论 |
+| Firefox 162 ARM64 | BLOCKED。隔离配置可加载 UI，检测到 Worklet 和 Media Session，但无头播放 AUDIO_PERMISSION，离线探针峰值 0，[原始失败](id/firefox.txt) |
+| Safari / WebKit | NOT RUN，当前环境缺少对应引擎 |
+| Android / iOS | NOT RUN，无连接真机。移动视口只测排版 |
+| 耳机、手机系统中断、断连、锁屏、硬件休眠、音质 | NOT RUN。没有开局域网或 HTTPS 入口 |

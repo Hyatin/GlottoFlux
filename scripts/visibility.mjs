@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { mkdtemp } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
-export async function visibility(url) {
+export async function visibility(url, keep = false) {
   const profile = await mkdtemp('/tmp/glotto-visibility-');
   const proc = spawn(
     process.env.GF_BROWSER_EXECUTABLE ?? '/usr/bin/chromium',
@@ -56,6 +56,10 @@ export async function visibility(url) {
       if (await run('!!document.querySelector(".play")')) break;
       await delay(100);
     }
+    if (keep) {
+      assert(await run('!document.querySelector("[aria-label=Background]").disabled'));
+      await run('document.querySelector("[aria-label=Background]").click()');
+    }
     await run('document.querySelector(".play").click()');
     await delay(950);
     assert.equal(await run('document.querySelector(".play").ariaLabel'), 'Pause');
@@ -64,6 +68,15 @@ export async function visibility(url) {
     );
     await delay(450);
     assert.equal(await run('document.visibilityState'), 'hidden');
+    if (keep) {
+      await delay(2400);
+      assert.equal(await run('document.querySelector(".play").ariaLabel'), 'Pause');
+      assert.notEqual(await run('document.querySelector("[data-testid=frontier]").textContent'), '0%');
+      console.log(
+        'hidden frontier',
+        await run('document.querySelector("[data-testid=frontier]").textContent'),
+      );
+    }
     await send('Page.setWebLifecycleState', { state: 'frozen' }, sessionId);
     await delay(1400);
     await send('Page.setWebLifecycleState', { state: 'active' }, sessionId);

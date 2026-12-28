@@ -56,10 +56,12 @@ export class Controller implements PlaybackController {
     window.addEventListener('pagehide', this.interrupt);
     document.addEventListener('freeze', this.interrupt);
   }
+  background = false;
   private visibility = () => {
-    if (document.hidden) this.interrupt();
+    if (document.hidden && (!this.background || !this.audio.live())) this.interrupt();
   };
   private interrupt = () => {
+    if (this.dead) return;
     this.generation++;
     this.audio.stop();
     void this.pause();
@@ -115,13 +117,16 @@ export class Controller implements PlaybackController {
     const c = this.state.cp;
     if (this.dead || c.status !== 'gap' || !c.gap) return;
     const due = this.since + Math.min(c.gap.remainingMs, 500);
-    this.alarm = window.setTimeout(() => {
-      void this.serial(async () => {
-        if (this.state.cp.revision !== c.revision) return;
-        await this.settle();
-        if (this.state.cp.revision === c.revision) this.armGap();
-      });
-    }, Math.max(1, Math.ceil(due - performance.now())));
+    this.alarm = window.setTimeout(
+      () => {
+        void this.serial(async () => {
+          if (this.state.cp.revision !== c.revision) return;
+          await this.settle();
+          if (this.state.cp.revision === c.revision) this.armGap();
+        });
+      },
+      Math.max(1, Math.ceil(due - performance.now())),
+    );
   }
   private async settle(pausing = false) {
     const c = this.state.cp;

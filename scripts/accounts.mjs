@@ -120,7 +120,7 @@ try {
   console.log(browser.version(), process.version, process.arch);
   const a = await page();
   await apply(a, 'phrase');
-  for (let i = 0; i < 50; i++) await a.locator('.autoplay input').click();
+  for (let i = 0; i < 50; i++) await a.locator('.autoplay input:not([aria-label])').click();
   await until(a, (r) => r.cp.revision >= 51);
   await a.reload();
   await ready(a);

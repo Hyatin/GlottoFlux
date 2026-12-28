@@ -107,6 +107,8 @@ try {
   page.on('dialog', (d) => d.accept());
   await page.goto(url + (['long', 'gold', 'preserve', 'soak'].includes(mode) ? '/?book=F-B' : ''));
   await ready();
+  if (mode === 'actions')
+    await (await import('./media-actions.mjs')).mediaActions(page, ready, click, waitFor);
   if (mode === 'pitch') await (await import('./pitch.mjs')).pitch(page);
   if (mode === 'soak')
     await (await import('./soak.mjs')).soak(page, { ready, click, set, apply, grain, waitFor });
@@ -433,10 +435,10 @@ try {
     assert.notEqual(old.cp.runId, current.cp.runId);
     console.log('reopen', current.cp.storyCursor, current.cp.writerFence);
   }
-  if (mode === 'background') {
+  if (mode === 'background' || mode === 'hidden') {
     await browser.close();
     const { visibility } = await import('./visibility.mjs');
-    await visibility(url);
+    await visibility(url, mode === 'hidden');
   }
   if (mode === 'timing') {
     await page.addInitScript(() => {

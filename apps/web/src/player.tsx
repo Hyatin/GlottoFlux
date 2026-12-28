@@ -640,6 +640,57 @@ function App() {
       clearInterval(timer);
     };
   }, [ctrl, lib, english]);
+  const [capable, support] = useState(false);
+  const [background, allow] = useState(false);
+  useEffect(() => {
+    if (!ctrl || !('mediaSession' in navigator)) return;
+    const media = navigator.mediaSession;
+    const actions: MediaSessionAction[] = [];
+    const bind = (action: MediaSessionAction, fn: () => void) => {
+      try {
+        media.setActionHandler(action, fn);
+        actions.push(action);
+      } catch {
+        /* capability varies by action */
+      }
+    };
+    bind('play', () => {
+      if (!['playing', 'gap'].includes(ctrl.state.cp.status) && (!document.hidden || ctrl.background))
+        void ctrl.play();
+    });
+    bind('pause', () => void ctrl.pause());
+    bind('stop', () => void ctrl.pause());
+    for (const [key, label] of [
+      ['previoustrack', 'Previous'],
+      ['nexttrack', 'Next'],
+    ] as const)
+      bind(key, () => {
+        if (document.hidden) {
+          void ctrl.pause();
+          warn(t('请返回页面确认跳转', 'Return to confirm navigation'));
+          return;
+        }
+        document.querySelector<HTMLButtonElement>('[aria-label="' + label + '"]')?.click();
+      });
+    support(actions.includes('play') && actions.includes('pause'));
+    if (typeof MediaMetadata !== 'undefined')
+      media.metadata = new MediaMetadata({
+        title: long ? '夜渡 · The Night Ferry' : '雨中的信 · A Letter in the Rain',
+        artist: 'GlottoFlux',
+      });
+    const off = ctrl.subscribe(({ checkpoint: c }) => {
+      media.playbackState = ['playing', 'gap'].includes(c.status) ? 'playing' : 'paused';
+    });
+    return () => {
+      off();
+      for (const k of actions) media.setActionHandler(k, null);
+      media.playbackState = 'none';
+      media.metadata = null;
+    };
+  }, [ctrl]);
+  useEffect(() => {
+    if (ctrl) ctrl.background = background && capable;
+  }, [ctrl, background, capable]);
   const readingStep = ctrl?.state.cp.focus?.job.stepId;
   useEffect(() => {
     if (!readingStep || !ctrl) return;
@@ -841,6 +892,8 @@ function App() {
         ASSET_MISSING: t('音频文件不可用', 'Audio file missing'),
         ASSET_DIGEST: t('音频校验失败', 'Audio digest mismatch'),
         AUDIO_PERMISSION: t('请允许网页播放声音或使用本机安全连接', 'Allow playback on a secure origin'),
+        INTERRUPTED: t('系统中断音频，请手动继续', 'Audio interrupted · Resume manually'),
+        RENDER_TIMEOUT: t('后台渲染已停止，请手动继续', 'Background renderer stopped · Resume manually'),
         STALE_WRITER: t('写入权已转移', 'Another tab took over'),
       }) as Record<string, string>
     )[code] ?? code;
@@ -1062,6 +1115,18 @@ function App() {
               <p>{t('当前单元无可安全展示的对应内容', 'No safely aligned content for this unit')}</p>
             )}
           </section>
+          <label className="autoplay">
+            <input
+              aria-label="Background"
+              type="checkbox"
+              disabled={!capable}
+              checked={background && capable}
+              onChange={(e) => allow(e.target.checked)}
+            />
+            {capable
+              ? t('允许后台收听（本次打开，冻结时暂停）', 'Background audio this tab · Pauses on freeze')
+              : t('此浏览器缺少媒体控制，隐藏时暂停', 'Media controls unavailable · Pauses when hidden')}
+          </label>
           <label className="autoplay">
             <input
               type="checkbox"
