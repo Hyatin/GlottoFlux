@@ -1,120 +1,221 @@
-import {canonical,type SessionStore,type Result,type SwitchRequest,type Policy,type PlaybackSnapshot} from '@glottoflux/contracts'
-import {prepareTransaction,type PlaybackController} from '@glottoflux/application'
-import {preview,token,type Session,type Input,type Book} from '@glottoflux/core'
-import {Speech} from './audio.ts'
+import {
+  canonical,
+  type SessionStore,
+  type Result,
+  type SwitchRequest,
+  type Policy,
+  type PlaybackSnapshot,
+} from '@glottoflux/contracts';
+import { prepareTransaction, type PlaybackController } from '@glottoflux/application';
+import { preview, token, type Session, type Input, type Book } from '@glottoflux/core';
+import { Speech } from './audio.ts';
 
-export class Controller implements PlaybackController{
- private queue=Promise.resolve()
- private generation=0
- private timer:number
- private since=0
- private ticking=false
- private dead=false
- private listeners=new Set<(s:PlaybackSnapshot)=>void>()
- error=''
- mode='idle'
- audio:Speech
- constructor(readonly book:Book,public state:Session,private device:string,private store:SessionStore,path:string,private notify:()=>void){
- this.audio=new Speech(path,m=>{this.mode=m;notify()})
- this.audio.subscribe(event=>{void this.dispatch({kind:'media',event})})
- this.timer=window.setInterval(()=>{
- if(this.dead)return
- if(this.state.cp.status==='playing')this.audio.heartbeat()
- if(this.state.cp.status==='gap'&&!this.ticking){
- this.ticking=true;void this.serial(()=>this.settle()).finally(()=>this.ticking=false)
- }
- },100)
- document.addEventListener('visibilitychange',this.visibility)
- window.addEventListener('pagehide',this.interrupt)
- document.addEventListener('freeze',this.interrupt)
- }
- private visibility=()=>{if(document.hidden)this.interrupt()}
- private interrupt=()=>{
- this.generation++;this.audio.stop()
- void this.pause()
- }
- close(){
- this.dead=true;this.generation++;clearInterval(this.timer)
- document.removeEventListener('visibilitychange',this.visibility)
- window.removeEventListener('pagehide',this.interrupt)
- document.removeEventListener('freeze',this.interrupt)
- void this.audio.close()
- }
- subscribe(fn:(s:PlaybackSnapshot)=>void){this.listeners.add(fn);fn({checkpoint:this.state.cp});return ()=>this.listeners.delete(fn)}
- private publish(){for(const fn of this.listeners)fn({checkpoint:this.state.cp});this.notify()}
- private serial(task:()=>Promise<void>):Promise<Result<void>>{
- const run=this.queue.then(async():Promise<Result<void>>=>{
- if(this.dead)return {ok:false,error:{code:'REOPEN_REQUIRED'}}
- try{await task();return {ok:true,value:undefined}}
- catch(e){
- const code=e instanceof Error?e.message:'RUNTIME_ERROR'
- if(code==='STALE_CALLBACK')return {ok:false,error:{code}}
- this.error=code
- if(this.dead||code==='INVALID_EVIDENCE'||code==='START_OFFSET'||code==='ASSET_MISMATCH'){
- this.audio.stop();this.dead=true
- }
- this.publish();return {ok:false,error:{code}}
- }
- })
- this.queue=run.then(()=>{})
- return run
- }
- private async settle(){
- const c=this.state.cp
- if(c.status!=='gap')return
- const elapsed=Math.floor(performance.now()-this.since)
- if(elapsed>1200){this.since=performance.now();await this.commit({kind:'pause'});return}
- if(elapsed>0){this.since+=elapsed;await this.commit({kind:'elapsed',revision:c.revision,ms:elapsed})}
- }
- private async commit(input:Input){
- const before=this.state.cp
- const {row,commands}=prepareTransaction(this.book,this.state,input,this.device)
- const saved=await this.store.commit(row).catch(()=>({kind:'unavailable',reason:'STORAGE_FAILURE'} as const))
- if(saved.kind!=='committed'){this.dead=true;throw Error(saved.reason)}
- this.state=row.state
- if(before.status!=='gap'&&this.state.cp.status==='gap')this.since=performance.now()
- if(this.dead)return
- for(const cmd of commands){
- if(cmd.kind==='rate'){
- this.generation++
- const seek=await this.audio.execute({kind:'seek',token:cmd.token,mediaMs:this.state.cp.focus!.confirmedMediaMs})
- if(!seek.ok){this.dead=true;throw Error(seek.error.code)}
- }
- const result=await this.audio.execute(cmd)
- if(!result.ok){
- this.generation++;this.audio.stop()
- if(this.state.cp.status==='playing')await this.commit({kind:'media',event:{kind:'failed',token:token(this.state.cp.focus!.job),sequence:this.state.sequence+1,code:result.error.code}})
- throw Error(result.error.code)
- }
- }
- this.publish()
- }
- dispatch(input:Input){
- const gen=this.generation
- return this.serial(async()=>{
- if(input.kind==='media'&&gen!==this.generation)return
- if(input.kind!=='media'&&input.kind!=='restore'){
- this.error=''
- await this.settle()
- }
- if(input.kind==='media'&&input.event.kind==='failed')this.error=input.event.code
- await this.commit(input)
- })
- }
- async play():Promise<Result<void>>{
- try{await Promise.race([this.audio.unlock(),new Promise((_,reject)=>setTimeout(()=>reject(Error('AUDIO_PERMISSION')),3000))])}
- catch(e){this.error=String(e);this.publish();return {ok:false,error:{code:'AUDIO_PERMISSION'}}}
- return this.dispatch({kind:'play'})
- }
- pause(){return this.dispatch({kind:'pause'})}
- requestPolicy(request:SwitchRequest){return this.dispatch({kind:'policy_request',request})}
- cancelPending(id:string){return this.dispatch({kind:'cancel',id})}
- seekExplicit(ordinal:number,reason:string){return this.dispatch({kind:'seek_explicit',ordinal,reason})}
- async preview(policy:Policy):Promise<Result<PlaybackSnapshot>>{
- try{
- const r=preview(this.book,policy,this.state.cp.storyCursor)
- if(r.failures.length)throw Error(canonical(r.failures))
- return {ok:true,value:{checkpoint:this.state.cp}}
- }catch(e){return {ok:false,error:{code:String(e)}}}
- }
+export class Controller implements PlaybackController {
+  private queue = Promise.resolve();
+  private generation = 0;
+  private requestClock = 0;
+  nextIntent() {
+    const cp = this.state.cp;
+    this.requestClock =
+      Math.max(
+        this.requestClock,
+        this.state.intent,
+        cp.activePolicy.revision,
+        cp.pending?.policy.revision ?? 0,
+      ) + 1;
+    return this.requestClock;
+  }
+  private timer: number;
+  private since = 0;
+  private ticking = false;
+  private dead = false;
+  private listeners = new Set<(s: PlaybackSnapshot) => void>();
+  error = '';
+  mode = 'idle';
+  audio: Speech;
+  constructor(
+    readonly book: Book,
+    public state: Session,
+    private device: string,
+    private store: SessionStore,
+    path: string,
+    private notify: () => void,
+  ) {
+    this.audio = new Speech(path, (m) => {
+      this.mode = m;
+      notify();
+    });
+    this.audio.subscribe((event) => {
+      void this.dispatch({ kind: 'media', event });
+    });
+    this.timer = window.setInterval(() => {
+      if (this.dead) return;
+      if (this.state.cp.status === 'playing') this.audio.heartbeat();
+      if (this.state.cp.status === 'gap' && !this.ticking) {
+        this.ticking = true;
+        void this.serial(() => this.settle()).finally(() => (this.ticking = false));
+      }
+    }, 100);
+    document.addEventListener('visibilitychange', this.visibility);
+    window.addEventListener('pagehide', this.interrupt);
+    document.addEventListener('freeze', this.interrupt);
+  }
+  private visibility = () => {
+    if (document.hidden) this.interrupt();
+  };
+  private interrupt = () => {
+    this.generation++;
+    this.audio.stop();
+    void this.pause();
+  };
+  close() {
+    this.dead = true;
+    this.generation++;
+    clearInterval(this.timer);
+    document.removeEventListener('visibilitychange', this.visibility);
+    window.removeEventListener('pagehide', this.interrupt);
+    document.removeEventListener('freeze', this.interrupt);
+    void this.audio.close();
+  }
+  subscribe(fn: (s: PlaybackSnapshot) => void) {
+    this.listeners.add(fn);
+    fn({ checkpoint: this.state.cp });
+    return () => this.listeners.delete(fn);
+  }
+  private publish() {
+    for (const fn of this.listeners) fn({ checkpoint: this.state.cp });
+    this.notify();
+  }
+  private serial(task: () => Promise<void>): Promise<Result<void>> {
+    const run = this.queue.then(async (): Promise<Result<void>> => {
+      if (this.dead) return { ok: false, error: { code: 'REOPEN_REQUIRED' } };
+      try {
+        await task();
+        return { ok: true, value: undefined };
+      } catch (e) {
+        const code = e instanceof Error ? e.message : 'RUNTIME_ERROR';
+        if (code === 'STALE_CALLBACK') return { ok: false, error: { code } };
+        this.error = code;
+        if (
+          this.dead ||
+          code === 'INVALID_EVIDENCE' ||
+          code === 'START_OFFSET' ||
+          code === 'ASSET_MISMATCH'
+        ) {
+          this.audio.stop();
+          this.dead = true;
+        }
+        this.publish();
+        return { ok: false, error: { code } };
+      }
+    });
+    this.queue = run.then(() => {});
+    return run;
+  }
+  private async settle() {
+    const c = this.state.cp;
+    if (c.status !== 'gap') return;
+    const elapsed = Math.floor(performance.now() - this.since);
+    if (elapsed > 1200) {
+      this.since = performance.now();
+      await this.commit({ kind: 'pause' });
+      return;
+    }
+    if (elapsed > 0) {
+      this.since += elapsed;
+      await this.commit({ kind: 'elapsed', revision: c.revision, ms: elapsed });
+    }
+  }
+  private async commit(input: Input) {
+    const before = this.state.cp;
+    const { row, commands } = prepareTransaction(this.book, this.state, input, this.device);
+    const saved = await this.store
+      .commit(row)
+      .catch(() => ({ kind: 'unavailable', reason: 'STORAGE_FAILURE' }) as const);
+    if (saved.kind !== 'committed') {
+      this.dead = true;
+      throw Error(saved.reason);
+    }
+    this.state = row.state;
+    if (before.status !== 'gap' && this.state.cp.status === 'gap') this.since = performance.now();
+    if (this.dead) return;
+    for (const cmd of commands) {
+      if (cmd.kind === 'rate') {
+        this.generation++;
+        const seek = await this.audio.execute({
+          kind: 'seek',
+          token: cmd.token,
+          mediaMs: this.state.cp.focus!.confirmedMediaMs,
+        });
+        if (!seek.ok) {
+          this.dead = true;
+          throw Error(seek.error.code);
+        }
+      }
+      const result = await this.audio.execute(cmd);
+      if (!result.ok) {
+        this.generation++;
+        this.audio.stop();
+        if (this.state.cp.status === 'playing')
+          await this.commit({
+            kind: 'media',
+            event: {
+              kind: 'failed',
+              token: token(this.state.cp.focus!.job),
+              sequence: this.state.sequence + 1,
+              code: result.error.code,
+            },
+          });
+        throw Error(result.error.code);
+      }
+    }
+    this.publish();
+  }
+  dispatch(input: Input) {
+    const gen = this.generation;
+    return this.serial(async () => {
+      if (input.kind === 'media' && gen !== this.generation) return;
+      if (input.kind !== 'media' && input.kind !== 'restore') {
+        this.error = '';
+        await this.settle();
+      }
+      if (input.kind === 'media' && input.event.kind === 'failed') this.error = input.event.code;
+      await this.commit(input);
+    });
+  }
+  async play(): Promise<Result<void>> {
+    try {
+      await Promise.race([
+        this.audio.unlock(),
+        new Promise((_, reject) => setTimeout(() => reject(Error('AUDIO_PERMISSION')), 3000)),
+      ]);
+    } catch (e) {
+      this.error = String(e);
+      this.publish();
+      return { ok: false, error: { code: 'AUDIO_PERMISSION' } };
+    }
+    return this.dispatch({ kind: 'play' });
+  }
+  pause() {
+    if (this.mode === 'buffering') this.audio.stop();
+    return this.dispatch({ kind: 'pause' });
+  }
+  requestPolicy(request: SwitchRequest) {
+    return this.dispatch({ kind: 'policy_request', request });
+  }
+  cancelPending(id: string) {
+    return this.dispatch({ kind: 'cancel', id });
+  }
+  seekExplicit(ordinal: number, reason: string) {
+    return this.dispatch({ kind: 'seek_explicit', ordinal, reason });
+  }
+  async preview(policy: Policy): Promise<Result<PlaybackSnapshot>> {
+    try {
+      const r = preview(this.book, policy, this.state.cp.storyCursor);
+      if (r.failures.length) throw Error(canonical(r.failures));
+      return { ok: true, value: { checkpoint: this.state.cp } };
+    } catch (e) {
+      return { ok: false, error: { code: String(e) } };
+    }
+  }
 }

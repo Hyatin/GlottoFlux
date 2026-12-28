@@ -24,3 +24,5 @@ Read README.md, docs/BASELINE.md, docs/PROJECT_CHARTER.md, docs/REQUIREMENTS.md 
 Current baseline: 0.2.0-baseline (documentation, not an application version). Phase I-A implementation evidence: docs/evidence/PHASE_I_A.md. Read it before I-B; do not mark the I-A Raspberry Pi/platform gate passed without actual evidence.
 
 I-B-R review baseline: read docs/adr/0012-session.md and docs/evidence/PHASE_I_B_REVIEW.md. Use Session v2 transactions, never restore a bare Checkpoint. Preserve R01–R09 tests, started evidence, token ownership and device + journey sequence scope. I-C requires owner authorization and the hardware/host checks in RUNTIME_SPECIFICATION §6.
+
+The owner authorized I-C after 17741db. Read docs/adr/0013-web.md and docs/evidence/PHASE_I_C.md for current Web and IndexedDB decisions. Keep virtual fixtures and real speech distinct. Run npm run build before npm run test:browser -- smoke. Do not equate headless rendering with verified physical output, listening quality or product acceptance.

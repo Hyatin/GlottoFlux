@@ -11,7 +11,7 @@ try{
   for(let i=0;i<60;i++){try{if((await fetch(url)).ok){ready=true;break;}}catch{/* waiting */}await delay(100);}
   if(!ready)throw Error('Local probe server unavailable; no browser test executed');
   browser=await chromium.launch({headless:true,...(process.env.GF_BROWSER_EXECUTABLE?{executablePath:process.env.GF_BROWSER_EXECUTABLE}:{})});
-  const page=await browser.newPage();await page.goto(url);
+  const page=await browser.newPage();await page.goto(url+"/?probe");
   const audio=page.getByTestId('audio');
   await page.waitForFunction(()=>document.querySelector('audio')?.duration===4);
   await page.getByLabel('Rate').selectOption('1.5');

@@ -16,6 +16,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build": "npm run build --workspace @glottoflux/web",
+    "dev": "npm run dev --workspace @glottoflux/web",
+    "test:browser": "node scripts/web-accept.mjs",
     "dev:probe": "npm run dev --workspace @glottoflux/web",
     "check": "npm run lint && npm run typecheck && npm test && npm run build",
     "probe:browser": "node scripts/probe-browser.mjs"

@@ -3,8 +3,8 @@
 **One story. Infinite ways to learn.**  
 同一个故事，无数种学习方式。
 
-> 2026-12-27 · Phase I-A · 开发文档基线 0.2.0
-> 维护者 Hyatin · 公开项目 · 工程基础及媒体探针（非可用产品）
+> 2026-12-28 · Phase I-C · 开发文档基线 0.2.0
+> 维护者 Hyatin · 公开项目 · 交互式 Web 原型，尚未正式发布
 
 面向用户自选长篇内容的动态多粒度语义听读与语言学习 Web 软件。让语言学习适应用户拥有的每一段时间，而不是让用户寻找适合学习语言的时间。
 
@@ -34,15 +34,21 @@
 
 ## 开发者快速开始
 
-本阶段只有领域契约、验证器、原创测试夹具和浏览器媒体探针。正式动态播放引擎、IndexedDB、书籍生成、同步及面向用户的播放器尚未实现。
+本地运行需要支持 Web Audio、AudioWorklet、Web Crypto 和 IndexedDB 的现代浏览器。通过浏览器打开开发服务器输出的 127.0.0.1 地址。书目菜单可切换《雨中的信》和《夜渡》。语音已在仓库中，无需安装语音程序或申请密钥。首次点击播放授权音频；刷新后从最近检查点暂停恢复。浏览器按源隔离本地数据，变更域名、端口、用户配置或清空站点数据会影响恢复。
+
+点击步骤编号或速率展开排序、单步速率及间隔覆盖。全局设置位于“语速与间隔”，在“主线推进与预检”中查看可用范围和选择推进方式。编辑后点击“应用策略”。回退新建旅程，旧记录保存在本机。暂不提供导入、历史旅程管理、网络同步及账户功能。
+
+![桌面播放器](docs/evidence/ic/desktop.png)
+
+[移动视口截图](docs/evidence/ic/mobile.png) · [I-C 实施证据及局限](docs/evidence/PHASE_I_C.md) · [运行宿主 ADR](docs/adr/0013-web.md)
 
 ```bash
 npm ci
 npm run check
-npm run dev:probe
+npm run dev
 ```
 
-Node 24.x、npm 11/12（树莓派 ARM64 待验证）。探针默认监听本机；不启动生产服务。浏览器测试：先构建，再运行 `npm run probe:browser`；需要已安装的 Playwright Chromium，或显式设置 `GF_BROWSER_EXECUTABLE` 指向可执行的兼容 Chromium。测试信号不是语音，未证明精确跨语切换或听感。
+Node 24.x、npm 11/12（已在 Raspberry Pi 5 ARM64 开发环境运行）。旧校准探针通过 /?probe 打开，开发服务仅监听本机；不启动生产服务。浏览器测试：先构建，再运行 `npm run probe:browser`；需要已安装的 Playwright Chromium，或显式设置 `GF_BROWSER_EXECUTABLE` 指向可执行的兼容 Chromium。测试信号不是语音，未证明精确跨语切换或听感。
 
 状态及证据：[Phase I-A 实施记录](docs/evidence/PHASE_I_A.md) · [实现细化 ADR-010](docs/adr/0010-contracts-implementation.md)。
 
