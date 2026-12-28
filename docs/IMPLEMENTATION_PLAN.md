@@ -8,7 +8,7 @@
 | Phase 0.2 | 纲领、需求、协议、数据/运行/架构/交互、ADR、验收、AGENTS、路线 | 文件互相一致、已确认目标保留、历史提案标明；评审所有者异议，记录待验证项 |
 | I-A Contracts & Feasibility | 独立 npm workspace，TS strict，contracts/schema/验证，原创 F-A manifest，虚拟时钟基架，真实音频最小浏览器探针与环境记录 | T01–05 基础夹具/解析可验证（不提前标记完整功能 PASS）；身份、边界、角色/范围不混淆；可重现安装、lint/typecheck/test/build，依赖兼容与平台诊断 |
 | I-B Core Engine | 分组 resolver、有限策略编译器和惰性 cursor、步骤/周期重复、速率/gap、ledger/reducer、切换、事务 mock、事件回放 | 纯逻辑 P0（T01–27、30–34、37–38、46及新增相关用例）实测并区分集成未跑项；随机策略、竞态/故障注入；已有资产生成调用为 0 |
-| I-C Interactive Web | 响应式播放器、真实音频 adapter、IndexedDB、本地 single writer、完整 P0 用户控件、F-B 原创长文、多表示、真实黄金路径 | 所有 Phase I P0 用例真实适用层级通过；设置可编辑不只是预设，真实音频、进度、错误恢复/断点、sync 预留；I-A/B 不能冒充产品验收 |
+| I-C Interactive Web | 响应式播放器、真实音频 adapter、IndexedDB、本地 single writer、完整 P0 用户控件、F-B 原创长文、多表示、真实黄金路径 | 所有 Phase I P0 用例真实适用层级通过；设置可编辑不只是预设，真实音频、进度、错误恢复/断点、I-C-A 账户顺序接力；I-A/B 不能冒充产品验收 |
 | I-D Validation & Hardening | 10k/100k 合成规模探索、真实长文、设备能力矩阵、移动可达性、稳定性与隐私、诊断和复现记录 | 可说明限制和实际性能，不合格门槛不能靠改文案通过。准备内部可用候选，未经所有者批准不公开部署 |
 | I-E P1 Core extensions | 多层粒度父复听、临时精听/回主线、命名场景预设；按使用价值拆分 | 对应 T28/29/35/36 和补充真机用例，主线不丢失 |
 | II Content Pipeline | 用户 TXT/EPUB 导入、书结构和原文保留、翻译、双完整轨道生成、独立辅助生成、音频对齐/缓存与质检 | 合法性、事实忠实、无剧透、人工修正及成本/失败恢复证据；端到端书籍生成 |

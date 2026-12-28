@@ -1,0 +1,263 @@
+import { useRef, useState } from 'react';
+import { account, api, auth, exit, migrateGuest, profile, refresh, save, preference } from './cloud.ts';
+import type { Book, Policy } from '@glottoflux/contracts';
+type T = (z: string, e: string) => string;
+export function Scopes({
+  t,
+  b,
+  p,
+  set,
+  invalid,
+}: {
+  t: T;
+  b: string;
+  p: Policy;
+  set: (p: Policy) => void;
+  invalid: boolean;
+}) {
+  const [msg, note] = useState('');
+  if (!account) return null;
+  return (
+    <div className="scopes">
+      {[b, 'default'].map((k) => {
+        const label = k === b ? t('本书', 'book') : t('账户默认', 'default');
+        return (
+          <div key={k}>
+            <button
+              disabled={invalid}
+              aria-label={'Save ' + k}
+              onClick={() =>
+                save(k, p)
+                  .then(() => note(t('已保存', 'Saved') + ' · ' + label))
+                  .catch((e) => note(String(e)))
+              }
+            >
+              {t('保存为', 'Save as ')}
+              {label}
+            </button>
+            <button
+              aria-label={'Restore ' + k}
+              disabled={!preference(k)}
+              onClick={() => {
+                set(preference(k)!);
+                note(t('草稿已恢复，请应用', 'Draft restored · Apply to play'));
+              }}
+            >
+              {t('恢复', 'Restore ')}
+              {label}
+            </button>
+          </div>
+        );
+      })}
+      <small role="status">{msg}</small>
+    </div>
+  );
+}
+export function Account({ t, status, book }: { t: T; status: string; book: Book | undefined }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [error, warn] = useState('');
+  const [, update] = useState(0);
+  const [busy, wait] = useState(false);
+  const name = useRef<HTMLInputElement>(null),
+    pw = useRef<HTMLInputElement>(null);
+  async function run(task: () => Promise<unknown>) {
+    wait(true);
+    warn('');
+    try {
+      if ((await task()) === 'IMPORTED') warn(t('已迁入，无需重复操作', 'Already imported'));
+      update((x) => x + 1);
+    } catch (e) {
+      warn(String(e));
+    } finally {
+      wait(false);
+    }
+  }
+  const title = account
+    ? (profile?.name ?? t('账户', 'Account'))
+    : t('游客 · 仅保存在本机', 'Guest · Local only');
+  return (
+    <div className="identity">
+      <button
+        aria-label="Account"
+        onClick={() => {
+          dialog.current?.showModal();
+          if (account) void run(refresh);
+        }}
+      >
+        {title}　{account && status}　›
+      </button>
+      <dialog
+        ref={dialog}
+        onClose={() => {
+          if (pw.current) pw.current.value = '';
+        }}
+      >
+        <div className="row">
+          <h2>{title}</h2>
+          <button aria-label="Close" onClick={() => dialog.current?.close()}>
+            ✕
+          </button>
+        </div>
+        <fieldset disabled={busy}>
+          {!account ? (
+            <>
+              <p>
+                {t(
+                  '无需注册即可收听。登录后可在其他设备续听，游客记录由你决定是否迁入。',
+                  'Listen without signing up. Sign in to resume elsewhere. Guest import is optional.',
+                )}
+              </p>
+              <label>
+                {t('用户名 · 3–48 位英文、数字、_ 或 -', 'Username · 3–48 letters, digits, _ or -')}
+                <input ref={name} autoComplete="username" aria-label="Username" />
+              </label>
+              <label>
+                {t('密码 · 至少 12 个字符', 'Password · 12 characters minimum')}
+                <input ref={pw} autoComplete="current-password" aria-label="Password" type="password" />
+              </label>
+              {['login', 'register'].map((k) => (
+                <button
+                  key={k}
+                  className={k === 'login' ? 'solid' : ''}
+                  aria-label={k}
+                  onClick={() => run(() => auth(k, name.current!.value, pw.current!.value))}
+                >
+                  {k === 'login' ? t('登录', 'Sign in') : t('注册', 'Register')}
+                </button>
+              ))}
+            </>
+          ) : (
+            <>
+              <p>{status}</p>
+              <h3>{t('我的书库', 'My library')}</h3>
+              {['F-A', 'F-B'].map((b, i) => {
+                const h = profile?.books.find((x) => x.b === b);
+                return (
+                  <a key={b} href={'/?book=' + b}>
+                    {i ? t('夜渡', 'The Night Ferry') : t('雨中的信', 'A Letter in the Rain')}
+                    <span>
+                      {h
+                        ? t('继续', 'Resume') + ' · ' + h.cursor + ' / ' + (i ? 96 : 13)
+                        : t('开始', 'Start')}{' '}
+                      ›
+                    </span>
+                  </a>
+                );
+              })}
+              <p>
+                {t(
+                  '页首切换界面语言。策略编辑器可保存本书或账户默认设置。',
+                  'Change language in the header. Save book or account defaults in the editor.',
+                )}
+              </p>
+              <div className="langprefs">
+                {['target', 'native'].map((k, i) => {
+                  const pref = profile?.settings.find((x) => x.scope === k);
+                  return (
+                    <label key={k}>
+                      {i ? t('母语', 'Native') : t('目标语', 'Target')}
+                      <input
+                        key={pref?.v ?? 0}
+                        aria-label={'Preferred ' + k}
+                        maxLength={35}
+                        defaultValue={pref ? JSON.parse(pref.data) : i ? 'zh' : 'en'}
+                        onBlur={(e) => {
+                          const code = e.currentTarget.value;
+                          if (code !== (pref ? JSON.parse(pref.data) : i ? 'zh' : 'en'))
+                            void run(() => save(k, code));
+                        }}
+                      />
+                    </label>
+                  );
+                })}
+              </div>
+              <small>
+                {t('语言偏好不改变本书音轨', 'Language preferences leave this edition unchanged')}
+              </small>
+              <br />
+              <button
+                aria-label="Import"
+                onClick={() =>
+                  book &&
+                  confirm(
+                    t(
+                      '迁入本书游客记录？已有账户进度将阻止迁入。',
+                      'Import this guest journey? Existing progress blocks import.',
+                    ),
+                  ) &&
+                  run(() => migrateGuest(book))
+                }
+              >
+                {t('迁入本书游客记录', 'Import guest journey')}
+              </button>
+              <h3>{t('登录设备 · 到期时间', 'Sessions · Expiry')}</h3>
+              {profile?.devices.map((d) => (
+                <div className="row" key={d.handle}>
+                  <small>
+                    {d.device.slice(0, 8)} · {new Date(d.expires).toLocaleDateString()}
+                  </small>
+                  {profile?.handle === d.handle ? (
+                    t('当前', 'This tab')
+                  ) : (
+                    <button
+                      onClick={() =>
+                        run(async () => {
+                          await api('revoke', { handle: d.handle });
+                          await refresh();
+                        })
+                      }
+                    >
+                      {t('撤销', 'Revoke')}
+                    </button>
+                  )}
+                </div>
+              ))}
+              <button
+                aria-label="Export"
+                onClick={() =>
+                  run(async () => {
+                    const a = document.createElement('a');
+                    a.download = 'GlottoFlux.json';
+                    a.href = URL.createObjectURL(new Blob([JSON.stringify(await api('export'))]));
+                    a.click();
+                    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+                  })
+                }
+              >
+                {t('导出服务端数据', 'Export server data')}
+              </button>
+              <button aria-label="Logout" className="solid" onClick={() => run(() => exit(false))}>
+                {t('退出登录', 'Sign out')}
+              </button>
+              <p>
+                {t(
+                  '退出后未同步记录留在本机，重新登录继续同步。',
+                  'Unsent changes stay here until you sign back in.',
+                )}
+              </p>
+              <button
+                className="danger"
+                aria-label="Delete"
+                onClick={() =>
+                  confirm(
+                    t(
+                      '永久删除账户、远端和此浏览器的账户记录？',
+                      'Permanently delete account, server data and this browser copy?',
+                    ),
+                  ) && run(() => exit(true))
+                }
+              >
+                {t('删除账户', 'Delete account')}
+              </button>
+            </>
+          )}
+          {error && (
+            <p role="alert">
+              {error} · {t('请检查凭据、连接或书库冲突', 'Check credentials, connection or conflicts')}
+            </p>
+          )}
+        </fieldset>
+      </dialog>
+    </div>
+  );
+}

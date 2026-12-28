@@ -21,7 +21,8 @@
     "dev:probe": "npm run dev --workspace @glottoflux/web",
     "check": "npm run lint && npm run typecheck && npm test && npm run build",
     "probe:browser": "node scripts/probe-browser.mjs",
-    "api": "node --experimental-transform-types apps/api/server.ts"
+    "api": "node --experimental-transform-types apps/api/server.ts",
+    "test:account": "node scripts/accounts.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.58.2",

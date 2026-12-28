@@ -98,14 +98,14 @@ try {
   await page.goto(url + (['long', 'gold', 'preserve'].includes(mode) ? '/?book=F-B' : ''));
   await ready();
   if (mode === 'smoke') {
-    await page.screenshot({ path: 'docs/evidence/ic/desktop.png', fullPage: true });
+    await page.screenshot({ path: 'docs/evidence/ica/regression-desktop.png', fullPage: true });
     await click('Play');
     const s = await waitFor((s) => s.cp.storyCursor > 0);
     console.log('first boundary', s.cp.storyCursor, s.cp.status);
     await click('Pause');
     await waitFor((s) => s.cp.status === 'paused');
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.screenshot({ path: 'docs/evidence/ic/mobile.png', fullPage: true });
+    await page.screenshot({ path: 'docs/evidence/ica/regression-mobile.png', fullPage: true });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.reload();
     await ready();

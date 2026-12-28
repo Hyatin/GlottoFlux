@@ -117,14 +117,13 @@ export class Library implements SessionStore {
   constructor(db: IDBDatabase, book: Book, account: string) {
     this.db = db;
     this.book = book;
-    this.slot = 'book:' + book.context.id + (account ? ':' + book.content.id : '');
+    this.slot = 'book:' + book.context.id + (account ? ':' + account + ':' + book.content.id : '');
   }
   static async connect(book: Book, account = '') {
     const lib = new Library(await open(account), book, account);
     // A reload can reclaim its own slot. A newly opened tab never inherits this right.
     const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
     if (nav?.type === 'reload') lib.reloading = sessionStorage.getItem(lib.slot);
-    sessionStorage.removeItem(lib.slot);
 
     await atomic(lib.db, 'readwrite', async (s) => {
       const m = s('meta');
@@ -338,10 +337,10 @@ export class Library implements SessionStore {
       id,
     );
   }
-  async info() {
+  async info(journey?: string) {
     return atomic(this.db, 'readonly', async (s) => {
       const m = s('meta'),
-        id = await get<string>(m, this.slot);
+        id = journey ?? (await get<string>(m, this.slot));
       if (!id) return;
       const h = await this.verify(s, id);
       return {
@@ -355,7 +354,7 @@ export class Library implements SessionStore {
     });
   }
   async batch(id: string, from: number, guest = false): Promise<Page> {
-    return atomic(this.db, 'readonly', async (s) => {
+    return atomic(this.db, guest ? 'readonly' : 'readwrite', async (s) => {
       const m = s('meta'),
         h = await this.verify(s, id);
       let seed = await get<Session>(m, ['seed', id]);
@@ -376,7 +375,13 @@ export class Library implements SessionStore {
         );
       }
       const facts: Fact[] = [];
-      for (let n = from + 1; n <= Math.min(from + 48, h.state.cp.revision); n++) {
+      // A lost response must retry the exact page even if playback continued.
+      const key = ['inflight', id, from];
+      const max = Math.min(from + 48, h.state.cp.revision);
+      const end = guest ? max : ((await get<number>(m, key)) ?? max);
+      assert(Number.isSafeInteger(end) && end >= from && end <= max);
+      if (!guest && end > from) m.put(end, key);
+      for (let n = from + 1; n <= end; n++) {
         const d = (await get<string>(m, ['producer', id, n])) ?? this.device;
         const operation = await get<Fact['operation']>(s('operations'), [d, id, n]);
         assert(operation);
@@ -394,6 +399,7 @@ export class Library implements SessionStore {
         end = page.from + page.facts.length;
       assert(Number.isSafeInteger(v) && v > 0);
       if (((await get<number>(m, ['ack', id])) ?? 0) > end) return;
+      m.delete(['inflight', id, page.from]);
       for (const f of page.facts) s('outbox').delete(f.operation.operationId);
       m.put(end, ['ack', id]);
       m.put(v, ['server', id]);
@@ -407,6 +413,10 @@ export class Library implements SessionStore {
       const lease = await get<Lease>(s('leases'), this.slot);
       assert(!lease || lease.until <= Date.now() || lease.owner === this.reloading, 'READ_ONLY');
       assert(!old || old === id || old === parent, 'CONFLICT');
+      if (old && old !== id) {
+        const previous = await this.verify(s, old);
+        assert(previous.state.cp.revision === ((await get<number>(m, ['ack', old])) ?? 0), 'CONFLICT');
+      }
       let h: Head;
       if (!page.from) {
         assert(!(await get(s('sessions'), id)), 'CONFLICT');

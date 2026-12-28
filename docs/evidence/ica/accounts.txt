@@ -1,0 +1,45 @@
+npm notice run glottoflux@0.0.0 test:account
+npm notice run node scripts/accounts.mjs
+(node:2961374) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+156.0.8078.159 v24.24.0 arm64
+A04 guest
+401 http://127.0.0.1:4397/api/login
+A01 credentials and foreign Origin
+A05 import
+A07 A08 A14 1 63
+A12 repeated page
+(node:2961714) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+A06 A09 A10 A15 A18 restored
+A11 offline retry
+A12 lost committed response and subsequent edit
+503 http://127.0.0.1:4397/api/push
+A13 transaction retry
+401 http://127.0.0.1:4397/api/profile
+A01 A02 A17 logout isolation
+409 http://127.0.0.1:4397/api/push
+A16 divergent revisions
+400 http://127.0.0.1:4397/api/profile
+400 http://127.0.0.1:4397/api/push
+A19 incompatible version
+401 http://127.0.0.1:4397/api/profile
+SQLite baseline 77824 after journeys + 200 HTTP preference commits 315392 bytes 1312.8374939999994 ms
+401 http://127.0.0.1:4397/api/profile
+A03 revoke/expiry
+401 http://127.0.0.1:4397/api/profile
+A20 export delete OK
+400 http://127.0.0.1:4397/api/login
+400 http://127.0.0.1:4397/api/login
+400 http://127.0.0.1:4397/api/login
+400 http://127.0.0.1:4397/api/login
+400 http://127.0.0.1:4397/api/login
+400 http://127.0.0.1:4397/api/login
+400 http://127.0.0.1:4397/api/login
+400 http://127.0.0.1:4397/api/login
+429 http://127.0.0.1:4397/api/login
+429 http://127.0.0.1:4397/api/login
+429 http://127.0.0.1:4397/api/login
+429 http://127.0.0.1:4397/api/login
+429 http://127.0.0.1:4397/api/login
+A01 throttling OK

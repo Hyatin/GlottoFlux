@@ -3,7 +3,7 @@ import express from 'express';
 import session from 'express-session';
 import { rateLimit } from 'express-rate-limit';
 import { randomUUID, randomBytes, scrypt, timingSafeEqual, createHash } from 'node:crypto';
-import { migrate, requireValid as check, type DB } from './schema.ts';
+import { transaction, migrate, requireValid as check, type DB } from './schema.ts';
 import { compile } from '@glottoflux/core';
 import { canonical } from '@glottoflux/contracts';
 
@@ -35,7 +35,7 @@ class Sessions extends session.Store {
   set(id: string, s: session.SessionData, done: (err?: unknown) => void) {
     try {
       this.db
-        .prepare('insert into sessions values(?,?,?,?,?,?)')
+        .prepare('insert into sessions values(?,?,?,?,?,?) on conflict(sid) do nothing')
         .run(digest(id), s.account, s.handle, s.device, s.until, JSON.stringify(s));
       done();
     } catch (e) {
@@ -60,8 +60,15 @@ process.umask(0o077);
 const db = migrate(process.env.GF_DB ?? 'glottoflux.sqlite');
 const app = express();
 app.disable('x-powered-by');
+app.use((_req, res, next) => {
+  res.set(
+    'Content-Security-Policy',
+    "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
+  );
+  res.set('X-Content-Type-Options', 'nosniff');
+  next();
+});
 app.use(express.static('apps/web/dist'));
-const store = new Sessions(db);
 const uuid = /^[a-f0-9-]{36}$/;
 app.use(
   '/api',
@@ -80,7 +87,7 @@ app.use(
     session({
       name: (production ? '__Host-' : '') + 'gf.' + tab,
       secret,
-      store,
+      store: new Sessions(db),
       resave: false,
       saveUninitialized: false,
       proxy: production,
@@ -140,7 +147,16 @@ app.post(['/api/login', '/api/register'], rateLimit({ windowMs: 60000, limit: 12
 });
 app.post('/api/:action', (req, res) => {
   const { account: a, handle } = req.session;
-  if (!a || !handle || !req.session.until || req.get('X-Account') !== a || req.session.until <= Date.now()) {
+  if (
+    !a ||
+    !handle ||
+    !req.session.until ||
+    req.get('X-Account') !== a ||
+    req.session.until <= Date.now() ||
+    !db
+      .prepare('select 1 from sessions where sid=? and a=? and expires>?')
+      .get(digest(req.sessionID), a, Date.now())
+  ) {
     res.sendStatus(401);
     return;
   }
@@ -161,18 +177,32 @@ app.post('/api/:action', (req, res) => {
         settings: db.prepare('select scope,max(v) as v,data from settings where a=? group by scope').all(a),
       });
     case 'setting': {
-      check(['F-A', 'F-B', 'default', 'language'].includes(x.scope) && Number.isSafeInteger(x.v) && x.v >= 0);
+      check(
+        ['F-A', 'F-B', 'default', 'language', 'target', 'native'].includes(x.scope) &&
+          Number.isSafeInteger(x.v) &&
+          x.v >= 0,
+      );
       if (x.scope === 'language') check(['zh', 'en'].includes(x.value));
-      else compile(x.value);
+      else if (['target', 'native'].includes(x.scope)) {
+        check(
+          typeof x.value === 'string' &&
+            x.value.length <= 35 &&
+            Intl.getCanonicalLocales(x.value).length === 1,
+        );
+      } else compile(x.value);
       const text = canonical(x.value);
       check(text.length < 65536);
-      const prev = db
-        .prepare('select v,data from settings where a=? and scope=? order by v desc limit 1')
-        .get(a, x.scope);
-      if (prev?.data === text) return send(prev.v);
-      check((prev?.v ?? 0) === x.v, 'CONFLICT');
-      db.prepare('insert into settings values(?,?,?,?)').run(a, x.scope, x.v + 1, text);
-      return send(x.v + 1);
+      return send(
+        transaction(db, () => {
+          const prev = db
+            .prepare('select v,data from settings where a=? and scope=? order by v desc limit 1')
+            .get(a, x.scope);
+          if (prev?.data === text) return prev.v;
+          check((prev?.v ?? 0) === x.v, 'CONFLICT');
+          db.prepare('insert into settings values(?,?,?,?)').run(a, x.scope, x.v + 1, text);
+          return x.v + 1;
+        }),
+      );
     }
     case 'pull':
     case 'push':

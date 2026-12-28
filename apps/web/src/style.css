@@ -669,3 +669,16 @@ details[open] summary svg:last-child {
     left: -12%;
   }
 }
+.identity {display:flex;justify-content:flex-end;width:min(1190px,93%);margin:auto;color:var(--green);font-size:13px}
+.identity dialog{width:min(420px,95vw);padding:24px;color:#203638;border:none;border-radius:20px;box-shadow:0 12px 64px #0e393344;font-size:14px}
+.identity dialog::backdrop{background:#12343466}
+.identity fieldset{margin:0;padding:0;min-width:0;border:0}
+.identity p,.identity h3,.identity label{display:block;margin:16px 0}
+.identity p{color:#536968}
+.identity input{width:100%;margin-top:5px;border:1px solid #aacdc4;border-radius:8px;padding:9px}
+.identity a,.scopes>div{display:flex;justify-content:space-between;align-items:center;color:var(--green);text-decoration:none;padding:9px 0;border-bottom:1px solid var(--line)}
+.identity dialog button,.scopes button{color:var(--green);background:var(--light);padding:6px 10px;margin:3px}
+.identity button.solid{background:var(--green);color:white}
+.identity button.danger,.identity [role=alert]{color:#a63628;background:#fff2ec}
+.scopes{font-size:12px}
+.langprefs{display:grid;grid-template-columns:1fr 1fr;gap:12px}.langprefs label{margin:0 0 6px}

@@ -132,7 +132,7 @@ Policy 的树形中间表示由编译器产生，不需要用户编辑 JSON。�
 
 IndexedDB 设计 stores：books、contentVersions、chapters（version+ordinal）、tracks、representations（version+role+kind+range）、assets（digest）、policies、contexts、journeys、checkpoints（journeyId/revision）、storyLedger（journeyId+boundary）、exposures（attemptId+interval）、events（journeyId+sequence, eventId unique）、operations（deviceId+journeyId+localSequence, operationId unique）、writerLease、settings。元数据与媒体 Blob/静态 fixture 引用分离；同源浏览器存储配额、驱逐、隐私模式必须诊断。交易内仅执行本地数据库操作；外部音频/网络不可宣称同一原子事务。版本迁移保留旧数据或明确拒绝；导出/删除的后续完善不得泄露其他内容。
 
-首版预置原创 F-A/F-B，禁止把商业小说上传仓库。用户导入阶段需数据授权、删除及生成外发确认；原文、暴露和密钥不进入公开诊断。跨设备操作预留以本地匿名 actor/device ID 为准，不等同账户身份；未来服务建立明确绑定和权限。
+首版预置原创 F-A/F-B，禁止把商业小说上传仓库。用户导入阶段需数据授权、删除及生成外发确认；原文、暴露和密钥不进入公开诊断。跨设备操作预留以本地匿名 actor/device ID 为准，不等同账户身份；账户服务按认证会话授权，禁止用设备标识授权。
 
 ## 5. 一致性边界
 

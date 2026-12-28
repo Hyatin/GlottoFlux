@@ -1,3 +1,5 @@
+import { Account, Scopes } from './account.tsx';
+import { account, profile, refresh as loadProfile, pull, sync, save, preference } from './cloud.ts';
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { loadSpeechBook, type SpeechBook } from '@glottoflux/adapters';
@@ -481,6 +483,7 @@ function Editor({ ctrl, t }: { ctrl: Controller; t: T }) {
         <Icon name="check" />
         {t('应用策略', 'Apply plan')}
       </button>
+      <Scopes b={bookId} p={p} set={set} invalid={!!invalid} t={t} />
       <div className="foot" aria-live="polite">
         {t('当前', 'Active')} v{c.activePolicy.revision} · {describe(c.activePolicy)}
       </div>
@@ -494,11 +497,12 @@ function Editor({ ctrl, t }: { ctrl: Controller; t: T }) {
   );
 }
 function App() {
-  const [english, language] = useState(localStorage.getItem('gf-lang') === 'en');
+  const [english, language] = useState(!account && localStorage.getItem('gf-lang') === 'en');
   const t: T = (z, e) => (english ? e : z);
   useEffect(() => {
     document.documentElement.lang = english ? 'en' : 'zh-Hans';
   }, [english]);
+  const [status, report] = useState('…');
   const [ctrl, attach] = useState<Controller>();
   const [error, warn] = useState('');
   const [book, ready] = useState<SpeechBook>();
@@ -509,11 +513,15 @@ function App() {
   const tick = () => refresh((x) => x + 1);
   async function connect(l: Library, take = false, start?: number) {
     try {
-      const { state, restore } = await l.claim(ctrl?.state.cp.activePolicy ?? defaults, take, start);
+      const { state, restore } = await l.claim(
+        ctrl?.state.cp.activePolicy ?? preference(bookId) ?? preference('default') ?? defaults,
+        take,
+        start,
+      );
       ctrl?.close();
       const host = new Controller(l.book, state, l.device, l, path, tick);
       if (restore) {
-        const r = await host.dispatch({ kind: 'restore', runId: crypto.randomUUID() });
+        const r = await host.dispatch({ kind: 'restore', freshAttempt: true, runId: crypto.randomUUID() });
         if (!r.ok) {
           host.close();
           throw Error(r.error.code);
@@ -531,7 +539,17 @@ function App() {
       const data = await loadSpeechBook(await (await fetch(path + '/book.json')).json());
       if (!data.ok) throw Error(data.error.code);
       ready(data.value);
-      const l = await Library.connect(data.value.manifest);
+      if (account) await loadProfile();
+      const l = await Library.connect(data.value.manifest, account);
+      if (account) {
+        language(profile?.settings.find((x) => x.scope === 'language')?.data === '"en"');
+        try {
+          await pull(l);
+        } catch (e) {
+          if (!String(e).includes('CONFLICT') || !(await l.info())) throw e;
+          report('CONFLICT');
+        }
+      }
       store(l);
       await connect(l);
     })().catch((e) => warn(String(e)));
@@ -568,6 +586,37 @@ function App() {
       window.removeEventListener('pagehide', release);
     };
   }, [ctrl, lib]);
+  useEffect(() => {
+    if (!account || !lib || !ctrl) return;
+    let conflict = false,
+      busy = false,
+      closed = false;
+    const flush = async () => {
+      if (conflict || busy || closed) return;
+      busy = true;
+      try {
+        await sync(lib);
+        const local = await lib.info();
+        if (!closed) report(local?.ack === local?.n ? t('已同步', 'Synced') : t('同步中', 'Syncing'));
+      } catch (e) {
+        conflict = String(e).includes('CONFLICT');
+        if (!closed)
+          report(
+            String(e).includes('CONFLICT')
+              ? t('冲突 · 同步暂停', 'Conflict · Sync paused')
+              : t('离线 · 待重试', 'Offline · Retry pending'),
+          );
+      } finally {
+        busy = false;
+      }
+    };
+    void flush();
+    const timer = setInterval(flush, 2500);
+    return () => {
+      closed = true;
+      clearInterval(timer);
+    };
+  }, [ctrl, lib, english]);
   const readingStep = ctrl?.state.cp.focus?.job.stepId;
   useEffect(() => {
     if (!readingStep || !ctrl) return;
@@ -605,7 +654,8 @@ function App() {
           </select>
           <button
             onClick={() => {
-              localStorage.setItem('gf-lang', english ? 'zh' : 'en');
+              if (account) void save('language', english ? 'zh' : 'en').catch((e) => report(String(e)));
+              else localStorage.setItem('gf-lang', english ? 'zh' : 'en');
               language(!english);
             }}
           >
@@ -613,6 +663,7 @@ function App() {
           </button>
         </div>
       </div>
+      <Account t={t} status={status} book={book?.manifest} />{' '}
     </header>
   );
   if (!ctrl || !book || !lib)

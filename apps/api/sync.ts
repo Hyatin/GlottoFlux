@@ -1,10 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import { loadSpeechBook } from '@glottoflux/adapters';
-import { canonical, validateSession, type Session } from '@glottoflux/contracts';
+import { canonical, validateSession, type Session, type Book } from '@glottoflux/contracts';
 import { seedFor, reproduce, type Page } from '@glottoflux/application';
 import { requireValid as check, transaction, type DB } from './schema.ts';
 
-const catalog = new Map();
+const catalog = new Map<string, Book>();
 for (const b of ['F-A', 'F-B']) {
   const book = await loadSpeechBook(
     JSON.parse(await readFile('apps/web/public/' + b + '/book.json', 'utf8')),
@@ -12,7 +12,15 @@ for (const b of ['F-A', 'F-B']) {
   check(book.ok);
   catalog.set(b, book.value.manifest);
 }
-type Request = { b: string; v: number; page: Page; from: number; parent?: string; parentV?: number };
+type Request = {
+  b: string;
+  v: number;
+  page: Page;
+  from: number;
+  parent?: string;
+  parentV?: number;
+  total?: number;
+};
 export function exchange(db: DB, a: string, action: string, x: Request) {
   const { b, v, page, from } = x,
     book = catalog.get(b);
@@ -24,15 +32,19 @@ export function exchange(db: DB, a: string, action: string, x: Request) {
       const j = String(head.j);
       const r = db.prepare('select * from journeys where a=? and j=?').get(a, j)!;
       check(Number.isSafeInteger(from) && from >= 0 && from <= Number(r.rev));
+      const snapshot = JSON.parse(String(r.state));
+      check(validateSession(snapshot, book) && snapshot.cp.revision === r.rev && snapshot.cp.journeyId === j);
       check(v === head.v, 'CONFLICT');
       const facts = db
         .prepare('select data from operations where a=? and j=? and n>? order by n limit 48')
         .all(a, j, from)
         .map((t) => JSON.parse(String(t.data)));
-      return { page: { seed: JSON.parse(String(r.seed)), from, facts, guest: !!r.guest }, n: r.rev, v };
+      return { page: { seed: JSON.parse(String(r.seed)), from, facts, guest: false }, n: r.rev, v };
     }
     check(
-      Array.isArray(page.facts) &&
+      Number.isSafeInteger(v) &&
+        v >= 0 &&
+        Array.isArray(page.facts) &&
         page.facts.length <= 48 &&
         Number.isSafeInteger(page.from) &&
         page.from >= 0 &&
@@ -43,8 +55,17 @@ export function exchange(db: DB, a: string, action: string, x: Request) {
     check(/^[a-f0-9-]{36}$/.test(j));
     const saved = db.prepare('select * from journeys where a=? and j=?').get(a, j);
     let state: Session = seed;
+    const end = page.from + page.facts.length;
+    const staging = page.guest && !head;
+    if (staging) check(Number.isSafeInteger(x.total) && x.total! >= end && v === 0);
+    if (page.guest && head) check(saved?.guest === 1 && end <= Number(saved.rev), 'CONFLICT');
+    const version = Number(head?.v ?? 0);
+
     if (saved) {
-      check(head?.j === j && saved.b === b && saved.seed === canonical(seed), 'CONFLICT');
+      check(
+        (head?.j === j || (staging && saved.guest === 1)) && saved.b === b && saved.seed === canonical(seed),
+        'CONFLICT',
+      );
       if (page.from < Number(saved.rev) || !page.facts.length) {
         check(page.from + page.facts.length <= Number(saved.rev), 'CONFLICT');
         page.facts.forEach((f, i) =>
@@ -54,9 +75,9 @@ export function exchange(db: DB, a: string, action: string, x: Request) {
             'CONFLICT',
           ),
         );
-        return { v: head.v, n: page.from + page.facts.length, tip: saved.rev };
+        return { v: version, n: end, tip: saved.rev };
       }
-      check(page.from === saved.rev && v === head.v, 'CONFLICT');
+      check(page.from === saved.rev && v === version, 'CONFLICT');
       state = JSON.parse(String(saved.state));
       check(validateSession(state, book) && state.cp.revision === saved.rev && state.cp.journeyId === j);
     } else {
@@ -97,6 +118,7 @@ export function exchange(db: DB, a: string, action: string, x: Request) {
       a,
       j,
     );
+    if (staging && end !== x.total) return { v: 0, n: end, tip: end };
     db.prepare(
       'insert into books values(?,?,?,?,?) on conflict(a,b) do update set j=excluded.j,v=excluded.v,cursor=excluded.cursor',
     ).run(a, b, j, next, state.cp.storyCursor);

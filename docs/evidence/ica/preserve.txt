@@ -1,0 +1,13 @@
+156.0.8078.159 preserve
+bilingual 2 9.122
+bilingual 4 34.366
+bilingual 6 56.833
+bilingual 8 79.525
+bilingual 10 103.471
+bilingual 12 125.857
+bilingual 14 147.996
+bilingual 16 168.849
+bilingual 18 190.44
+switch preserve 18
+golden preserve 20 212.415
+PASS preserve

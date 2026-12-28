@@ -1,0 +1,306 @@
+import { chromium } from '@playwright/test';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, statSync, rmSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import assert from 'node:assert/strict';
+import { setTimeout as delay } from 'node:timers/promises';
+const dir = mkdtempSync('/tmp/gf-check-'),
+  path = dir + '/test.sqlite',
+  port = 4397,
+  url = 'http://127.0.0.1:' + port;
+const password = randomUUID(),
+  env = { ...process.env, GF_PORT: String(port), GF_DB: path, GF_SECRET: randomUUID() };
+let server, browser, db;
+async function start() {
+  server = spawn(process.execPath, ['--experimental-transform-types', 'apps/api/server.ts'], {
+    env,
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  await Promise.race([
+    once(server.stdout, 'data'),
+    once(server, 'exit').then(() => {
+      throw Error('server startup');
+    }),
+  ]);
+}
+async function stop() {
+  if (server?.exitCode === null && !server.killed) {
+    server.kill();
+    await once(server, 'exit');
+  }
+}
+const btn = (p, k) => p.locator('[aria-label="' + k + '"]');
+const click = (p, k) => btn(p, k).click();
+const ready = async (p) => {
+  await btn(p, 'Play')
+    .waitFor({ timeout: 8000 })
+    .catch(async (e) => {
+      console.log((await p.locator('body').innerText()).slice(0, 200));
+      throw e;
+    });
+};
+async function page(ctx) {
+  const p = await (ctx ?? (await browser.newContext())).newPage();
+  p.setDefaultTimeout(7500);
+  p.on('dialog', (d) => d.accept());
+  p.on('pageerror', (e) => console.log('pageerror', e.message));
+  p.on('response', (r) => {
+    if (r.status() >= 400) console.log(r.status(), r.url());
+  });
+  await p.goto(url);
+  await ready(p);
+  return p;
+}
+async function login(p, action = 'login', user = 'river') {
+  await click(p, 'Account');
+  await btn(p, 'Username').fill(user);
+  await btn(p, 'Password').fill(password);
+  await Promise.all([p.waitForEvent('load'), click(p, action)]);
+  await ready(p);
+}
+async function read(p) {
+  return p.evaluate(async () => {
+    const a = sessionStorage.getItem('gf-account');
+    const db = await new Promise((ok) => {
+      const r = indexedDB.open('GlottoFlux.sessions' + (a ? '.' + a : ''));
+      r.onsuccess = () => ok(r.result);
+    });
+    const all = async (k) =>
+      new Promise((ok) => {
+        const r = db.transaction(k).objectStore(k).getAll();
+        r.onsuccess = () => ok(r.result);
+      });
+    const state = (await all('sessions')).sort((a, b) => b.cp.writerFence - a.cp.writerFence)[0];
+    const count = (await all('outbox')).length;
+    db.close();
+    return { a, cp: state?.cp, count };
+  });
+}
+async function until(p, fn) {
+  for (let i = 0; i < 100; i++) {
+    const r = await read(p);
+    if (fn(r)) return r;
+    await delay(140);
+  }
+  throw Error('timeout ' + fn + ' ' + JSON.stringify(await read(p)));
+}
+const grain = (p, g) => p.locator('[data-grain="' + g + '"]').click();
+async function apply(p, g) {
+  await grain(p, g);
+  await btn(p, 'When').selectOption('now');
+  await p.locator('aside .apply').click();
+  await until(p, (r) => r.cp.activePolicy.grain.kind === g);
+}
+async function rpc(p, k, x = {}, id) {
+  return p.evaluate(
+    async ([k, x, id]) => {
+      const r = await fetch('/api/' + k, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Account': id ?? sessionStorage.getItem('gf-account'),
+          'X-Tab': sessionStorage.getItem('gf-tab'),
+        },
+        body: JSON.stringify({ version: 1, ...x }),
+      });
+      return { status: r.status, data: r.ok ? (await r.json()).data : null };
+    },
+    [k, x, id],
+  );
+}
+try {
+  await start();
+  db = new DatabaseSync(path);
+  const size = () => statSync(path).size;
+  const baseline = size();
+  assert.equal(db.prepare('pragma user_version').get().user_version, 1);
+  browser = await chromium.launch({ executablePath: '/usr/bin/chromium' });
+  console.log(browser.version(), process.version, process.arch);
+  const a = await page();
+  await apply(a, 'phrase');
+  for (let i = 0; i < 50; i++) await a.locator('.autoplay input').click();
+  await until(a, (r) => r.cp.revision >= 51);
+  await a.reload();
+  await ready(a);
+  assert.equal((await read(a)).cp.activePolicy.grain.kind, 'phrase');
+  console.log('A04 guest');
+  await login(a, 'register');
+  const id = (await read(a)).a;
+  assert(id);
+  assert.equal(
+    (await rpc(a, 'login', { name: 'river', password: randomUUID(), device: randomUUID() })).status,
+    401,
+  );
+  assert.equal(
+    (
+      await fetch(url + '/api/profile', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://invalid.example',
+          'X-Tab': randomUUID(),
+          'Content-Type': 'application/json',
+        },
+        body: '{}',
+      })
+    ).status,
+    403,
+  );
+  console.log('A01 credentials and foreign Origin');
+  await click(a, 'Account');
+  await Promise.all([a.waitForEvent('load'), click(a, 'Import')]);
+  await ready(a);
+  await until(a, (r) => r.cp.activePolicy.grain.kind === 'phrase' && !r.count);
+  assert.equal(db.prepare('select count(*) n from journeys where guest=1').get().n, 1);
+  await click(a, 'Account');
+  await click(a, 'Import');
+  await a.getByText(/已迁入|Already imported/).waitFor();
+  await click(a, 'Close');
+  assert.equal(db.prepare('select count(*) n from journeys where guest=1').get().n, 1);
+  console.log('A05 import');
+  await grain(a, 'sentence');
+  await click(a, 'Save default');
+  await btn(a, 'Restore default').waitFor();
+  await a.waitForFunction(() => !document.querySelector('[aria-label="Restore default"]').disabled);
+  await grain(a, 'chapter');
+  await click(a, 'Save F-A');
+  await a.waitForFunction(() => !document.querySelector('[aria-label="Restore F-A"]').disabled);
+  await apply(a, 'phrase');
+  await click(a, 'Play');
+  await until(a, (r) => r.cp.storyCursor > 0);
+  await click(a, 'Pause');
+  const last = await until(a, (r) => !r.count && r.cp.status === 'paused');
+  console.log('A07 A08 A14', last.cp.storyCursor, last.cp.revision);
+  const copy = await rpc(a, 'pull', { b: 'F-A', from: 0, v: (await rpc(a, 'profile')).data.books[0].v });
+  assert.equal((await rpc(a, 'push', { b: 'F-A', page: copy.data.page, v: 0 })).status, 200);
+  console.log('A12 repeated page');
+  await a.close();
+  await stop();
+  await start();
+  const b = await page();
+  await login(b);
+  const restored = await until(b, (r) => !r.count && r.cp.status === 'paused');
+  assert.equal(restored.cp.journeyId, last.cp.journeyId);
+  assert.notEqual(restored.cp.runId, last.cp.runId);
+  if (last.cp.focus) assert.notEqual(restored.cp.focus.job.attemptId, last.cp.focus.job.attemptId);
+  assert.equal(restored.cp.storyCursor, last.cp.storyCursor);
+  assert.deepEqual(restored.cp.activePolicy, last.cp.activePolicy);
+  const settings = (await rpc(b, 'profile')).data.settings;
+  assert.equal(JSON.parse(settings.find((x) => x.scope === 'default').data).grain.kind, 'sentence');
+  assert.equal(JSON.parse(settings.find((x) => x.scope === 'F-A').data).grain.kind, 'chapter');
+  console.log('A06 A09 A10 A15 A18 restored');
+  await click(b, 'Account');
+  for (const [w, h, file] of [
+    [1280, 920, 'desktop'],
+    [390, 844, 'mobile'],
+  ]) {
+    await b.setViewportSize({ width: w, height: h });
+    assert(await b.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await b.screenshot({ path: 'docs/evidence/ica/' + file + '.png' });
+  }
+  await click(b, 'Close');
+  await b.setViewportSize({ width: 1280, height: 920 });
+  await click(b, 'Play');
+  await delay(1600);
+  await click(b, 'Pause');
+  await until(b, (r) => !r.count && r.cp.status === 'paused');
+  await b.context().setOffline(true);
+  await apply(b, 'sentence');
+  await delay(2900);
+  assert((await read(b)).count > 0);
+  await b.context().setOffline(false);
+  await until(b, (r) => !r.count);
+  console.log('A11 offline retry');
+  let dropped = false;
+  await b.route(
+    '**/api/push',
+    async (route) => {
+      const response = await route.fetch();
+      assert.equal(response.status(), 200);
+      dropped = true;
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await apply(b, 'semantic');
+  await until(b, (r) => dropped && r.count > 0);
+  await apply(b, 'phrase');
+  await until(b, (r) => !r.count);
+  console.log('A12 lost committed response and subsequent edit');
+  db.exec("CREATE TRIGGER broken BEFORE INSERT ON operations BEGIN SELECT RAISE(ABORT,'fault');END");
+  await apply(b, 'paragraph');
+  await delay(2900);
+  assert((await read(b)).count > 0);
+  db.exec('DROP TRIGGER broken');
+  await until(b, (r) => !r.count);
+  console.log('A13 transaction retry');
+  const other = await page(b.context());
+  await login(other, 'register', 'other');
+  assert.equal((await rpc(other, 'profile', {}, id)).status, 401);
+  assert.equal((await rpc(other, 'profile')).data.books.length, 0);
+  assert.equal((await read(other)).cp.storyCursor, 0);
+  assert.equal((await read(b)).a, id);
+  await click(other, 'Account');
+  await Promise.all([other.waitForEvent('load'), click(other, 'Logout')]);
+  await ready(other);
+  assert(!(await read(other)).a);
+  console.log('A01 A02 A17 logout isolation');
+  const c = await page();
+  await login(c);
+  await until(c, (r) => !r.count);
+  await apply(b, 'chapter');
+  await delay(3000);
+  assert((await read(b)).count > 0);
+  assert.match(await btn(b, 'Account').innerText(), /冲突|Conflict/);
+  console.log('A16 divergent revisions');
+  assert.equal((await rpc(c, 'profile', { version: 9 })).status, 400);
+  const broken = structuredClone(copy.data.page);
+  broken.seed.schemaVersion = 6;
+  assert.equal((await rpc(c, 'push', { page: broken, b: 'F-A', v: 0 })).status, 400);
+  console.log('A19 incompatible version');
+  const profile = (await rpc(c, 'profile')).data;
+  const h = (await rpc(b, 'profile')).data.handle;
+  await rpc(c, 'revoke', { handle: h });
+  assert.equal((await rpc(b, 'profile')).status, 401);
+  const startTime = performance.now();
+  for (let i = 0; i < 200; i++)
+    assert.equal(
+      (await rpc(c, 'setting', { scope: 'language', value: i % 2 ? 'en' : 'zh', v: i })).status,
+      200,
+    );
+  console.log(
+    'SQLite baseline',
+    baseline,
+    'after journeys + 200 HTTP preference commits',
+    size(),
+    'bytes',
+    performance.now() - startTime,
+    'ms',
+  );
+  db.prepare('update sessions set expires=0 where handle=?').run(profile.handle);
+  assert.equal((await rpc(c, 'profile')).status, 401);
+  console.log('A03 revoke/expiry');
+  await c.reload();
+  await c.waitForFunction(() => !sessionStorage.getItem('gf-account'));
+  await ready(c);
+  await login(c);
+  assert((await rpc(c, 'export')).data.operations.length > 0);
+  await click(c, 'Account');
+  await Promise.all([c.waitForEvent('load'), click(c, 'Delete')]);
+  await ready(c);
+  assert.equal(db.prepare('select count(*) n from operations where a=?').get(id).n, 0);
+  assert(
+    !(await c.evaluate(async (id) => (await indexedDB.databases()).some((x) => x.name.endsWith(id)), id)),
+  );
+  console.log('A20 export delete OK');
+  let status;
+  for (let i = 0; i < 13; i++) status = (await rpc(c, 'login', {})).status;
+  assert.equal(status, 429);
+  console.log('A01 throttling OK');
+} finally {
+  await browser?.close();
+  db?.close();
+  await stop();
+  rmSync(dir, { recursive: true, force: true });
+}

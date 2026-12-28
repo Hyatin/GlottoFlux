@@ -1,0 +1,8 @@
+(node:5) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"size":10000,"cold":true,"samples":90,"p95":4.151152000000025,"max":7.865696999999983,"maxQueue":1,"rss":100220928,"heap":14167360}
+{"size":10000,"cold":false,"samples":90,"p95":2.5276100000000383,"max":2.767922999999996,"maxQueue":1,"rss":97779712,"heap":14378408}
+(node:12) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"size":100000,"cold":true,"samples":90,"p95":9.890124999999983,"max":13.331672000000026,"maxQueue":1,"rss":101613568,"heap":14330768}
+{"size":100000,"cold":false,"samples":90,"p95":3.409416999999962,"max":7.02364799999998,"maxQueue":1,"rss":100286464,"heap":14551888}
