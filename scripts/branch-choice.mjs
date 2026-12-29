@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { mkdtemp, rm, readFile } from 'node:fs/promises';
@@ -65,11 +66,33 @@ try {
   const a = await session('register');
   const input = '.autoplay input:not([aria-label])';
   await Promise.all([synced(a), a.locator(input).click()]);
+  await button(a, 'Play').click();
+  await delay(1550);
+  let credited = 0;
+  await a.route('**/api/push', async (route) => {
+    if (!credited) {
+      const response = await route.fetch();
+      assert(response.ok());
+      credited = (await response.json()).data.counters[0];
+      assert(credited > 0);
+    }
+    await route.abort();
+  });
+  await button(a, 'Pause').click();
+  await a.waitForFunction(() =>
+    document.querySelector('[aria-label="Account"]').innerText.includes('待重试'),
+  );
+  assert(credited > 0);
   const b = await session('login');
   await b.waitForFunction(() =>
     document.querySelector('[aria-label="Account"]').innerText.includes('已同步'),
   );
   await Promise.all([synced(b), b.locator(input).click()]);
+  await button(a, 'Play').click();
+  await delay(1350);
+  await button(a, 'Pause').click();
+  await button(a, 'Play').waitFor();
+  await a.unroute('**/api/push');
   await a.locator('[data-grain=chapter]').click();
   await button(a, 'When').selectOption('now');
   await a.locator('aside .apply').click();
@@ -103,6 +126,12 @@ try {
   assert(payload.stamps.length === 1 && !payload.operations && !payload.journeys);
   assert.equal(JSON.parse(payload.stamps[0].data).active.grain.kind, 'sentence');
   assert(!JSON.stringify(payload).includes(password));
+  const tail = active.archive.h.counters[0];
+  assert(tail > 0);
+  assert.equal(active.archive.h.sending.delta[0], credited);
+  const final = JSON.parse(payload.stamps[0].counters)[0];
+  assert.equal(final, credited + tail);
+  console.log('R1-13 lost ACK, competing stamp and new listening', { credited, tail, final });
   console.log('D-R04 browser export excludes sealed chapter branch and password');
   a.once('dialog', (d) => d.accept());
   await Promise.all([a.waitForEvent('load'), button(a, 'Delete').click()]);

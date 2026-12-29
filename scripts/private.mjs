@@ -174,7 +174,7 @@ async function localCases() {
   await click(p, 'Delete');
   await Promise.all([p.waitForEvent('load'), click(p, 'Erase local')]);
   assert.equal(db.prepare("select count(*) n from accounts where name='localwipe'").get().n, 0);
-  await p.close();
+  await p.context().close();
   console.log(
     'R4/R5 offline local copy, conflicting guest, export, delete failure and retry, explicit erase',
   );
@@ -286,14 +286,14 @@ async function ownershipTest() {
   await click(q, 'Guest library');
   await field(q, 'Select guest').waitFor();
   assert(await field(q, 'Select guest').isDisabled());
-  await q.close();
+  await q.context().close();
   await library(p);
   await Promise.all([p.waitForEvent('load'), click(p, 'Logout')]);
   await library(p);
   await field(p, 'Open private').nth(1).waitFor();
   await click(p, 'Close');
   assert.equal((await state(p)).storyCursor, last.storyCursor);
-  await p.close();
+  await p.context().close();
   console.log(
     'R4 guest pause/reopen, cancel, quota, abort, retry, two books, idempotency, remote resume, guest source intact',
     last.storyCursor,
@@ -404,6 +404,13 @@ try {
   await wait(b, (c) => c.status === 'paused');
   await accepted(b);
   console.log('R-S04/05/21 missing, renamed, reconnected, new run and resume');
+  await a.reload();
+  await field(a, 'Play').waitFor();
+  const returned = await state(a);
+  assert.equal(returned.storyCursor, (await state(b)).storyCursor);
+  assert.equal(returned.focus?.confirmedMediaMs, (await state(b)).focus?.confirmedMediaMs);
+  await a.context().close();
+  console.log('R-S05 handoff back to first browser');
   const c = await page();
   await auth(c, 'login');
   await library(c);
@@ -469,8 +476,7 @@ try {
     requests,
     'including export, inspected SQLite and service output',
   );
-  await ownershipTest();
-  await localCases();
+  await other.close();
   await b.route('**/api/**', (r) => r.abort());
   await b.reload();
   await field(b, 'Play').waitFor();
@@ -494,6 +500,9 @@ try {
   assert.equal(await field(b, 'Account').count(), 0);
   assert(!(await b.locator('body').innerText()).includes('Private F-A'));
   console.log('R-S18/20 invalid offline access has no shelf or player');
+  await b.context().close();
+  await ownershipTest();
+  await localCases();
   const guest = await page();
   await library(guest);
   await upload(guest, 'F-B');
@@ -552,7 +561,7 @@ try {
 } finally {
   await browser?.close();
   db?.close();
-  if (server?.exitCode === null) {
+  if (server?.exitCode === null && server.signalCode === null) {
     const exited = once(server, 'exit');
     server.kill();
     await exited;
