@@ -486,6 +486,7 @@ export class Library implements SessionStore {
     delete this.buffered;
     sessionStorage.setItem(this.slot, this.owner);
     this.reloading = null;
+    if (start !== undefined) this.critical?.(false);
     this.id = result.state.cp.journeyId;
     this.fence = result.state.cp.writerFence;
     return result;
@@ -504,6 +505,7 @@ export class Library implements SessionStore {
     );
   }
   private buffered?: { state: Session; delta: Totals; base: number };
+  critical?: (merge: boolean) => void;
   private savedAt = 0;
   // Temporary replay shares the lease and the learning clock, never the main cursor.
   async review(before: Session, tx: SessionTransaction) {
@@ -536,13 +538,16 @@ export class Library implements SessionStore {
     });
   }
   async commit(tx: SessionTransaction): Promise<CommitResult> {
+    const urgent =
+      ['pause', 'policy_request', 'seek_explicit', 'cancel'].includes(tx.input.kind) ||
+      tx.state.cp.status === 'finished';
     const defer =
       tx.input.kind === 'media' &&
       tx.input.event.kind === 'progress' &&
       tx.state.proofs.length > 0 &&
       performance.now() - this.savedAt < 1900;
     try {
-      return await atomic(this.db, defer ? 'readonly' : 'readwrite', async (s) => {
+      const result = await atomic<CommitResult>(this.db, defer ? 'readonly' : 'readwrite', async (s) => {
         const l = await get<Lease>(s('leases'), this.slot);
         if (
           !l ||
@@ -597,11 +602,14 @@ export class Library implements SessionStore {
         totals(h.counters);
         if (this.account && tx.input.kind !== 'restore') {
           h.dirty = true;
-          h.urgent ||= !['media', 'elapsed'].includes(tx.input.kind) || tx.state.cp.status === 'finished';
+          h.urgent ||= urgent;
         }
         this.save(s, tx.state, h);
         return { kind: 'committed', revision: tx.state.cp.revision };
       });
+      if (result.kind === 'committed' && this.account && urgent)
+        this.critical?.(tx.input.kind === 'policy_request');
+      return result;
     } catch (e) {
       return { kind: 'unavailable', reason: String(e) };
     }

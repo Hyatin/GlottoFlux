@@ -33,13 +33,16 @@ window.addEventListener('pageshow', (e) => {
   if (e.persisted && account) location.reload();
 });
 export async function api<T>(action: string, body: object = {}): Promise<T> {
+  const payload = JSON.stringify({ ...body, version: 2 });
   const response = await fetch('/api/' + action, {
+    keepalive: action === 'push' && new TextEncoder().encode(payload).length < 60000,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Tab': tab, 'X-Account': account },
-    body: JSON.stringify({ ...body, version: 2 }),
+    body: payload,
     signal: AbortSignal.timeout(8000),
   });
   if (response.status === 401 && account) leave();
+  if (response.status >= 500 || response.status === 429) throw Error('TEMPORARY_API');
   if (!response.ok) throw Error(response.status === 409 ? 'CONFLICT' : 'HTTP ' + response.status);
   const x = await response.json();
   if (x.version !== 2 || x.account !== account) throw Error('IDENTITY');
@@ -60,7 +63,16 @@ export async function auth(action: string, name: string, password: string) {
   sessionStorage.setItem('gf-tab', key);
   location.reload();
 }
+let flushActive: (() => Promise<void>) | undefined;
+export function bindFlush(f?: () => Promise<void>) {
+  flushActive = f;
+}
+export async function beforeLeave() {
+  if (flushActive)
+    await Promise.race([flushActive().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 700))]);
+}
 export async function exit(remove: boolean) {
+  if (!remove) await beforeLeave();
   await api(remove ? 'delete' : 'logout');
   if (remove) {
     channel.postMessage(account);
@@ -74,7 +86,9 @@ export function offlineAccess(e: unknown) {
     account &&
     auth?.a === account &&
     auth.until > Date.now() &&
-    (e instanceof TypeError || (e instanceof DOMException && e.name === 'TimeoutError'))
+    (e instanceof TypeError ||
+      (e instanceof Error && e.message === 'TEMPORARY_API') ||
+      (e instanceof DOMException && e.name === 'TimeoutError'))
   );
 }
 export async function refresh() {
@@ -119,7 +133,15 @@ export async function migrateGuest(book: Library['book']) {
   }
 }
 export const delivery = new Map<string, string>();
-async function upload(lib: Library, force: boolean) {
+const activeUploads = new Map<string, Promise<void>>();
+function upload(lib: Library, force: boolean) {
+  const active = activeUploads.get(lib.b);
+  if (active) return active;
+  const send = sendOne(lib, force).finally(() => activeUploads.delete(lib.b));
+  activeUploads.set(lib.b, send);
+  return send;
+}
+async function sendOne(lib: Library, force: boolean) {
   if (!account || lib.account !== account) throw Error('IDENTITY');
   const packet = await lib.batch(force);
   if (packet) {
@@ -131,8 +153,7 @@ export async function pull(lib: Library) {
   if (!account || lib.account !== account) throw Error('IDENTITY');
   const local = await lib.info();
   if (local?.h.dirty) {
-    await upload(lib, true);
-    return;
+    return; // resume locally first, the mounted coordinator will retry
   }
   const head = profile?.books.find((x) => x.b === lib.b);
   if (head && head.edition !== lib.edition) throw Error('EDITION_MISMATCH');
@@ -142,8 +163,8 @@ export async function pull(lib: Library) {
   await lib.install(remote.stamp, remote.v);
 }
 let tick = 0;
-export async function flushShelf(active: Library, others: Map<string, Library>) {
-  const force = tick++ % 6 === 0;
+export async function flushShelf(active: Library, others: Map<string, Library>, urgent = false) {
+  const force = urgent || tick++ % 6 === 0;
   const pending = await active.pendingBooks();
   const ids = (pending ? [...pending].filter(opaque) : (await shelf(account)).map((x) => x.b)).filter(
     (b) => b !== active.b,
@@ -173,7 +194,8 @@ export async function flushShelf(active: Library, others: Map<string, Library>) 
         others.set(b, lib);
       }
       await upload(lib, force || b !== active.b);
-      delivery.set(b, (await lib.info())?.h.dirty ? 'pending' : 'synced');
+      const latest = await lib.info();
+      delivery.set(b, latest?.h.dirty ? 'pending' : latest?.h.v ? 'synced' : 'local');
     } catch (e) {
       delivery.set(b, String(e).includes('CONFLICT') ? 'conflict' : 'retry');
     }

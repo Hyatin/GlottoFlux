@@ -18,11 +18,11 @@ export type Push = {
   stamp: Stamp;
   delta: Totals;
 };
-export function exchange(
+export function exchange<T extends {version:number;b:string}>(
   db: DB,
   a: string,
   action: 'pull' | 'push',
-  x: { version: number; b: string } | Push,
+  x: T,
   device?: string,
 ) {
   check(x.version === 2 && identity(x.b));
@@ -36,7 +36,7 @@ export function exchange(
       only(x, 'version b');
       return { v: row?.v ?? 0, stamp: prev, counters };
     }
-    const q = x as Push;
+    const q = x as unknown as Push;
     only(q, 'version b v key stamp delta');
     uint(q.v);
     totals(q.delta);

@@ -10,6 +10,8 @@ import {
   pull,
   api,
   flushShelf,
+  bindFlush,
+  beforeLeave,
   delivery,
   save,
   preference,
@@ -643,7 +645,10 @@ function App() {
         .catch(lost);
     const timer = setInterval(check, 3000);
     const release = () => {
-      void lib.renew(true);
+      void ctrl
+        .pause()
+        .then(() => lib.renew(true))
+        .catch(() => {});
     };
     const key = (e: KeyboardEvent) => {
       if (e.code === 'Space' && e.target === document.body) {
@@ -668,11 +673,17 @@ function App() {
       for (const other of others.values()) other.close();
       others.clear();
     };
-    const flush = async () => {
-      if (busy || closed) return;
+    let again = false,
+      debounce = 0;
+    const flush = async (urgent = false) => {
+      if (closed) return;
+      if (busy) {
+        again ||= urgent;
+        return;
+      }
       busy = true;
       try {
-        await flushShelf(lib, others);
+        await flushShelf(lib, others, urgent);
         if (!closed)
           report(
             Array.from(
@@ -680,13 +691,15 @@ function App() {
               ([b, v]) =>
                 (b === selected ? t('本书', 'This book') : b.slice(0, 8)) +
                 ' ' +
-                (v === 'conflict'
-                  ? t('冲突 · 同步暂停', 'Conflict · Sync paused')
-                  : v === 'retry'
-                    ? t('待重试', 'Retry')
-                    : v === 'pending'
-                      ? t('待同步', 'Pending')
-                      : t('已同步', 'Synced')),
+                (v === 'local'
+                  ? t('本机', 'Local')
+                  : v === 'conflict'
+                    ? t('冲突 · 同步暂停', 'Conflict · Sync paused')
+                    : v === 'retry'
+                      ? t('待重试', 'Retry')
+                      : v === 'pending'
+                        ? t('待同步', 'Pending')
+                        : t('已同步', 'Synced')),
             ).join(' · '),
           );
       } catch {
@@ -694,12 +707,43 @@ function App() {
       } finally {
         busy = false;
         if (closed) releaseOthers();
+        else if (again) {
+          again = false;
+          void flush(true);
+        }
       }
     };
-    void flush();
-    const timer = setInterval(flush, 2500);
+    const immediate = () => {
+      clearTimeout(debounce);
+      return flush(true);
+    };
+    lib.critical = (merge) => {
+      clearTimeout(debounce);
+      if (merge) debounce = window.setTimeout(immediate, 350);
+      else void immediate();
+    };
+    const hide = () => {
+      if (document.hidden) void immediate();
+    };
+    window.addEventListener('online', immediate);
+    window.addEventListener('pagehide', immediate);
+    document.addEventListener('freeze', immediate);
+    document.addEventListener('visibilitychange', hide);
+    bindFlush(async () => {
+      await immediate();
+      for (let i = 0; i < 30 && busy; i++) await new Promise((r) => setTimeout(r, 20));
+    });
+    void immediate();
+    const timer = setInterval(() => void flush(), 2500);
     return () => {
       closed = true;
+      bindFlush();
+      delete lib.critical;
+      window.removeEventListener('online', immediate);
+      window.removeEventListener('pagehide', immediate);
+      document.removeEventListener('freeze', immediate);
+      document.removeEventListener('visibilitychange', hide);
+      clearTimeout(debounce);
       clearInterval(timer);
       if (!busy) releaseOthers();
     };
@@ -784,7 +828,10 @@ function App() {
             onChange={async (e) => {
               const id = e.target.value;
               if (ctrl) await ctrl.pause();
-              if (lib && ctrl) await lib.renew(true);
+              if (lib && ctrl) {
+                await beforeLeave();
+                await lib.renew(true);
+              }
               sessionStorage.removeItem(privateKey);
               location.href = '/?book=' + id;
             }}
