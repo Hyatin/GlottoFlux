@@ -1,3 +1,4 @@
+import { PrivateShelf, privateKey, selected } from './private.tsx';
 import { useRef, useState } from 'react';
 import { account, api, auth, exit, migrateGuest, profile, refresh, save, preference } from './cloud.ts';
 import type { Book, Policy } from '@glottoflux/contracts';
@@ -99,6 +100,7 @@ export function Account({ t, status, book }: { t: T; status: string; book: Book 
           </button>
         </div>
         <fieldset disabled={busy}>
+          <PrivateShelf t={t} />
           {!account ? (
             <>
               <p>
@@ -133,7 +135,7 @@ export function Account({ t, status, book }: { t: T; status: string; book: Book 
               {['F-A', 'F-B'].map((b, i) => {
                 const h = profile?.books.find((x) => x.b === b);
                 return (
-                  <a key={b} href={'/?book=' + b}>
+                  <a key={b} onClick={() => sessionStorage.removeItem(privateKey)} href={'/?book=' + b}>
                     {i ? t('夜渡', 'The Night Ferry') : t('雨中的信', 'A Letter in the Rain')}
                     <span>
                       {h
@@ -177,7 +179,9 @@ export function Account({ t, status, book }: { t: T; status: string; book: Book 
               <br />
               <button
                 aria-label="Import"
+                disabled={!!selected}
                 onClick={() =>
+                  !selected &&
                   book &&
                   confirm(
                     t(
@@ -226,7 +230,7 @@ export function Account({ t, status, book }: { t: T; status: string; book: Book 
                         ',"devices":' +
                         JSON.stringify(profile?.devices),
                     ];
-                    for (const table of ['settings','stamps']) {
+                    for (const table of ['settings', 'stamps']) {
                       chunks.push(',"' + table + '":[');
                       let after = 0;
                       for (;;) {
@@ -261,8 +265,8 @@ export function Account({ t, status, book }: { t: T; status: string; book: Book 
                 onClick={() =>
                   confirm(
                     t(
-                      '永久删除账户、远端和此浏览器的账户记录？',
-                      'Permanently delete account, server data and this browser copy?',
+                      '删除账户和同步进度？本机私人文件保留但账户入口将失效，请先导出备份。',
+                      'Delete account and progress? Private files remain but lose account access. Export first.',
                     ),
                   ) && run(() => exit(true))
                 }

@@ -1,4 +1,5 @@
-import { loadSpeechBook } from '@glottoflux/adapters';
+import { PublicDemoSource, LocalPrivateSource, shelf } from './content.ts';
+import { opaque } from '@glottoflux/contracts';
 import { type Policy } from '@glottoflux/contracts';
 import { type Stamp } from '@glottoflux/contracts';
 import { Library, browserDevice, erase } from './database.ts';
@@ -18,6 +19,8 @@ sessionStorage.setItem('gf-tab', tab);
 export let profile: Profile | undefined;
 export const channel = new BroadcastChannel('gf-auth');
 function leave() {
+  sessionStorage.removeItem('gf-offline');
+  sessionStorage.removeItem('gf-private-' + account);
   sessionStorage.removeItem('gf-account');
   sessionStorage.removeItem('gf-tab');
   document.body.replaceChildren();
@@ -52,6 +55,7 @@ export async function auth(action: string, name: string, password: string) {
   if (!r.ok) throw Error('HTTP ' + r.status);
   const x = await r.json();
   if (x.version !== 1 || !/^[a-f0-9-]{36}$/.test(x.account)) throw Error('IDENTITY');
+  sessionStorage.setItem('gf-offline', JSON.stringify({ a: x.account, until: Date.now() + 86300000 }));
   sessionStorage.setItem('gf-account', x.account);
   sessionStorage.setItem('gf-tab', key);
   location.reload();
@@ -63,6 +67,15 @@ export async function exit(remove: boolean) {
     await erase(account);
   }
   leave();
+}
+export function offlineAccess(e: unknown) {
+  const auth = JSON.parse(sessionStorage.getItem('gf-offline') ?? 'null');
+  return (
+    account &&
+    auth?.a === account &&
+    auth.until > Date.now() &&
+    (e instanceof TypeError || (e instanceof DOMException && e.name === 'TimeoutError'))
+  );
 }
 export async function refresh() {
   profile = await api<Profile>('profile');
@@ -89,6 +102,7 @@ export async function migrateGuest(book: Library['book']) {
     const b = guest.b;
     const remote = await api<{ stamp?: Stamp }>('pull', { b });
     if (remote.stamp && remote.stamp.j !== info.state.cp.journeyId) throw Error('CONFLICT');
+    if (remote.stamp) return 'IMPORTED';
     if (!remote.stamp)
       await api('push', {
         b,
@@ -119,6 +133,7 @@ export async function pull(lib: Library) {
     return;
   }
   const head = profile?.books.find((x) => x.b === lib.b);
+  if (head && head.edition !== lib.edition) throw Error('EDITION_MISMATCH');
   if (!head || local?.h.v === head.v) return;
   const remote = await api<{ stamp: Stamp; v: number }>('pull', { b: lib.b });
   if (remote.v < head.v) throw Error('CONFLICT');
@@ -127,16 +142,26 @@ export async function pull(lib: Library) {
 let tick = 0;
 export async function flushShelf(active: Library, others: Map<string, Library>) {
   const force = tick++ % 6 === 0;
-  for (const b of new Set([active.b, 'F-A', 'F-B'])) {
+  const ids = (await shelf(account)).map((x) => x.b).filter((x) => x !== active.b);
+  const extra = ids.length ? [ids[(tick - 1) % ids.length]!] : [];
+  for (const [id, l] of others)
+    if (opaque(id) && !extra.includes(id)) {
+      l.close();
+      others.delete(id);
+    }
+  for (const b of new Set([active.b, 'F-A', 'F-B', ...extra])) {
     if (delivery.get(b) === 'conflict') continue;
     try {
       let lib = b === active.b ? active : others.get(b);
       if (!lib) {
-        const data = await loadSpeechBook(
-          await (await fetch('/' + b + '/book.json', { signal: AbortSignal.timeout(5000) })).json(),
+        const source = opaque(b) ? new LocalPrivateSource(account, b) : new PublicDemoSource('/' + b);
+        const data = await source.read();
+        lib = await Library.connect(
+          data.manifest,
+          account,
+          true,
+          source instanceof LocalPrivateSource ? source.identity : undefined,
         );
-        if (!data.ok) throw Error('BOOK');
-        lib = await Library.connect(data.value.manifest, account, true);
         others.set(b, lib);
       }
       await upload(lib, force);

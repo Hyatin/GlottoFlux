@@ -1,3 +1,4 @@
+import type {ContentSource} from './content.ts'
 import {
   canonical,
   type AudioAdapter,
@@ -24,7 +25,7 @@ export class Speech implements AudioAdapter {
   private abort?: AbortController;
   private mode = 'idle';
   constructor(
-    private path: string,
+    private source: ContentSource,
     private update: (s: string) => void,
   ) {}
   subscribe(fn: (e: MediaEvent) => void) {
@@ -150,14 +151,7 @@ export class Speech implements AudioAdapter {
           this.status('buffering');
           const gen = this.generation;
           const signal = (this.abort = new AbortController()).signal;
-          const res = await fetch(
-            this.path + '/' + encodeURIComponent(c.slice.assetId.replace(/^\d+~/, '')) + '.flac',
-            {
-              signal,
-            },
-          );
-          if (!res.ok) throw Error('ASSET_MISSING');
-          const bytes = await res.arrayBuffer();
+          const bytes=await this.source.audio(c.slice.assetId,signal)
           const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (b) =>
             b.toString(16).padStart(2, '0'),
           ).join('');

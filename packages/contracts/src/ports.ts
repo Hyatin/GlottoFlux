@@ -97,3 +97,13 @@ export interface WriterLeasePort {
   release(journeyId: Id, fence: number): Promise<void>;
 }
 export type PlaybackSnapshot = Readonly<{checkpoint: Checkpoint; nextJob?: Job; blockedReason?: DomainFailure}>;
+
+/** Only local references cross the port. Remote processors require a task-scoped grant. */
+export type ProcessingTask = {
+  id:string; kind:'parse'|'translate'|'speech'|'align'|'package'|'backup';
+  inputRefs:readonly string[]; version:string; resumeRef?:string
+} & ({destination:'local'}|{destination:'remote';origin:string;approvedFields:readonly string[];consentRef:string})
+export interface ProcessingPort {
+  run(task:ProcessingTask,progress:(done:number,total:number)=>void):Promise<{status:'saved'|'cancelled'|'failed';localRefs:readonly string[];resumeRef?:string}>
+  cancel(taskId:string):void
+}

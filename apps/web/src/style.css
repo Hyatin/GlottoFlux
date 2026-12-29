@@ -703,3 +703,8 @@ details[open] summary svg:last-child {
 }
 .diagnostics{padding:16px;margin-top:8px;min-width:0}
 .diagnostics pre{font:12px/1.6 monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto}
+.private-shelf { padding: .8rem 0; border-block: 1px solid #73898555; margin: .8rem 0; overflow-wrap:anywhere; }
+.private-shelf summary { cursor:pointer; font-weight:600 }
+.private-shelf input { display:block; max-width:100%; margin:.6rem 0 }
+.private-shelf section { margin-block:.8rem }
+.private-shelf button { min-height:44px; margin-right:.6rem }

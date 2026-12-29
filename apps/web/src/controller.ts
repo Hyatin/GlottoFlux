@@ -1,3 +1,4 @@
+import type {ContentSource} from './content.ts'
 import { windowFor } from './paging.ts';
 import {
   canonical,
@@ -39,7 +40,7 @@ export class Controller implements PlaybackController {
     public state: Session,
     private device: string,
     private store: SessionStore,
-    path: string,
+    path: ContentSource,
     private notify: () => void,
   ) {
     this.audio = new Speech(path, (m) => {

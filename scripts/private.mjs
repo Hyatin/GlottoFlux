@@ -1,0 +1,243 @@
+import { chromium } from '@playwright/test';
+import { spawn, execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, cpSync, mkdirSync, existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { once } from 'node:events';
+import { randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import assert from 'node:assert/strict';
+import { setTimeout as delay } from 'node:timers/promises';
+const cwd = mkdtempSync('/tmp/gf-private-'),
+  dir = mkdtempSync('/tmp/gf-author-'),
+  url = 'http://127.0.0.1:4394',
+  password = randomUUID();
+const dist = cwd + '/apps/web/dist';
+mkdirSync(dist, { recursive: true });
+for (const k of ['index.html', 'assets', 'render.js'])
+  cpSync('apps/web/dist/' + k, dist + '/' + k, { recursive: true });
+assert(!existsSync(dist + '/F-A'));
+execFileSync(process.execPath, ['--experimental-transform-types', 'scripts/portable.mjs', dir]);
+let browser,
+  db,
+  server,
+  logs = '',
+  requests = 0,
+  leaks = 0;
+const prohibited = [
+  'GF_PRIVATE_CANARY_7824',
+  'Private F-A',
+  'GlottoFlux.gflux',
+  'target_full-full0',
+  'sourceLocator',
+  'manifestDigest',
+  'translation',
+  'sha256:',
+  '/tmp/',
+  'fLaC',
+];
+const clean = (s) => {
+  if (prohibited.some((mark) => s.includes(mark))) leaks++;
+};
+const field = (p, k) => p.locator('[aria-label="' + k + '"]'),
+  click = (p, k) => field(p, k).click();
+async function page(ctx) {
+  const p = await (ctx ?? (await browser.newContext())).newPage();
+  p.setDefaultTimeout(10500);
+  p.on('request', (r) => {
+    requests++;
+    clean(decodeURIComponent(r.url()) + JSON.stringify(r.headers()) + (r.postData() ?? ''));
+  });
+  p.on('dialog', (d) => d.accept());
+  p.on('pageerror', (e) => {
+    clean(e.message);
+    console.log('page error', e.name);
+  });
+  await p.goto(url);
+  return p;
+}
+async function auth(p, action, name = 'listener') {
+  await click(p, 'Account');
+  await field(p, 'Username').fill(name);
+  await field(p, 'Password').fill(password);
+  await Promise.all([p.waitForEvent('load'), click(p, action)]);
+}
+async function library(p) {
+  await click(p, 'Account');
+  if (!(await p.locator('.private-shelf').evaluate((e) => e.open)))
+    await p.locator('.private-shelf summary').click();
+}
+async function upload(p, k) {
+  await field(p, 'Import package').setInputFiles(dir + '/' + k + '.gflux');
+}
+async function open(p) {
+  await Promise.all([p.waitForEvent('load'), field(p, 'Open private').first().click()]);
+  await field(p, 'Play').waitFor();
+}
+async function state(p) {
+  return p.evaluate(async () => {
+    const db = await new Promise((ok) => {
+      const r = indexedDB.open('GlottoFlux.sessions.' + sessionStorage.getItem('gf-account'));
+      r.onsuccess = () => ok(r.result);
+    });
+    const cp = await new Promise((ok) => {
+      const r = db.transaction('sessions').objectStore('sessions').getAll();
+      r.onsuccess = () => ok(r.result[0]?.cp);
+    });
+    db.close();
+    return cp;
+  });
+}
+async function wait(p, fn) {
+  for (let i = 0; i < 100; i++) {
+    const c = await state(p);
+    if (fn(c)) return c;
+    await delay(120);
+  }
+  throw Error('state ' + fn);
+}
+async function accepted(p) {
+  const c = await state(p);
+  for (let i = 0; i < 90; i++) {
+    const r = db.prepare('select data from stamps').get();
+    if (
+      r &&
+      JSON.parse(r.data).cursor === c.storyCursor &&
+      JSON.parse(r.data).group?.offset === c.focus?.confirmedMediaMs
+    )
+      return;
+    await delay(150);
+  }
+  throw Error('sync');
+}
+try {
+  server = spawn(process.execPath, ['--experimental-transform-types', resolve('apps/api/server.ts')], {
+    cwd,
+    env: { ...process.env, GF_PORT: '4394', GF_DB: cwd + '/state.sqlite' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  server.stderr.on('data', (x) => (logs += x));
+  server.stdout.on('data', (x) => (logs += x));
+  await once(server.stdout, 'data');
+  db = new DatabaseSync(cwd + '/state.sqlite');
+  browser = await chromium.launch({ executablePath: '/usr/bin/chromium' });
+  const a = await page();
+  await auth(a, 'register');
+  await library(a);
+  for (const name of ['bad', 'damaged']) {
+    await upload(a, name);
+    await a.locator('.private-shelf [role=alert]').waitFor();
+    assert.equal(await field(a, 'Open private').count(), 0);
+  }
+  await upload(a, 'F-A');
+  await field(a, 'Open private').waitFor();
+  const [download] = await Promise.all([a.waitForEvent('download'), click(a, 'Export package')]);
+  await download.saveAs(dir + '/renamed.gflux');
+  assert(readFileSync(dir + '/renamed.gflux').equals(readFileSync(dir + '/F-A.gflux')));
+  await upload(a, 'edition');
+  await a.getByText(/EDITION_MISMATCH/).waitFor();
+  await open(a);
+  for (const grain of ['chapter', 'paragraph', 'semantic', 'duration', 'count', 'sentence', 'phrase']) {
+    await a.locator('[data-grain="' + grain + '"]').click();
+    await field(a, 'When').selectOption('now');
+    await a.locator('aside .apply').click();
+    await wait(a, (c) => c.activePolicy.grain.kind === grain);
+  }
+  await field(a, 'Step 2').selectOption('target_full');
+  await field(a, 'Step 3').selectOption('native_full');
+  await field(a, 'Repeat 1').fill('2');
+  await field(a, 'Cycles').fill('2');
+  await a.locator('aside details summary').first().click();
+  await field(a, 'target').fill('1.25');
+  await field(a, 'repeatGapMs').fill('180');
+  await a.locator('aside .apply').click();
+  await wait(a, (c) => c.activePolicy.cycleCount === 2);
+  await click(a, 'Play');
+  await wait(a, (c) => c.storyCursor > 0);
+  await delay(650);
+  await click(a, 'Pause');
+  const last = await wait(a, (c) => c.status === 'paused');
+  await accepted(a);
+  console.log('R-S01/02 private FLAC, no server books, seven granularities, paused', last.storyCursor);
+  await library(a);
+  const [data] = await Promise.all([a.waitForEvent('download'), click(a, 'Export')]);
+  clean(readFileSync(await data.path(), 'utf8'));
+  await click(a, 'Close');
+  const b = await page();
+  await auth(b, 'login');
+  await library(b);
+  await b.getByText(/本地缺书/).waitFor();
+  assert.equal(JSON.parse(db.prepare('select data from stamps').get().data).cursor, last.storyCursor);
+  await upload(b, 'renamed');
+  await field(b, 'Open private').waitFor();
+  await b.setViewportSize({ width: 390, height: 844 });
+  await b.screenshot({ path: 'docs/evidence/idr/private-mobile.png' });
+  await b.setViewportSize({ width: 1366, height: 900 });
+  await open(b);
+  const old = await state(b);
+  assert.equal(old.storyCursor, last.storyCursor);
+  assert.equal(old.journeyId, last.journeyId);
+  assert.notEqual(old.runId, last.runId);
+  assert.deepEqual(old.activePolicy, last.activePolicy);
+  assert.equal(old.focus.confirmedMediaMs, last.focus.confirmedMediaMs);
+  await b.screenshot({ path: 'docs/evidence/idr/private-desktop.png' });
+  await click(b, 'Play');
+  await delay(2500);
+  await click(b, 'Pause');
+  await wait(b, (c) => c.status === 'paused');
+  await accepted(b);
+  console.log('R-S04/05/21 missing, renamed, reconnected, new run and resume');
+  const c = await page();
+  await auth(c, 'login');
+  await library(c);
+  await upload(c, 'voice');
+  await field(c, 'Open private').waitFor();
+  await open(c);
+  const changed = await state(c);
+  assert.equal(changed.focus.confirmedMediaMs, changed.focus.job.slice.startMs);
+  assert.equal(changed.storyCursor, (await state(b)).storyCursor);
+  console.log('R-S06/07 B rewinds offset and C blocked');
+  const other = await page(b.context());
+  await library(other);
+  assert.equal(await field(other, 'Open private').count(), 0);
+  await click(other, 'Close');
+  await auth(other, 'register', 'otherreader');
+  await library(other);
+  assert.equal(await field(other, 'Open private').count(), 0);
+  await upload(other, 'text');
+  await other.getByText(/0\/18/).waitFor();
+  await upload(other, 'partial');
+  await other.getByText(/1\/18/).waitFor();
+  await click(other, 'Delete audio');
+  await other.getByText(/0\/18/).waitFor();
+  await click(other, 'Delete book');
+  await field(other, 'Open private').waitFor({ state: 'detached' });
+  console.log('R-S18/19 isolated guest and other user, text, partial and local removal');
+  clean(logs);
+  clean(readFileSync(cwd + '/state.sqlite').toString('latin1'));
+  assert.equal(leaks, 0);
+  console.log(
+    'R-S03 canary matches',
+    leaks,
+    'requests',
+    requests,
+    'including export, inspected SQLite and service output',
+  );
+  await b.route('**/api/**', (r) => r.abort());
+  await b.reload();
+  await field(b, 'Play').waitFor();
+  await click(b, 'Play');
+  await delay(2000);
+  await click(b, 'Pause');
+  assert.equal((await state(b)).status, 'paused');
+  console.log('R-S20 offline authorized reload with static shell');
+} finally {
+  await browser?.close();
+  db?.close();
+  if (server?.exitCode === null) {
+    const exited = once(server, 'exit');
+    server.kill();
+    await exited;
+  }
+  rmSync(cwd, { recursive: true });
+  rmSync(dir, { recursive: true });
+}

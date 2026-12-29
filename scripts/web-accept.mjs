@@ -81,7 +81,7 @@ const set = (k, v) => field(k).fill(String(v));
 async function pure() {
   await click('Remove 3');
   await click('Remove 2');
-  await page.locator('details summary').first().click();
+  await page.locator('aside details summary').first().click();
   await set('target', 2.5);
   await set('unitGapMs', 0);
   await set('stepGapMs', 0);
@@ -118,14 +118,14 @@ try {
   if (mode === 'soak')
     await (await import('./soak.mjs')).soak(page, { ready, click, set, apply, grain, waitFor });
   if (mode === 'smoke') {
-    await page.screenshot({ path: 'docs/evidence/id/regression-desktop.png', fullPage: true });
+    await page.screenshot({ path: 'docs/evidence/idr/regression-desktop.png', fullPage: true });
     await click('Play');
     const s = await waitFor((s) => s.cp.storyCursor > 0);
     console.log('first boundary', s.cp.storyCursor, s.cp.status);
     await click('Pause');
     await waitFor((s) => s.cp.status === 'paused');
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.screenshot({ path: 'docs/evidence/id/regression-mobile.png', fullPage: true });
+    await page.screenshot({ path: 'docs/evidence/idr/regression-mobile.png', fullPage: true });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.reload();
     await ready();
@@ -146,7 +146,7 @@ try {
     await waitFor((s) => s.cp.status === 'finished');
   }
   if (mode === 'gold' || mode === 'preserve') {
-    await page.locator('details summary').first().click();
+    await page.locator('aside details summary').first().click();
     await set('target', 0.9);
     await set('native', 1.5);
     await set('stepGapMs', 150);
@@ -268,7 +268,7 @@ try {
     console.log('takeover passed');
   }
   if (mode === 'gaps') {
-    await page.locator('details summary').first().click();
+    await page.locator('aside details summary').first().click();
     await set('target', 2.5);
     await set('native', 2.5);
     await click('Remove 3');
@@ -344,11 +344,11 @@ try {
     await click('Play');
     await waitFor((s) => s.started);
     await page.evaluate(() => {
-      const add = IDBObjectStore.prototype.add;
-      IDBObjectStore.prototype.add = function (...args) {
-        if (this.name === 'exposures') {
+      const add = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (...args) {
+        if (this.name === 'sessions') {
           this.transaction.abort();
-          IDBObjectStore.prototype.add = add;
+          IDBObjectStore.prototype.put = add;
         }
         return add.apply(this, args);
       };
@@ -467,7 +467,7 @@ try {
     const unstarted = await snapshot();
     assert(!unstarted.started && !unstarted.evidence.length);
     await waitFor((s) => s.evidence.length > 0);
-    await page.locator('details summary').first().click();
+    await page.locator('aside details summary').first().click();
     await field('When').selectOption('now');
     await set('target', 1.25);
     await apply();
@@ -484,7 +484,7 @@ try {
   if (mode === 'access') {
     await page.locator('.tools button').click();
     await page.setViewportSize({ width: 360, height: 800 });
-    await page.locator('details summary').last().click();
+    await page.locator('aside details summary').last().click();
     await field('Step 1').selectOption('summary');
     await click('Remove 3');
     await click('Remove 2');
@@ -504,7 +504,7 @@ try {
     console.log('English mobile, reduced opt-in, keyboard and reread OK');
   }
   if (mode === 'ten') {
-    await page.locator('details summary').first().click();
+    await page.locator('aside details summary').first().click();
     await set('target', 2.5);
     await set('native', 2.5);
     await grain('paragraph');
@@ -521,33 +521,39 @@ try {
     await waitFor((s) => s.cp.storyCursor === 7);
     await click('Next');
     await waitFor((s) => s.cp.storyCursor === 10);
-    await click('Play');
-    await waitFor((s) => s.cp.status === 'finished', 75000);
-    const data = await page.evaluate(async () => {
-      const db = await new Promise((ok) => {
-        const r = indexedDB.open('GlottoFlux.sessions');
-        r.onsuccess = () => ok(r.result);
-      });
-      async function all(n) {
-        return new Promise((ok) => {
-          const r = db.transaction(n).objectStore(n).getAll();
-          r.onsuccess = () => ok(r.result);
-        });
-      }
-      const events = await all('events'),
-        ledger = await all('stories'),
-        xs = await all('exposures');
-      db.close();
-      return {
-        plays: events.filter((e) => e.kind === 'STEP_COMPLETED').length,
-        credit: ledger
-          .filter((e) => e.disposition === 'full_target')
-          .map((e) => e.range.start)
-          .sort(),
-        roles: [...new Set(xs.map((x) => x.role))].sort(),
-        gaps: events.filter((e) => e.kind === 'GAP_STARTED').length,
+    // Observe committed transitions in this test page only. No production event history.
+    await page.evaluate(() => {
+      const put = IDBObjectStore.prototype.put;
+      const trace = (window.qa = { plays: 0, credit: [], roles: [], gaps: 0 });
+      let old;
+      IDBObjectStore.prototype.put = function (...args) {
+        if (this.name === 'sessions') {
+          const state = args[0],
+            cp = state.cp;
+          this.transaction.addEventListener('complete', () => {
+            if (old) {
+              if (cp.storyCursor > old.storyCursor && old.focus?.job.primary)
+                trace.credit.push(old.storyCursor);
+              if (cp.gap && !old.gap) trace.gaps++;
+              if (
+                old.focus &&
+                old.status === 'playing' &&
+                (!cp.cycle ||
+                  ['stepIndex', 'repeatIndex', 'cycleIndex'].some((k) => cp.cycle[k] !== old.cycle[k]))
+              )
+                trace.plays++;
+            }
+            if (state.started && cp.cycle)
+              trace.roles.push(cp.activePolicy.steps[cp.cycle.stepIndex].selector.role);
+            old = cp;
+          });
+        }
+        return put.apply(this, args);
       };
     });
+    await click('Play');
+    await waitFor((s) => s.cp.status === 'finished', 75000);
+    const data = await page.evaluate(() => ({ ...window.qa, roles: [...new Set(window.qa.roles)].sort() }));
     console.log(data);
     assert.deepEqual(data, {
       plays: 10,

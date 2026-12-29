@@ -48,7 +48,7 @@ export async function soak(page, api) {
   await grain('chapter');
   await set('Repeat 1', 100);
   await set('Cycles', 3);
-  await page.locator('details summary').first().click();
+  await page.locator('aside details summary').first().click();
   await set('target', 1.25);
   await set('repeatGapMs', 0);
   await apply();

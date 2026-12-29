@@ -18,6 +18,8 @@ const lifespan = 12000;
 type Lease = { owner: string; until: number; fence: number };
 type Packet = { key: string; v: number; b: string; stamp: Stamp; delta: Totals };
 type Head = {
+  media?: string;
+  edition?: string;
   seal: string;
   v: number;
   ack: number;
@@ -176,9 +178,25 @@ export class Library implements SessionStore {
     const id = await get<string>(s('meta'), this.slot);
     if (!id) return;
     const state = await get<Session>(s('sessions'), id);
-    assert(validateSession(state, this.book) && state.cp.journeyId === id, 'INCOMPATIBLE_SESSION');
+    assert(state && state.cp.journeyId === id, 'INCOMPATIBLE_SESSION');
     const raw = await get<Head & { state?: Session }>(s('heads'), id);
     assert(raw);
+    if (raw.edition && raw.edition !== this.edition) throw Error('EDITION_MISMATCH');
+    if (raw.media && raw.media !== this.media) {
+      assert(!raw.sending && raw.seal === canonical(state), 'UNSYNCED_MEDIA');
+      const adjusted = resumeStamp(
+        this.book,
+        pack(state, this.b, this.edition, raw.media),
+        this.b,
+        this.edition,
+        this.media,
+        crypto.randomUUID(),
+      );
+      adjusted.cp.revision = state.cp.revision;
+      adjusted.cp.eventWatermark = state.cp.eventWatermark;
+      return { state: adjusted, h: raw };
+    }
+    assert(validateSession(state, this.book), 'INCOMPATIBLE_SESSION');
     if (raw.state) {
       assert(canonical(raw.state) === canonical(state), 'LEGACY_INCONSISTENT');
       const h = empty();
@@ -195,6 +213,8 @@ export class Library implements SessionStore {
   }
   private save(s: Stores, state: Session, h: Head) {
     const id = state.cp.journeyId;
+    h.edition = this.edition;
+    h.media = this.media;
     h.seal = canonical(state);
     s('heads').put(h, id);
     s('sessions').put(state, id);

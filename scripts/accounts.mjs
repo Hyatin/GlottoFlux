@@ -72,7 +72,9 @@ async function read(p) {
         const r = db.transaction(k).objectStore(k).getAll();
         r.onsuccess = () => ok(r.result);
       });
-    const state = (await all('sessions')).sort((a, b) => b.cp.writerFence - a.cp.writerFence)[0];
+    const state = (await all('sessions'))
+      .filter((s) => s.context.bookId === (new URLSearchParams(location.search).get('book') ?? 'F-A'))
+      .sort((a, b) => b.cp.writerFence - a.cp.writerFence)[0];
     const count = (await all('outbox')).length;
     db.close();
     return { a, cp: state?.cp, count };
@@ -103,7 +105,7 @@ async function rpc(p, k, x = {}, id) {
           'X-Account': id ?? sessionStorage.getItem('gf-account'),
           'X-Tab': sessionStorage.getItem('gf-tab'),
         },
-        body: JSON.stringify({ version: 1, ...x }),
+        body: JSON.stringify({ version: k === 'login' ? 1 : 2, ...x }),
       });
       return { status: r.status, data: r.ok ? (await r.json()).data : null };
     },
@@ -115,7 +117,7 @@ try {
   db = new DatabaseSync(path);
   const size = () => statSync(path).size;
   const baseline = size();
-  assert.equal(db.prepare('pragma user_version').get().user_version, 1);
+  assert.equal(db.prepare('pragma user_version').get().user_version, 2);
   browser = await chromium.launch({ executablePath: '/usr/bin/chromium' });
   console.log(browser.version(), process.version, process.arch);
   const a = await page();
@@ -152,12 +154,12 @@ try {
   await Promise.all([a.waitForEvent('load'), click(a, 'Import')]);
   await ready(a);
   await until(a, (r) => r.cp.activePolicy.grain.kind === 'phrase' && !r.count);
-  assert.equal(db.prepare('select count(*) n from journeys where guest=1').get().n, 1);
+  assert.equal(db.prepare('select count(*) n from stamps').get().n, 1);
   await click(a, 'Account');
   await click(a, 'Import');
   await a.getByText(/已迁入|Already imported/).waitFor();
   await click(a, 'Close');
-  assert.equal(db.prepare('select count(*) n from journeys where guest=1').get().n, 1);
+  assert.equal(db.prepare('select count(*) n from stamps').get().n, 1);
   console.log('A05 import');
   await grain(a, 'sentence');
   await click(a, 'Save default');
@@ -172,21 +174,31 @@ try {
   await click(a, 'Pause');
   const last = await until(a, (r) => !r.count && r.cp.status === 'paused');
   console.log('A07 A08 A14', last.cp.storyCursor, last.cp.revision);
-  const copy = await rpc(a, 'pull', { b: 'F-A', from: 0, v: (await rpc(a, 'profile')).data.books[0].v });
-  assert.equal((await rpc(a, 'push', { b: 'F-A', page: copy.data.page, v: 0 })).status, 200);
-  console.log('A12 repeated page');
+  const copy = await rpc(a, 'pull', { b: 'F-A' });
+  const saved = db.prepare('select * from stamps where a=?').get(id);
+  const retry = {
+    b: 'F-A',
+    v: saved.v - 1,
+    key: saved.token,
+    stamp: copy.data.stamp,
+    delta: JSON.parse(saved.delta),
+  };
+  assert.equal((await rpc(a, 'push', retry)).status, 200);
+  assert.deepEqual((await rpc(a, 'pull', { b: 'F-A' })).data, copy.data);
+  console.log('A12 repeated stamp');
   await a.close();
   await stop();
   await start();
   const b = await page();
-  const offsets = [];
+  let pulls = 0;
   await b.route('**/api/pull', async (route) => {
-    const offset = route.request().postDataJSON().from;
-    offsets.push(offset);
-    if (offsets.length === 2) {
-      db.prepare("update books set v=v+1 where a=? and b='F-A'").run(id);
-    }
-    await route.continue();
+    pulls++;
+    if (pulls === 1) {
+      const r = await route.fetch();
+      const json = await r.json();
+      json.data.v = 0;
+      await route.fulfill({ json });
+    } else await route.continue();
   });
   await click(b, 'Account');
   await btn(b, 'Username').fill('river');
@@ -197,10 +209,11 @@ try {
     .first()
     .waitFor();
   assert.equal(await btn(b, 'Play').count(), 0);
+  const t = performance.now();
   await b.reload();
   await ready(b);
-  assert.deepEqual(offsets, [0, 48, 48]);
-  console.log('D-R01 staged conflict resumed', offsets);
+  assert.equal(pulls, 2);
+  console.log('D-R01 stale stamp blocked, single recovery ms', performance.now() - t);
   const restored = await until(b, (r) => !r.count && r.cp.status === 'paused');
   assert.equal(restored.cp.journeyId, last.cp.journeyId);
   assert.notEqual(restored.cp.runId, last.cp.runId);
@@ -218,7 +231,7 @@ try {
   ]) {
     await b.setViewportSize({ width: w, height: h });
     assert(await b.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await b.screenshot({ path: 'docs/evidence/id/' + file + '.png' });
+    await b.screenshot({ path: 'docs/evidence/idr/' + file + '.png' });
   }
   await click(b, 'Close');
   await b.setViewportSize({ width: 1280, height: 920 });
@@ -249,7 +262,7 @@ try {
   await apply(b, 'phrase');
   await until(b, (r) => !r.count);
   console.log('A12 lost committed response and subsequent edit');
-  db.exec("CREATE TRIGGER broken BEFORE INSERT ON operations BEGIN SELECT RAISE(ABORT,'fault');END");
+  db.exec("CREATE TRIGGER broken BEFORE INSERT ON stamps BEGIN SELECT RAISE(ABORT,'fault');END");
   await apply(b, 'paragraph');
   await delay(2900);
   assert((await read(b)).count > 0);
@@ -270,13 +283,15 @@ try {
   const c = await page();
   await login(c);
   await until(c, (r) => !r.count);
+  await apply(c, 'sentence');
+  await until(c, (r) => !r.count);
   await apply(b, 'chapter');
   await delay(3000);
   assert((await read(b)).count > 0);
   assert.match(await btn(b, 'Account').innerText(), /冲突|Conflict/);
   console.log('A16 divergent revisions');
-  const exportRows = await rpc(c, 'exportPage', { table: 'operations', after: 0 });
-  assert.equal(exportRows.data.length, 48);
+  const exportRows = await rpc(c, 'exportPage', { table: 'stamps', after: 0 });
+  assert.equal(exportRows.data.length, 1);
   assert.equal((await rpc(c, 'exportPage', { table: 'sessions', after: 0 })).status, 400);
   console.log('D-R04 D-R05 paginated export / denied sessions');
   await Promise.all([c.waitForEvent('load'), btn(c, 'Book').selectOption('F-B')]);
@@ -314,9 +329,9 @@ try {
   await ready(c);
   console.log('D-R02 same account takeover and reload');
   assert.equal((await rpc(c, 'profile', { version: 9 })).status, 400);
-  const broken = structuredClone(copy.data.page);
-  broken.seed.schemaVersion = 6;
-  assert.equal((await rpc(c, 'push', { page: broken, b: 'F-A', v: 0 })).status, 400);
+  const broken = structuredClone(retry);
+  broken.stamp.schema = 6;
+  assert.equal((await rpc(c, 'push', broken)).status, 400);
   console.log('A19 incompatible version');
   const profile = (await rpc(c, 'profile')).data;
   const h = (await rpc(b, 'profile')).data.handle;
@@ -344,13 +359,16 @@ try {
   await c.waitForFunction(() => !sessionStorage.getItem('gf-account'));
   await ready(c);
   await login(c);
-  assert((await rpc(c, 'export')).data.operations.length > 0);
+  assert((await rpc(c, 'export')).data.stamps.length > 0);
   await click(c, 'Account');
   await Promise.all([c.waitForEvent('load'), click(c, 'Delete')]);
   await ready(c);
-  assert.equal(db.prepare('select count(*) n from operations where a=?').get(id).n, 0);
+  assert.equal(db.prepare('select count(*) n from stamps where a=?').get(id).n, 0);
   assert(
-    !(await c.evaluate(async (id) => (await indexedDB.databases()).some((x) => x.name.endsWith(id)), id)),
+    !(await c.evaluate(
+      async (id) => (await indexedDB.databases()).some((x) => x.name === 'GlottoFlux.sessions.' + id),
+      id,
+    )),
   );
   console.log('A20 export delete OK');
   let status;

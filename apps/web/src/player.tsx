@@ -1,9 +1,12 @@
+import { selected, privateKey } from './private.tsx';
+import { PublicDemoSource, LocalPrivateSource } from './content.ts';
 import { paged, windowFor } from './paging.ts';
 import { Account, Scopes } from './account.tsx';
 import {
   account,
   profile,
   refresh as loadProfile,
+  offlineAccess,
   pull,
   flushShelf,
   delivery,
@@ -12,7 +15,7 @@ import {
 } from './cloud.ts';
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { loadSpeechBook, type SpeechBook } from '@glottoflux/adapters';
+import { type SpeechBook } from '@glottoflux/adapters';
 import type { Policy, Step, Selector, SwitchRequest, Range } from '@glottoflux/contracts';
 import { preview, navigation, effective, compile } from '@glottoflux/core';
 import { Library } from './database.ts';
@@ -20,10 +23,12 @@ import { Controller } from './controller.ts';
 import { Coast, Icon } from './art.tsx';
 import './style.css';
 
-const bookId = new URLSearchParams(location.search).get('book') === 'F-B' ? 'F-B' : 'F-A';
-const fc = account ? 0 : Number(new URLSearchParams(location.search).get('fc'));
+const bookId = selected ?? (new URLSearchParams(location.search).get('book') === 'F-B' ? 'F-B' : 'F-A');
+const fc = account || selected ? 0 : Number(new URLSearchParams(location.search).get('fc'));
 const long = !!fc || bookId === 'F-B';
-const path = fc ? '/F-B' : '/' + bookId;
+const path = selected
+  ? new LocalPrivateSource(account, selected)
+  : new PublicDemoSource(fc ? '/F-B' : '/' + bookId);
 const choices = ['target_full', 'native_full', 'simplified', 'summary', 'explanation'] as const;
 const grains = ['phrase', 'sentence', 'count', 'paragraph', 'semantic', 'duration', 'chapter'] as const;
 function selector(k: string): Selector {
@@ -566,23 +571,42 @@ function App() {
     void (async () => {
       const data = fc
         ? { ok: true as const, value: await paged(fc) }
-        : await loadSpeechBook(await (await fetch(path + '/book.json')).json());
-      if (!data.ok) throw Error(data.error.code);
+        : { ok: true as const, value: await path.read() };
+
       ready(data.value);
-      if (account) await loadProfile();
-      const l = await Library.connect(data.value.manifest, account);
+      let offline = false;
+      if (account)
+        try {
+          await loadProfile();
+        } catch (e) {
+          if (!offlineAccess(e)) throw e;
+          offline = true;
+          report('离线 · Offline');
+        }
+      const l = await Library.connect(
+        data.value.manifest,
+        account,
+        false,
+        path instanceof LocalPrivateSource ? path.identity : undefined,
+      );
       store(l);
-      if (account) {
+      if (account && !offline) {
         report(t('恢复中', 'Restoring'));
         language(profile?.settings.find((x) => x.scope === 'language')?.data === '"en"');
         try {
           await pull(l);
         } catch (e) {
+          if (offlineAccess(e) && (await l.info())) {
+            report('离线 · Offline');
+            await connect(l);
+            return;
+          }
           if (!String(e).includes('CONFLICT') || (await l.staged()) || !(await l.info())) throw e;
           delivery.set(bookId, 'conflict');
           report('CONFLICT');
         }
       }
+      if (offline && !(await l.info())) throw Error('OFFLINE_NO_CHECKPOINT');
       await connect(l);
     })().catch((e) => warn(String(e)));
   }, []);
@@ -648,6 +672,8 @@ function App() {
                       : t('已同步', 'Synced')),
             ).join(' · '),
           );
+      } catch {
+        if (!closed) report('存储不可用 · Storage unavailable');
       } finally {
         busy = false;
         if (closed) releaseOthers();
@@ -696,7 +722,7 @@ function App() {
     support(actions.includes('play') && actions.includes('pause'));
     if (typeof MediaMetadata !== 'undefined')
       media.metadata = new MediaMetadata({
-        title: long ? '夜渡 · The Night Ferry' : '雨中的信 · A Letter in the Rain',
+        title: selected ? 'GlottoFlux' : long ? '夜渡 · The Night Ferry' : '雨中的信 · A Letter in the Rain',
         artist: 'GlottoFlux',
       });
     const off = ctrl.subscribe(({ checkpoint: c }) => {
@@ -742,9 +768,11 @@ function App() {
               const id = e.target.value;
               if (ctrl) await ctrl.pause();
               if (lib && ctrl) await lib.renew(true);
+              sessionStorage.removeItem(privateKey);
               location.href = '/?book=' + id;
             }}
           >
+            {selected && <option value={selected}>{t('本机书籍', 'Local book')}</option>}
             <option value="F-A">{t('雨中的信', 'A Letter in the Rain')}</option>
             <option value="F-B">{t('夜渡', 'The Night Ferry')}</option>
           </select>
@@ -941,9 +969,19 @@ function App() {
                 <div className="kicker">
                   {t('双语故事', 'BILINGUAL STORY')} <span> / </span> {fc ? 'F-C' : bookId}
                 </div>
-                <h1>{long ? t('夜渡', 'The Night Ferry') : t('雨中的信', 'A Letter in the Rain')}</h1>
+                <h1>
+                  {path instanceof LocalPrivateSource
+                    ? path.title
+                    : long
+                      ? t('夜渡', 'The Night Ferry')
+                      : t('雨中的信', 'A Letter in the Rain')}
+                </h1>
                 <div className="subtitle">
-                  {long ? t('The Night Ferry', '夜渡') : t('A Letter in the Rain', '雨中的信')}
+                  {selected
+                    ? t('仅本机', 'Local only')
+                    : long
+                      ? t('The Night Ferry', '夜渡')
+                      : t('A Letter in the Rain', '雨中的信')}
                 </div>
                 {fc ? (
                   <label>
@@ -969,13 +1007,15 @@ function App() {
                     {chapters.map((z, k) => (
                       <option key={z.id} value={k}>
                         {t('第 ' + (k + 1) + ' 章', 'Chapter ' + (k + 1))} ·{' '}
-                        {long
-                          ? [
-                              t('绿皮本', 'The notebook'),
-                              t('旧旅馆', 'The hotel'),
-                              t('午夜汽笛', 'Midnight'),
-                            ][k]
-                          : [t('匿名来信', 'Unsigned'), t('河岸', 'The bank')][k]}
+                        {selected
+                          ? ''
+                          : long
+                            ? [
+                                t('绿皮本', 'The notebook'),
+                                t('旧旅馆', 'The hotel'),
+                                t('午夜汽笛', 'Midnight'),
+                              ][k]
+                            : [t('匿名来信', 'Unsigned'), t('河岸', 'The bank')][k]}
                       </option>
                     ))}
                   </select>
