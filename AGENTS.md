@@ -39,3 +39,7 @@ Guest stays local. Registered accounts require authenticated, local-first sequen
 ## Phase I-D-R enforcement
 
 Apply ADR-019 and ADR-020 before historical persistence guidance. Check the API import boundary and wire allowlist with tests/client-first.test.ts. Do not retain runtime rows or send private metadata. Use isolated copies for legacy migration tests. Keep real browser storage measurements separate from logical byte counts. Never publish raw profiles, credentials, imported books or heap snapshots.
+
+## Phase I-E
+
+Follow docs/PHASE_I_E_SPECIFICATION.md and ADR-022. Preserve flat policies and stamp v1. Nested frames are bounded by the current path. A named mode is an explicit user configuration, never a reference required for playback recovery. Review is isolated, with verified exposure only. Test changes with tests/layers.test.ts and affected browser modes. Never overwrite previous milestone screenshots.

@@ -115,3 +115,7 @@ SQLite 以 a 为账户外键，settings 按 a、scope 唯一，stamps 按 a、b 
 ## I-D-R.1 边界
 
 客户端 ContentSource → 语义引擎与播放宿主 → 本地事务 → 合并同步 → 账户 API → SQLite v3。反向恢复只返回轻量状态。本地迁入仅在两个本源命名空间之间传递包。详见 [ADR-021](adr/0021-practical-ownership.md) 和 [生命周期](DATA_CONTRACTS.md#i-d-r1-最终数据生命周期)。安装身份、认证主体、逻辑账户书位、操作 key、媒体所有权各自独立。
+
+## I-E · ADR-022
+
+[层级调度与用户流程](PHASE_I_E_SPECIFICATION.md)。contracts 负责层级和模式的数据边界，core 的 plan、hierarchy、engine 负责预检、后继、估时及证据推进，application/resume 重建本地任务。Web Controller 串行化主线和独立精听，共用一个音频宿主。账户服务复用设置 CAS 和最新状态表，不接入内容库。

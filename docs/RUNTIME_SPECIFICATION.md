@@ -76,3 +76,7 @@ PLAY_REQUESTED, PLAY_STARTED, MEDIA_PROGRESS, ANCHOR_COMPLETED, STEP_COMPLETED, 
 ## I-D-R.1 提交顺序
 
 [ADR-021](adr/0021-practical-ownership.md) 的确认规则和离线矩阵优先。UI 只在本地原子提交后调度上传。暂停、系统 stop、显式跳转、终点立即尝试。策略确认合并 350 ms，切书与正常退出有 700 ms 等待预算。后台约 15 秒，不用网络时延驱动播放。发送未确认和新增尾差是不同值。隐藏也可触发上传，不能因此改变后台播放资格。关闭不是提交保证。
+
+## I-E 层级运行
+
+以 [I-E 规范](PHASE_I_E_SPECIFICATION.md) 为准。NEXT_CYCLE 等待最外组结束。精听进入时先持久化原主线安全暂停点，独立 review_only 运行只写核验后的累计时长。刷新从主线暂停点恢复。定时按本机截止时间或语义边界尽力暂停，冻结恢复时重新检查。预计时长不构成播放证据。
