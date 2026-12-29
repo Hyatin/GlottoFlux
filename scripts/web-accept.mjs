@@ -120,7 +120,7 @@ try {
     await (await import('./soak.mjs')).soak(page, { ready, click, set, apply, grain, waitFor });
   if (mode === 'smoke') {
     await page.screenshot({
-      path: 'docs/evidence/idr1/regression-desktop.png',
+      path: 'test-results/regression-desktop.png',
       fullPage: true,
     });
     await click('Play');
@@ -130,7 +130,7 @@ try {
     await waitFor((s) => s.cp.status === 'paused');
     await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({
-      path: 'docs/evidence/idr1/regression-mobile.png',
+      path: 'test-results/regression-mobile.png',
       fullPage: true,
     });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));

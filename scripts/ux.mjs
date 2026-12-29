@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 export async function ux(page, click, field, apply, waitFor) {
-  const shot = (name) => page.screenshot({ path: 'docs/evidence/idr1/' + name + '.png' });
+  const shot = (name) => page.screenshot({ path: 'test-results/' + name + '.png' });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route('**/*.flac', async (route) => {
     await delay(600);

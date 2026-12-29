@@ -184,6 +184,13 @@ async function regression(baseline, size) {
   assert.equal((await rpc(a, 'push', retry)).status, 200);
   assert.deepEqual((await rpc(a, 'pull', { b: 'F-A' })).data, copy.data);
   console.log('A12 repeated stamp');
+  const modes = {
+    version: 1,
+    items: [{ id: randomUUID(), name: 'Morning', policy: last.cp.activePolicy }],
+    stars: [],
+    hidden: [],
+  };
+  assert.equal((await rpc(a, 'setting', { scope: 'modes', value: modes, v: 0 })).data, 1);
   await a.close();
   await stop();
   await start();
@@ -222,6 +229,13 @@ async function regression(baseline, size) {
   assert.equal(JSON.parse(settings.find((x) => x.scope === 'default').data).grain.kind, 'sentence');
   assert.equal(JSON.parse(settings.find((x) => x.scope === 'F-A').data).grain.kind, 'chapter');
   console.log('A06 A09 A10 A15 A18 restored');
+  assert.deepEqual(JSON.parse(settings.find((s) => s.scope === 'modes').data), modes);
+  await b.locator('[data-panel=modes]').click();
+  await b.locator('[data-mode="' + modes.items[0].id + '"]').waitFor();
+  await b.locator('[data-panel=modes]').click();
+  assert.equal((await rpc(b, 'setting', { scope: 'modes', value: { ...modes, items: [] }, v: 1 })).data, 2);
+  assert.equal((await rpc(b, 'setting', { scope: 'modes', value: modes, v: 1 })).status, 409);
+  console.log('E15 E35 remote library survives restart, stale resurrection rejected');
   await click(b, 'Account');
   for (const [w, h, file] of [
     [1280, 920, 'desktop'],
@@ -229,7 +243,7 @@ async function regression(baseline, size) {
   ]) {
     await b.setViewportSize({ width: w, height: h });
     assert(await b.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await b.screenshot({ path: 'docs/evidence/idr1/' + file + '.png' });
+    await b.screenshot({ path: 'test-results/' + file + '.png' });
   }
   await click(b, 'Close');
   await b.setViewportSize({ width: 1280, height: 920 });

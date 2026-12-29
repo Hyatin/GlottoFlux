@@ -58,6 +58,10 @@ export async function visibility(url, keep = false) {
       await delay(100);
     }
     if (keep) {
+      for (let i = 0; i < 30; i++) {
+        if (await run('!document.querySelector("[aria-label=Background]").disabled')) break;
+        await delay(100);
+      }
       assert(await run('!document.querySelector("[aria-label=Background]").disabled'));
       await run('document.querySelector("[aria-label=Background]").click()');
     }

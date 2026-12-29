@@ -216,7 +216,7 @@ async function ownershipTest() {
   await boxes.nth(1).waitFor();
   for (let i = 0; i < 2; i++) await boxes.nth(i).check();
   await field(p, 'Copy selected').scrollIntoViewIfNeeded();
-  await p.screenshot({ path: 'docs/evidence/idr1/migration.png' });
+  await p.screenshot({ path: 'test-results/migration.png' });
   p.removeAllListeners('dialog');
   p.once('dialog', (d) => d.dismiss());
   await click(p, 'Copy selected');
@@ -356,6 +356,11 @@ try {
   await field(a, 'repeatGapMs').fill('180');
   await a.locator('aside .apply').click();
   await wait(a, (c) => c.activePolicy.cycleCount === 2);
+  if (process.env.GF_IE) {
+    await a.locator('[data-panel=modes]').click();
+    await a.locator('[data-mode="6"]').click();
+    await wait(a, (c) => c.activePolicy.hierarchy);
+  }
   await click(a, 'Play');
   await wait(a, (c) => c.storyCursor > 0);
   await delay(650);
@@ -375,7 +380,7 @@ try {
   await upload(b, 'renamed');
   await field(b, 'Open private').waitFor();
   await b.setViewportSize({ width: 390, height: 844 });
-  await b.screenshot({ path: 'docs/evidence/idr1/private-mobile.png' });
+  await b.screenshot({ path: 'test-results/private-mobile.png' });
   await open(b);
   await b.waitForFunction(() =>
     document.querySelector('[aria-label="Account"]').innerText.includes('已同步'),
@@ -389,15 +394,20 @@ try {
         ),
     ),
   );
-  await b.screenshot({ path: 'docs/evidence/idr1/private-phone-player.png' });
+  await b.screenshot({ path: 'test-results/private-phone-player.png' });
   await b.setViewportSize({ width: 1366, height: 900 });
   const old = await state(b);
   assert.equal(old.storyCursor, last.storyCursor);
   assert.equal(old.journeyId, last.journeyId);
   assert.notEqual(old.runId, last.runId);
   assert.deepEqual(old.activePolicy, last.activePolicy);
+  if (process.env.GF_IE) {
+    assert.equal(old.cycle.frames.length, 1);
+    assert.deepEqual(old.cycle, last.cycle);
+    console.log('E23 E31 nested private handoff');
+  }
   assert.equal(old.focus.confirmedMediaMs, last.focus.confirmedMediaMs);
-  await b.screenshot({ path: 'docs/evidence/idr1/private-desktop.png' });
+  await b.screenshot({ path: 'test-results/private-desktop.png' });
   await click(b, 'Play');
   await delay(2500);
   await click(b, 'Pause');
@@ -445,7 +455,7 @@ try {
   assert.equal(await field(other, 'Open private').count(), 1);
   await click(other, 'Delete');
   await field(other, 'Transfer to guest').scrollIntoViewIfNeeded();
-  await other.screenshot({ path: 'docs/evidence/idr1/deletion.png' });
+  await other.screenshot({ path: 'test-results/deletion.png' });
   await Promise.all([other.waitForEvent('load'), click(other, 'Transfer to guest')]);
   const entries = await other.evaluate(async (a) => {
     const db = await new Promise((ok) => {
@@ -483,6 +493,7 @@ try {
   await click(b, 'Play');
   await delay(2000);
   await click(b, 'Pause');
+  await field(b, 'Play').waitFor();
   assert.equal((await state(b)).status, 'paused');
   console.log('R-S20 offline authorized reload with static shell');
   await b.evaluate(() => {

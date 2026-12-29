@@ -120,3 +120,67 @@ for (const at of [0, size / 2, size - 1]) {
   b.assets.splice(i, 1);
   assert.equal(reduce(b, seed, { kind: 'play' }).state.problem.failures[0].reason, 'missing_audio');
 }
+import { estimate } from '@glottoflux/core';
+import { pack } from '@glottoflux/contracts';
+import { randomUUID } from 'node:crypto';
+for (const at of [0, size / 2, size - 1]) {
+  const b = windowAt(at),
+    j = randomUUID(),
+    n = randomUUID();
+  const state = reduce(b, initial(b, p, j, n, at), { kind: 'play' }).state;
+  const times = [],
+    cost = [];
+  let bytes = 0,
+    local = 0;
+  const rss = process.memoryUsage().rss;
+  for (let i = 1; i <= 36; i++) {
+    const policy = {
+      ...p,
+      revision: 2,
+      steps: [{ ...p.steps[0], id: 's0', count: i }],
+      grain: { kind: 'chapter' },
+      hierarchy: {
+        version: 1,
+        layers: [30, 3, 1].map((sentences) => ({
+          lo: 0,
+          hi: 1,
+          cycles: 10,
+          grain: { kind: 'count', sentences },
+        })),
+      },
+    };
+    const start = performance.now();
+    const { state: next, commands } = reduce(b, state, {
+      kind: 'policy_request',
+      request: { id: randomUUID(), requestSequence: 1, policy, when: 'now', disposition: 'cancel_pending' },
+    });
+    times.push(performance.now() - start);
+    assert.equal(next.cp.cycle.frames.length, 3);
+    assert.equal(commands.filter((x) => x.kind === 'load').length, 1);
+    const paused = reduce(b, next, { kind: 'pause' }).state;
+    assert.equal(reduce(b, paused, { kind: 'play' }).state.cp.storyCursor, at);
+    const t = performance.now();
+    assert(estimate(b, policy, at, paused.cp).group > 0);
+    cost.push(performance.now() - t);
+    local = Math.max(local, Buffer.byteLength(JSON.stringify(paused)));
+    bytes = Math.max(bytes, Buffer.byteLength(JSON.stringify(pack(paused, 'F-C', 'F-C-1', 'F-C-2'))));
+  }
+  times.sort((a, b) => a - b);
+  cost.sort((a, b) => a - b);
+  console.log(
+    JSON.stringify({
+      size,
+      at,
+      depth: 4,
+      load: 1,
+      p50: times[17],
+      p95: times[34],
+      max: times.at(-1),
+      estimate95: cost[34],
+      bytes,
+      local,
+      rssDelta: process.memoryUsage().rss - rss,
+    }),
+  );
+  assert(times[34] < 100);
+}

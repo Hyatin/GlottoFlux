@@ -379,6 +379,9 @@ async function sample(begin) {
     cycle: c.focus?.job.cycleIndex,
     step: c.focus?.job.stepId === c.activePolicy.steps[0].id ? 1 : 0,
     range: c.cycle?.range,
+    grain: c.activePolicy.grain.kind,
+    depth: c.cycle ? 1 + (c.cycle.frames?.length ?? 0) : 0,
+    pending: c.pending?.when ?? null,
     revision: c.revision,
     ack: s.ack,
     v: s.v,
@@ -649,14 +652,190 @@ async function workload(scenario) {
   assert(end.localBytes < 65536);
 }
 
+const panel = async (k) => {
+  const btn = p.locator('[data-panel="' + k + '"]');
+  if ((await btn.getAttribute('aria-pressed')) !== 'true') await btn.click();
+};
+async function choose(i, when = 'now') {
+  await panel('modes');
+  await button('Mode timing').selectOption(when);
+  const v = (await read()).cp.activePolicy.revision;
+  await p.locator('[data-mode="' + i + '"]').click();
+  return until(({ cp }) =>
+    when === 'now' ? cp.activePolicy.revision > v : cp.pending || cp.activePolicy.revision > v,
+  );
+}
+async function mixed() {
+  await choose(6);
+  await click('Play');
+  await until(({ cp, started }) => started && cp.cycle.frames.length === 1);
+  await sleep(3500);
+  await panel('focus');
+  await p.locator('[data-hear]').click();
+  await p.locator('[data-exit]').waitFor();
+  const frozen = await read();
+  await sleep(1400);
+  assert.equal((await read()).cp.storyCursor, frozen.cp.storyCursor);
+  if (await p.locator('[data-exit]').isVisible()) await p.locator('[data-exit]').click();
+  await button('Play').waitFor();
+  await choose(0);
+  await p.route('**/api/push', (r) => r.abort());
+  await click('Play');
+  await sleep(1700);
+  await click('Pause');
+  await sleep(1200);
+  await p.unroute('**/api/push');
+  await p.evaluate(() => window.dispatchEvent(new Event('online')));
+  await synced();
+  log({ mixed: true, cursor: (await read()).cp.storyCursor });
+}
+async function day() {
+  await open(context ?? (await browser.newContext()), 'register');
+  const begin = performance.now();
+  const shot = async (name) => p.screenshot({ path: 'docs/evidence/ie/' + name + '.jpg', quality: 80 });
+  await shot('desktop');
+  for (const w of [320, 360, 390, 412, 768, 1024, 1366, 1920]) {
+    await p.setViewportSize({ width: w, height: 850 });
+    await panel('quick');
+    assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'layout ' + w);
+    if (w === 390) {
+      await shot('quick');
+      await p.locator('[data-panel=quick]').click();
+      await p.evaluate(() => scrollTo(0, 0));
+      await shot('mobile');
+    }
+  }
+  await p.setViewportSize({ width: 1280, height: 940 });
+  await panel('modes');
+  await shot('modes');
+  await mixed();
+  for (let i = 0; i < 2; i++) {
+    await plan('chapter', [T], 1.25, 1, 1, 0);
+    await click('Play');
+    await sleep(3300);
+    await click('Pause');
+    await sample(begin);
+    await choose(2);
+    await click('Play');
+    const base = (await read()).cp.storyCursor;
+    await until(({ cp }) => cp.storyCursor >= base + 3, 75000);
+    await choose(6, 'next_cycle');
+    await shot('pending');
+    await choose(6);
+    await until(({ cp }) => cp.cycle?.frames?.length === 1);
+    await panel('quick');
+    const layers = p.locator('.drawer .layers');
+    await layers.getByText('子粒度', { exact: false }).click();
+    const field = layers.locator('fieldset').last();
+    await field.locator('input').nth(1).fill('1');
+    await field.locator('select').selectOption('phrase');
+    await set('Repeat 1', 2);
+    await p.locator('.drawer input[type=number]').first().fill('0.8');
+    await set('Mode name', 'Practice ' + i);
+    await shot('layers');
+    await p.context().setOffline(true);
+    await p.locator('[data-save]').click();
+    await p.locator('[data-use]').click();
+    await until(({ cp }) => cp.cycle?.frames?.length === 2);
+    await sleep(2400);
+    await sample(begin);
+    await click('Pause');
+    await button('Play').waitFor();
+    assert((await read()).outbox > 0);
+    await p.context().setOffline(false);
+    await p.evaluate(() => window.dispatchEvent(new Event('online')));
+    await p.waitForFunction(
+      () => !JSON.parse(localStorage.getItem('gf-modes-' + sessionStorage.getItem('gf-account'))).dirty,
+    );
+    assert.equal(
+      JSON.parse(db.prepare("select data from settings where scope='modes'").get().data).items.length,
+      i + 1,
+    );
+    await synced();
+    const a = await read();
+    await p.reload();
+    await button('Play').waitFor();
+    assert.deepEqual((await read()).cp.cycle, a.cp.cycle);
+    await panel('quick');
+    await p.locator('[data-preview]').click();
+    await p.locator('[data-exit]').waitFor();
+    await sleep(1100);
+    await p.locator('[data-exit]').click();
+    assert.deepEqual((await read()).cp.cycle, a.cp.cycle);
+    await panel('focus');
+    await button('Focus range').selectOption('previous');
+    await button('Focus role').selectOption('4');
+    await p.locator('.drawer input[type=number]').nth(1).fill('3');
+    await p.locator('[data-hear]').click();
+    await p.locator('[data-exit]').waitFor();
+    await p.locator('[data-exit]').waitFor({ state: 'hidden', timeout: 60000 });
+    assert.equal((await read()).cp.storyCursor, a.cp.storyCursor);
+    assert.deepEqual((await read()).cp.cycle, a.cp.cycle);
+    await panel('focus');
+    await button('Focus role').selectOption('0');
+    await p.locator('.drawer input[type=number]').nth(1).fill('1');
+    await button('Focus range').selectOption('phrase');
+    await p.locator('.drawer input[type=checkbox]').first().check();
+    await p.locator('[data-hear]').click();
+    await p.locator('[data-exit]').waitFor();
+    await shot('focused');
+    await sleep(800);
+    await p.locator('[data-hold]').click();
+    await sleep(300);
+    const held = (await read()).meter.frames;
+    await sleep(600);
+    assert.equal((await read()).meter.frames, held);
+    await p.locator('[data-hold]').click();
+    await sleep(2400);
+    await panel('modes');
+    await p.locator('.drawer input[type=checkbox]').last().check();
+    await p.locator('[data-mode="0"]').click();
+    await p.locator('[data-exit]').click();
+    await until(({ cp }) => cp.activePolicy.grain.kind === 'chapter' && cp.status === 'paused');
+    assert.equal((await read()).cp.storyCursor, a.cp.storyCursor);
+    await panel('modes');
+    await p.locator('[data-mode="4"]').click();
+    const approve = p.getByText(/^授权重听前缀/);
+    if (await approve.isVisible()) {
+      assert.equal((await read()).cp.activePolicy.grain.kind, 'chapter');
+      await shot('unavailable');
+      p.once('dialog', (d) => d.accept());
+      await approve.click();
+    }
+    await until(({ cp }) => cp.activePolicy.grain.kind === 'paragraph');
+    await click('Play');
+    await sleep(1200);
+    await click('Pause');
+    await button('Play').waitFor();
+    assert((await read()).cp.storyCursor >= a.cp.storyCursor);
+    await choose(7);
+    await panel('sleep');
+    await set('Sleep minutes', 0.06);
+    await shot('sleep');
+    await p.locator('.drawer button').filter({ hasText: '0.06' }).click();
+    await click('Play');
+    await button('Pause').waitFor();
+    await button('Play').waitFor({ timeout: 8000 });
+    await synced();
+    await sample(begin);
+    log({ round: i + 1 });
+  }
+  await p.getByText('深浅主题', { exact: true }).click();
+  await p.getByText('EN', { exact: true }).click();
+  await panel('quick');
+  await shot('english-dark');
+  assert.equal(errors, 0);
+}
 async function endurance() {
   await open(context ?? (await browser.newContext()), 'register');
+  const begin = performance.now();
+  if (process.env.GF_IE) await mixed();
   await plan('chapter', [T], 1.25, 100, 10, 0);
   const duration = Number(process.env.GF_SECONDS ?? 22200);
   assert(duration > 0 && duration <= 25200);
-  const begin = performance.now();
+  const baseline = (await read()).meter.frames;
   await click('Play');
-  await until((s) => s.meter.frames > 0);
+  await until((s) => s.meter.frames > baseline);
   let last = 0,
     next = 0;
   for (let i = 0; i < 900; i++) {
@@ -717,13 +896,15 @@ try {
   }
   await start();
   db = new DatabaseSync(file);
+  db.exec('PRAGMA busy_timeout=2000');
   monitor();
   if (measure)
     context = await chromium.launchPersistentContext(dir + '/profile', {
       executablePath: '/usr/bin/chromium',
     });
   else browser = await chromium.launch({ executablePath: '/usr/bin/chromium' });
-  if (process.env.GF_SCENARIO) await workload(process.env.GF_SCENARIO);
+  if (process.env.GF_DAY) await day();
+  else if (process.env.GF_SCENARIO) await workload(process.env.GF_SCENARIO);
   else if (mode === 'audio') await endurance();
   else if (mode === 'relay') await relay();
   else if (mode === 'scenes') await scenes();
