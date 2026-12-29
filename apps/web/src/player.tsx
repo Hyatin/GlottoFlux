@@ -623,6 +623,10 @@ function App() {
     let busy = false,
       closed = false;
     const others = new Map<string, Library>();
+    const releaseOthers = () => {
+      for (const other of others.values()) other.close();
+      others.clear();
+    };
     const flush = async () => {
       if (busy || closed) return;
       busy = true;
@@ -646,6 +650,7 @@ function App() {
           );
       } finally {
         busy = false;
+        if (closed) releaseOthers();
       }
     };
     void flush();
@@ -653,6 +658,7 @@ function App() {
     return () => {
       closed = true;
       clearInterval(timer);
+      if (!busy) releaseOthers();
     };
   }, [ctrl, lib, english]);
   const [capable, support] = useState(false);

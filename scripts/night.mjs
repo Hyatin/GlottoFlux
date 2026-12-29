@@ -1,0 +1,534 @@
+import { chromium } from '@playwright/test';
+import { spawn, execFileSync } from 'node:child_process';
+import { once } from 'node:events';
+import { randomUUID } from 'node:crypto';
+import { mkdtempSync, statSync, readFileSync, rmSync, statfsSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { setTimeout as sleep } from 'node:timers/promises';
+import assert from 'node:assert/strict';
+const mode = process.argv[2],
+  dir = mkdtempSync('/tmp/gf-endurance-'),
+  file = dir + '/test.sqlite',
+  url = 'http://127.0.0.1:4395',
+  password = randomUUID(),
+  secret = randomUUID() + randomUUID();
+let browser,
+  server,
+  db,
+  p,
+  cdp,
+  errors = 0,
+  pushFailures = 0,
+  pushes = 0,
+  previous;
+const log = (x) => console.log(JSON.stringify({ utc: new Date().toISOString(), ...x }));
+const button = (k) => p.locator('[aria-label="' + k + '"]'),
+  click = (k) => button(k).click(),
+  set = (k, v) => button(k).fill(String(v));
+async function start() {
+  server = spawn(process.execPath, ['--experimental-transform-types', 'apps/api/server.ts'], {
+    env: { ...process.env, GF_PORT: '4395', GF_DB: file, GF_SECRET: secret },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  await Promise.race([
+    once(server.stdout, 'data'),
+    once(server, 'exit').then(() => {
+      throw Error('api');
+    }),
+  ]);
+  log({ api: server.pid });
+}
+function monitor() {
+  const read = (f) => readFileSync(f, 'utf8'),
+    kb = (key) => Number(read('/proc/meminfo').match(new RegExp(key + ': +([0-9]+)'))[1]),
+    fs = statfsSync('.');
+  const rows = execFileSync('ps', ['-eo', 'pid=,ppid=,rss=,times='], { encoding: 'utf8' })
+      .trim()
+      .split('\n')
+      .map((l) => l.trim().split(/ +/).map(Number)),
+    tree = new Set([process.pid]);
+  for (let n = 0; n < tree.size;) {
+    n = tree.size;
+    for (const [id, parent] of rows) if (tree.has(parent)) tree.add(id);
+  }
+  let chromiumKiB = 0,
+    cpu = 0,
+    apiKiB = 0;
+  for (const [id, , rss, t] of rows)
+    if (tree.has(id)) {
+      cpu += t;
+      if (id === server.pid) apiKiB = rss;
+      else if (id !== process.pid) chromiumKiB += rss;
+    }
+  const vm = read('/proc/vmstat'),
+    swap = Number(vm.match(/pswpout (\d+)/)[1]) + Number(vm.match(/pswpin (\d+)/)[1]),
+    now = performance.now() / 1000;
+  const info = {
+    chromiumKiB,
+    apiKiB,
+    nodeRSS: process.memoryUsage().rss,
+    nodeHeap: process.memoryUsage().heapUsed,
+    availableKiB: kb('MemAvailable'),
+    swapKiB: kb('SwapTotal') - kb('SwapFree'),
+    zramKiB: Number(read('/proc/swaps').match(/zram0\s+\S+\s+\d+\s+(\d+)/)?.[1] ?? 0),
+    temp: Number(read('/sys/class/thermal/thermal_zone0/temp')) / 1000,
+    diskGiB: (fs.bavail * fs.bsize) / 2 ** 30,
+    load: read('/proc/loadavg').split(' ')[0],
+    cpuPct: previous ? (100 * (cpu - previous.cpu)) / (now - previous.now) : null,
+    swapPagesSec: previous ? (swap - previous.swap) / (now - previous.now) : 0,
+  };
+  previous = { cpu, now, swap };
+  if (info.availableKiB < 1048576 || info.temp > 75 || info.diskGiB < 5 || info.swapPagesSec > 256) {
+    log(info);
+    throw Error('resource guard');
+  }
+  return info;
+}
+async function open(ctx, action) {
+  p = await ctx.newPage();
+  p.setDefaultTimeout(25000);
+  p.on('pageerror', () => errors++);
+  p.on('response', (r) => {
+    if (r.url().endsWith('/push')) {
+      pushes++;
+      if (!r.ok()) pushFailures++;
+    }
+  });
+  p.on('requestfailed', (r) => {
+    if (r.url().endsWith('/push')) pushFailures++;
+  });
+  await p.addInitScript(() => {
+    const s = (window.meter = {
+      pauses: 0,
+      resumes: 0,
+      contexts: 0,
+      intervals: 0,
+      frames: 0,
+      starts: 0,
+      failed: 0,
+      nodes: 0,
+      peak: 0,
+      stale: 0,
+      gen: 0,
+    });
+    const connect = AudioWorkletNode.prototype.connect;
+    const Base = window.AudioContext;
+    window.AudioContext = class extends Base {
+      constructor(...args) {
+        super(...args);
+        s.contexts++;
+        let playing = false;
+        this.addEventListener('statechange', () => {
+          if (this.state === 'running') {
+            if (playing) s.resumes++;
+            playing = true;
+          } else if (playing) s.pauses++;
+        });
+      }
+    };
+    const add = window.setInterval,
+      remove = window.clearInterval,
+      ids = new Set();
+    window.setInterval = (...args) => {
+      const id = add(...args);
+      ids.add(id);
+      s.intervals = ids.size;
+      return id;
+    };
+    window.clearInterval = (id) => {
+      ids.delete(id);
+      s.intervals = ids.size;
+      remove(id);
+    };
+    AudioWorkletNode.prototype.connect = function (node, ...args) {
+      s.nodes++;
+      const a = this.context.createAnalyser(),
+        buf = new Float32Array(512);
+      connect.call(this, a);
+      this.port.addEventListener('message', ({ data: d }) => {
+        if (d.kind === 'started') {
+          if (d.gen < s.gen) s.stale++;
+          s.gen = d.gen;
+          s.starts++;
+        }
+        if (d.kind === 'failed') s.failed++;
+        if (d.kind === 'progress') {
+          a.getFloatTimeDomainData(buf);
+          s.peak = Math.max(...buf, s.peak);
+          s.frames += d.frames;
+          s.rate = this.context.sampleRate;
+        }
+      });
+      return connect.call(this, node, ...args);
+    };
+  });
+  await p.goto(url + '/?book=F-B');
+  await click('Account');
+  await set('Username', 'nightreader');
+  await set('Password', password);
+  await Promise.all([p.waitForEvent('load'), click(action)]);
+  const takeover = p.getByText('接管播放', { exact: true });
+  await button('Play').or(takeover).first().waitFor();
+  if (await takeover.isVisible()) {
+    p.once('dialog', (d) => d.accept());
+    await takeover.click();
+    log({ takeover: true });
+  }
+  await button('Play')
+    .waitFor()
+    .catch(async (e) => {
+      log({ text: (await p.locator('body').innerText()).slice(0, 200) });
+      throw e;
+    });
+  cdp = await ctx.newCDPSession(p);
+  assert(new URL(p.url()).searchParams.get('book') === 'F-B');
+}
+async function read(check = false) {
+  return p.evaluate(async (check) => {
+    const db = await new Promise((ok) => {
+      const r = indexedDB.open('GlottoFlux.sessions.' + sessionStorage.getItem('gf-account'));
+      r.onsuccess = () => ok(r.result);
+    });
+    try {
+      const tx = db.transaction(['meta', 'sessions', 'stories', 'outbox']),
+        get = (r) =>
+          new Promise((ok, no) => {
+            r.onsuccess = () => ok(r.result);
+            r.onerror = no;
+          });
+      const state = (await get(tx.objectStore('sessions').getAll())).find((x) => x.context.bookId === 'F-B');
+      if (!state) return {};
+      const cp = state.cp,
+        id = cp.journeyId;
+      if (check) {
+        let cursor = 0;
+        for (const entry of (await get(tx.objectStore('stories').getAll())).sort(
+          (a, b) => a.range.start - b.range.start,
+        )) {
+          if (
+            entry.range.start !== cursor ||
+            entry.range.end <= cursor ||
+            !['full_target', 'full_native'].includes(entry.disposition)
+          )
+            throw Error('ledger');
+          cursor = entry.range.end;
+        }
+        if (cursor !== cp.storyCursor) throw Error('cursor');
+      }
+      return {
+        cp,
+        started: state.started,
+        meter: window.meter,
+        outbox: await get(tx.objectStore('outbox').count()),
+        ack: await get(tx.objectStore('meta').get(['ack', id])),
+        v: await get(tx.objectStore('meta').get(['server', id])),
+      };
+    } finally {
+      db.close();
+    }
+  }, check);
+}
+async function until(fn, timeout = 30000) {
+  const end = Date.now() + timeout;
+  let s;
+  while (Date.now() < end) {
+    s = await read();
+    if (s.cp && fn(s)) return s;
+    await sleep(175);
+  }
+  log({ status: s.cp?.status, cursor: s.cp?.storyCursor, outbox: s.outbox, meter: s.meter });
+  throw Error('timeout ' + fn);
+}
+const synced = () => until((s) => !s.outbox && s.ack === s.cp.revision);
+async function plan(grain, roles, rate, repeat, cycles, gap, when = 'now') {
+  await p.locator('[data-grain="' + grain + '"]').click();
+  if (grain === 'count') await set('N', 3);
+  if (grain === 'duration') await set('D', 12000);
+  let n = await p.locator('select[aria-label^="Step "]').count();
+  while (n > roles.length) await click('Remove ' + n--);
+  while (n++ < roles.length) await p.locator('.add button').click();
+  for (let i = 0; i < roles.length; i++) {
+    await button('Step ' + (i + 1)).selectOption(roles[i]);
+    await set('Repeat ' + (i + 1), i ? 1 : repeat);
+  }
+  await set('Cycles', cycles);
+  const details = p.locator('aside details').first();
+  if (!(await details.evaluate((x) => x.open))) await details.locator('summary').click();
+  await set('target', rate);
+  await set('repeatGapMs', gap);
+  await button('When').selectOption(when);
+  const before = (await read()).cp.activePolicy.revision;
+  await p.locator('aside .apply').click();
+  const s = await until(({ cp }) => (when === 'now' ? cp.activePolicy.revision > before : cp.pending));
+  const policy = s.cp.pending?.policy ?? s.cp.activePolicy;
+  assert.equal(policy.grain.kind, grain);
+  assert.equal(policy.steps[0].count, repeat);
+  assert.equal(policy.cycleCount, cycles);
+  assert.deepEqual(
+    policy.steps.map((x) => x.selector.supportKind ?? x.selector.role),
+    roles,
+  );
+  assert.equal(policy.rates.target, rate);
+  log({ grain, roles, rate, repeat, cycles, gap, when, cursor: s.cp.storyCursor });
+}
+const T = 'target_full',
+  N = 'native_full';
+async function sample(begin) {
+  const s = await read(true),
+    c = s.cp,
+    m = s.meter;
+  const perf = await cdp.send('Memory.getDOMCounters');
+  log({
+    elapsed: (performance.now() - begin) / 1000,
+    seconds: m.frames / m.rate,
+    m,
+    status: c.status,
+    cursor: c.storyCursor,
+    repeat: c.focus?.job.repeatIndex,
+    cycle: c.focus?.job.cycleIndex,
+    step: c.focus?.job.stepId === c.activePolicy.steps[0].id ? 1 : 0,
+    range: c.cycle?.range,
+    revision: c.revision,
+    ack: s.ack,
+    v: s.v,
+    outbox: s.outbox,
+    pushFailures,
+    pushes,
+    errors,
+    sqlite: statSync(file).size,
+    sessions: db.prepare('select count(*) n from sessions').get().n,
+    ...perf,
+    ...(await p.evaluate(async () => ({
+      heap: performance.memory.usedJSHeapSize,
+      storage: (await navigator.storage.estimate()).usage,
+    }))),
+    ...monitor(),
+  });
+  return s;
+}
+async function logout() {
+  await click('Account');
+  await Promise.all([p.waitForEvent('load'), click('Logout')]);
+  assert(await p.evaluate(() => !sessionStorage.getItem('gf-account')));
+  await p.close();
+}
+async function paused() {
+  await click('Pause');
+  await until((s) => s.cp.status === 'paused');
+  await sleep(250);
+  const a = await read(true);
+  await sleep(400);
+  assert.equal((await read()).meter.frames, a.meter.frames);
+  return a;
+}
+async function relay() {
+  const contexts = [await browser.newContext(), await browser.newContext()];
+  let last;
+  for (let i = 0; i <= 50; i++) {
+    const begin = performance.now();
+    await open(contexts[i % 2], i ? 'login' : 'register');
+    const restored = await until((s) => !!s.cp);
+    if (last) {
+      assert.equal(restored.cp.journeyId, last.journeyId);
+      assert.notEqual(restored.cp.runId, last.runId);
+      assert.equal(restored.cp.storyCursor, last.storyCursor);
+      assert.deepEqual(restored.cp.activePolicy, last.activePolicy);
+      assert.deepEqual(restored.cp.pending, last.pending);
+      assert.equal(restored.cp.status, 'paused');
+      assert.equal(restored.meter.frames, 0);
+      assert.equal(restored.cp.focus?.job.repeatIndex, last.focus?.job.repeatIndex);
+      log({ handoff: i, cursor: last.storyCursor, pending: !!last.pending, status: last.status });
+    }
+    if (i === 50) break;
+    if (i === 3) await p.context().setOffline(true);
+    if (i === 5)
+      await p.route(
+        '**/api/push',
+        async (r) => {
+          assert.equal((await r.fetch()).status(), 200);
+          await r.abort();
+        },
+        { times: 1 },
+      );
+    if (i === 7) {
+      server.kill('SIGKILL');
+      await once(server, 'exit');
+    }
+    await plan(
+      ['sentence', 'phrase', 'paragraph', 'count', 'duration'][i % 5],
+      i % 2 ? [N, T] : [T, N],
+      1.25,
+      2,
+      2,
+      100,
+    );
+    if (i === 3 || i === 7) {
+      await sleep(2600);
+      assert((await read()).outbox > 0);
+      if (i === 3) await p.context().setOffline(false);
+      else await start();
+    }
+    await click('Play');
+    await until((s) => s.started && s.meter.frames > 0);
+    if (i % 10 === 0) await until((s) => s.cp.storyCursor > restored.cp.storyCursor);
+    if (i % 4 === 0) await plan('chapter', [T], 1.5, 1, 1, 0, 'next_cycle');
+    if (i !== 49) await paused();
+    last = (await synced()).cp;
+    assert(last.storyCursor >= restored.cp.storyCursor);
+    if (i % 5 === 0) await sample(begin);
+    if (i === 49) {
+      await p.close();
+      const row = JSON.parse(db.prepare('select state from journeys').get().state);
+      last = row.cp;
+    } else await logout();
+    monitor();
+    await sleep(Math.max(0, 6100 - (performance.now() - begin)));
+  }
+  assert(pushFailures > 0);
+  log({ handoffs: 50, pushFailures, errors });
+}
+async function scenes() {
+  const ctx = await browser.newContext();
+  await open(ctx, 'register');
+  let seed = 20261229;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const begin = performance.now();
+  for (let round = 0; round < 2; round++) {
+    const list = [
+      ['chapter', [T], rand() < 0.5 ? 1.25 : 1.5, 1, 1, 0],
+      ['sentence', [T, N, T], 1, 2, 2, 180],
+      ['sentence', [T, 'simplified'], 0.75, 1, 1, 150],
+      ['paragraph', [T, 'summary'], 1, 1, 1, 0],
+      ['count', [T], 1, 1, 1, 0],
+      ['duration', [T, N], 1.25, 1, 1, 0],
+      ['phrase', [N, T], 0.9, 2, 1, 250],
+    ];
+    for (const [i, args] of list.entries()) {
+      const old = await read(true);
+      await plan(...args);
+      if (!i) await click('Play');
+      const active = await until((s) => s.started && s.meter.starts > old.meter.starts);
+      assert(active.cp.storyCursor >= old.cp.storyCursor);
+      const dwell = Math.round(2300 + rand() * 2000);
+      log({ round, i, dwell });
+      await sleep(dwell);
+      if ([1, 2, 3].includes(i))
+        await until((s) => s.cp.focus?.job.stepId === s.cp.activePolicy.steps[1].id && s.started, 90000);
+      const after = await sample(begin);
+      assert(!after.meter.stale && !after.meter.failed && after.meter.nodes === 1);
+    }
+    const before = await paused();
+    for (let i = 0; i < 6; i++) {
+      await sleep(30000);
+      monitor();
+      assert.equal((await read()).meter.frames, before.meter.frames);
+    }
+    await click('Play');
+    await until((s) => s.started && s.meter.frames > before.meter.frames);
+    await paused();
+    const end = await synced();
+    await logout();
+    await open(ctx, 'login');
+    const next = await read(true);
+    assert.equal(next.cp.storyCursor, end.cp.storyCursor);
+    assert.equal(next.cp.status, 'paused');
+    assert.notEqual(next.cp.runId, end.cp.runId);
+    log({ round, restored: next.cp.storyCursor });
+  }
+}
+async function lifecycle() {
+  const ctx = await browser.newContext();
+  await ctx.addInitScript(() => {
+    const s = (window.counts = { opened: 0, closed: 0 });
+    const open = indexedDB.open;
+    indexedDB.open = function (...args) {
+      const req = open.apply(this, args);
+      req.addEventListener('success', () => {
+        s.opened++;
+        const close = req.result.close.bind(req.result);
+        let done = false;
+        req.result.close = () => {
+          if (!done) s.closed++;
+          done = true;
+          close();
+        };
+      });
+      return req;
+    };
+  });
+  await open(ctx, 'register');
+  for (let i = 0; i < 10; i++) {
+    await p.getByRole('button', { name: i % 2 ? '中文' : 'EN', exact: true }).click();
+    await sleep(550);
+  }
+  await sleep(3000);
+  const { opened, closed } = await p.evaluate(() => window.counts);
+  log({ opened, closed });
+  assert(opened >= 10 && opened - closed <= 2);
+}
+async function endurance() {
+  await open(await browser.newContext(), 'register');
+  await plan('chapter', [T], 1.25, 100, 10, 0);
+  const duration = Number(process.env.GF_SECONDS ?? 22200);
+  assert(duration > 0 && duration <= 25200);
+  const begin = performance.now();
+  await click('Play');
+  await until((s) => s.meter.frames > 0);
+  let last = 0,
+    next = 0;
+  for (let i = 0; i < 900; i++) {
+    const s = await read(),
+      m = s.meter;
+    if (performance.now() - begin >= next || m.frames / m.rate >= duration) {
+      await sample(begin);
+      next += 300000;
+    } else monitor();
+    if (m.frames <= last || s.cp.status === 'paused')
+      log({ stalled: m.frames <= last, unexpectedPause: s.cp.status === 'paused', recoveries: 0 });
+    assert(
+      m.frames > last &&
+        s.cp.status !== 'paused' &&
+        m.failed === 0 &&
+        m.stale === 0 &&
+        m.nodes === 1 &&
+        m.contexts === 1 &&
+        m.peak > 0 &&
+        !errors,
+      'stalled or failed',
+    );
+    last = m.frames;
+    if (m.frames / m.rate >= duration) {
+      await click('Pause');
+      await synced();
+      await sample(begin);
+      return;
+    }
+    await sleep(30000);
+  }
+  throw Error('deadline');
+}
+try {
+  log({
+    mode,
+    pid: process.pid,
+    source: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
+  });
+  await start();
+  db = new DatabaseSync(file);
+  monitor();
+  browser = await chromium.launch({ executablePath: '/usr/bin/chromium' });
+  if (mode === 'audio') await endurance();
+  else if (mode === 'relay') await relay();
+  else if (mode === 'scenes') await scenes();
+  else if (mode === 'lifecycle') await lifecycle();
+  else throw Error('mode');
+  log({ pass: mode });
+} finally {
+  await browser?.close();
+  db?.close();
+  if (server?.exitCode === null) {
+    server.kill();
+    await once(server, 'exit');
+  }
+  rmSync(dir, { recursive: true });
+}

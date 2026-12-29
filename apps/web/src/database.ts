@@ -423,6 +423,9 @@ export class Library implements SessionStore {
       id,
     );
   }
+  close() {
+    this.db.close();
+  }
   async info(journey?: string) {
     return atomic(this.db, 'readonly', async (s) => {
       const m = s('meta'),

@@ -12,6 +12,9 @@ import assert from 'node:assert/strict';
 const dir = mkdtempSync('/tmp/gf-growth-'),
   file = dir + '/growth.sqlite';
 const db = migrate(file);
+const total = Number(process.env.GF_ROWS ?? 4800);
+assert([4800, 10000, 25000, 50000, 100000].includes(total));
+const pages = Math.ceil(total / 48);
 const live = process.argv.includes('--history');
 let server, browser;
 const origin = 'http://127.0.0.1:4399',
@@ -64,10 +67,10 @@ try {
     db.prepare('select sqlite_version() as sqlite').get(),
     statSync(file).size,
   );
-  for (let batch = 0; batch < 100; batch++) {
+  for (let batch = 0; batch < pages; batch++) {
     const from = state.cp.revision,
       facts = [];
-    for (let i = 0; i < 48; i++) {
+    for (let i = 0; i < Math.min(48, total - from); i++) {
       const row = prepareTransaction(book, state, { kind: 'continuous', enabled: i % 2 === 0 }, device).row;
       state = row.state;
       facts.push({ payload: row.payload, operation: row.operation });
@@ -81,10 +84,13 @@ try {
       console.log('operations', result.n, 'bytes', statSync(file).size, 'rss', process.memoryUsage().rss);
   }
   console.log(
-    '100 x 48 metadata operations, SQLite exchange ms',
+    total,
+    'metadata operations, SQLite exchange ms',
     JSON.stringify({
       sum: times.reduce((x, y) => x + y),
-      p95: times.sort((x, y) => x - y)[94],
+      p50: times.sort((x, y) => x - y)[Math.ceil(0.5 * pages) - 1],
+      p95: times[Math.ceil(0.95 * pages) - 1],
+      p99: times[Math.ceil(0.99 * pages) - 1],
       peak: times.at(-1),
     }),
   );
@@ -92,8 +98,28 @@ try {
     browser = await chromium.launch({ executablePath: '/usr/bin/chromium' });
     const pg = await browser.newPage();
     const offsets = [];
+    const network = [],
+      sent = new Map();
+    pg.on('requestfinished', (r) => {
+      if (sent.has(r)) {
+        network.push(performance.now() - sent.get(r));
+        sent.delete(r);
+      }
+    });
+    await pg.addInitScript(() => {
+      let prev = performance.now();
+      window.maxTick = 0;
+      setInterval(() => {
+        const t = performance.now();
+        window.maxTick = Math.max(window.maxTick, t - prev);
+        prev = t;
+      }, 50);
+    });
     pg.on('request', (req) => {
-      if (req.url().endsWith('/pull')) offsets.push(req.postDataJSON().from);
+      if (req.url().endsWith('/pull')) {
+        offsets.push(req.postDataJSON().from);
+        sent.set(req, performance.now());
+      }
     });
     await pg.goto(origin);
     const f = (k) => pg.locator('[aria-label="' + k + '"]');
@@ -102,9 +128,9 @@ try {
     await f('Password').fill(password);
     const t = performance.now();
     await Promise.all([pg.waitForEvent('load'), f('login').click()]);
-    await f('Play').waitFor({ timeout: 120000 });
+    await f('Play').waitFor({ timeout: 480000 });
     const elapsed = performance.now() - t;
-    assert.equal(offsets.length, 100);
+    assert.equal(offsets.length, pages);
     assert(offsets.every((x, i) => x === i * 48));
     await pg.waitForFunction(() =>
       document.querySelector('[aria-label=Account]').innerText.includes('已同步'),
@@ -119,11 +145,51 @@ try {
         heap: performance.memory.usedJSHeapSize,
       })),
     );
+    network.sort((a, b) => a - b);
+    console.log(
+      'HTTP pull ms',
+      network.length,
+      ...[0.5, 0.95, 0.99].map((q) => network[Math.ceil(q * network.length) - 1]),
+      'max 50ms timer interval',
+      await pg.evaluate(() => window.maxTick),
+    );
+    const verify = async () => {
+      const snapshot = await pg.evaluate(async () => {
+        const db = await new Promise((ok) => {
+          const r = indexedDB.open('GlottoFlux.sessions.' + sessionStorage.getItem('gf-account'));
+          r.onsuccess = () => ok(r.result);
+        });
+        try {
+          const tx = db.transaction(['operations', 'sessions']);
+          const read = (r) =>
+            new Promise((ok) => {
+              r.onsuccess = () => ok(r.result);
+            });
+          const count = await read(tx.objectStore('operations').count());
+          const s = (await read(tx.objectStore('sessions').getAll()))[0];
+          return {
+            count,
+            id: s.cp.journeyId,
+            cursor: s.cp.storyCursor,
+            status: s.cp.status,
+            rev: s.cp.revision,
+          };
+        } finally {
+          db.close();
+        }
+      });
+      assert.equal(snapshot.id, seed.cp.journeyId);
+      assert.equal(snapshot.cursor, state.cp.storyCursor);
+      assert(snapshot.rev >= total && snapshot.rev === snapshot.count && snapshot.status === 'paused');
+      console.log('consistent operations', snapshot.count);
+    };
+    await verify();
     const start = performance.now();
     await pg.reload();
     await f('Play').waitFor();
-    assert.equal(offsets.length, 100);
-    console.log('warm reload ms', performance.now() - start, 'extra pages', offsets.length - 100);
+    assert.equal(offsets.length, pages);
+    console.log('warm reload ms', performance.now() - start, 'extra pages', offsets.length - pages);
+    await verify();
   }
 } finally {
   await browser?.close();
