@@ -678,7 +678,7 @@ function App() {
             Array.from(
               delivery,
               ([b, v]) =>
-                b +
+                (b === selected ? t('本书', 'This book') : b.slice(0, 8)) +
                 ' ' +
                 (v === 'conflict'
                   ? t('冲突 · 同步暂停', 'Conflict · Sync paused')
@@ -1000,7 +1000,8 @@ function App() {
               <Coast night={long} />
               <div className="heroText">
                 <div className="kicker">
-                  {t('双语故事', 'BILINGUAL STORY')} <span> / </span> {fc ? 'F-C' : bookId}
+                  {t('双语故事', 'BILINGUAL STORY')} <span> / </span>{' '}
+                  {fc ? 'F-C' : selected ? t('私人书库', 'Private library') : bookId}
                 </div>
                 <h1>
                   {path instanceof LocalPrivateSource

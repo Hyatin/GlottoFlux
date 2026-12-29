@@ -181,8 +181,21 @@ try {
   await field(b, 'Open private').waitFor();
   await b.setViewportSize({ width: 390, height: 844 });
   await b.screenshot({ path: 'docs/evidence/idr/private-mobile.png' });
-  await b.setViewportSize({ width: 1366, height: 900 });
   await open(b);
+  await b.waitForFunction(() =>
+    document.querySelector('[aria-label="Account"]').innerText.includes('已同步'),
+  );
+  assert(
+    await b.evaluate(
+      () =>
+        document.documentElement.scrollWidth <= innerWidth &&
+        !document.body.innerText.includes(
+          sessionStorage.getItem('gf-private-' + sessionStorage.getItem('gf-account')),
+        ),
+    ),
+  );
+  await b.screenshot({ path: 'docs/evidence/idr/private-phone-player.png' });
+  await b.setViewportSize({ width: 1366, height: 900 });
   const old = await state(b);
   assert.equal(old.storyCursor, last.storyCursor);
   assert.equal(old.journeyId, last.journeyId);

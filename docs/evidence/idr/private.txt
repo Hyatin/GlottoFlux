@@ -2,6 +2,9 @@ R-S01/02 private FLAC, no server books, seven granularities, paused 1
 R-S04/05/21 missing, renamed, reconnected, new run and resume
 R-S06/07 B rewinds offset and C blocked
 R-S18/19 isolated guest and other user, text, partial and local removal
-R-S03 canary matches 0 requests 110 including export, inspected SQLite and service output
+R-S19 separate account deletion leaves only the isolated private copy
+R-S03 canary matches 0 requests 95 including export, inspected SQLite and service output
 R-S20 offline authorized reload with static shell
 R-S18/20 invalid offline access has no shelf or player
+R-S20 stopped API, guest F-B and authorized F-A rendered locally
+R-S03 final request count 124 matches 0
