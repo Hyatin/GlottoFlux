@@ -67,3 +67,5 @@ I-B 纯调度与内存事务记录见 [Phase I-B](docs/evidence/PHASE_I_B.md) �
 ## I-D · 内部验证
 
 [使用手册与真机清单](docs/OWNER_VALIDATION_I_D.md) · [验证报告与平台矩阵](docs/evidence/PHASE_I_D.md)。默认隐藏暂停，支持的平台可以按标签启用后台试用。音频采用受片段边界约束的保调变速。工程验证与人工产品验收分开记录。未公开部署。
+
+[夜间耐久、跨浏览器接力及历史规模测量](docs/evidence/PHASE_I_D_OVERNIGHT.md)
