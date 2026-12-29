@@ -1,4 +1,4 @@
-import { sha256Text } from '@glottoflux/adapters';
+import { pack, totals, uint, type Stamp, type Totals } from '@glottoflux/contracts';
 import {
   canonical,
   validateSession,
@@ -9,33 +9,24 @@ import {
   type CommitResult,
   type Policy,
   type Result,
-  type StoryLedgerEntry,
 } from '@glottoflux/contracts';
-import { prepareTransaction, reproduce, seedFor, type Page, type Fact } from '@glottoflux/application';
+import { prepareTransaction, resumeStamp } from '@glottoflux/application';
 import { initial } from '@glottoflux/core';
 
-const names = [
-  'meta',
-  'leases',
-  'sessions',
-  'heads',
-  'policies',
-  'stories',
-  'exposures',
-  'events',
-  'operations',
-  'outbox',
-  'payloads',
-];
+const names = ['meta', 'leases', 'sessions', 'heads', 'outbox'];
 const lifespan = 12000;
 type Lease = { owner: string; until: number; fence: number };
+type Packet = { key: string; v: number; b: string; stamp: Stamp; delta: Totals };
 type Head = {
-  state: Session;
-  last?: StoryLedgerEntry;
-  operation?: SessionTransaction['operation'];
-  ids: string[];
-  exposureIds: string[];
+  seal: string;
+  v: number;
+  ack: number;
+  counters: Totals;
+  dirty: boolean;
+  sending?: Packet;
+  urgent: boolean;
 };
+const empty = (): Head => ({ seal: '', v: 0, ack: 0, counters: [0, 0, 0], dirty: false, urgent: false });
 function get<T>(s: IDBObjectStore, key: IDBValidKey): Promise<T | undefined> {
   return new Promise((ok, no) => {
     const r = s.get(key);
@@ -49,13 +40,10 @@ function assert(ok: unknown, code = 'INCONSISTENT_HISTORY'): asserts ok {
 const namespace = (a: string) => 'GlottoFlux.sessions' + (a ? '.' + a : '');
 function open(account: string) {
   return new Promise<IDBDatabase>((ok, no) => {
-    const r = indexedDB.open(namespace(account), 1);
+    const r = indexedDB.open(namespace(account), 2);
     r.onupgradeneeded = () => {
       for (const n of names) {
-        const store = r.result.createObjectStore(n);
-        if (n === 'operations') store.createIndex('byId', 'operationId', { unique: true });
-        if (n === 'events') store.createIndex('page', ['journeyId', 'sequence'], { unique: true });
-        if (n === 'stories') store.createIndex('frontier', ['journeyId', 'range.end'], { unique: true });
+        if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n);
       }
     };
     r.onsuccess = () => {
@@ -120,18 +108,34 @@ export class Library implements SessionStore {
   private reloading: string | null = null;
   private db: IDBDatabase;
   readonly book: Book;
-  readonly slot: string;
+  slot: string;
+  b: string;
+  edition: string;
+  media: string;
   device = '';
   id = '';
   fence = 0;
   constructor(db: IDBDatabase, book: Book, account: string) {
     this.db = db;
     this.book = book;
+    this.b = book.context.bookId;
+    this.edition = book.content.id;
+    this.media = book.content.id;
     this.slot = 'book:' + book.context.id + (account ? ':' + account + ':' + book.content.id : '');
   }
-  static async connect(book: Book, account = '', passive = false) {
+  static async connect(
+    book: Book,
+    account = '',
+    passive = false,
+    identity?: { b: string; edition: string; media: string },
+  ) {
     let lib = new Library(await open(account), book, account);
-    for (; account;) {
+    if (identity) {
+      Object.assign(lib, identity);
+      lib.slot = 'private:' + identity.b;
+    }
+    for (let hop = 0; account; hop++) {
+      assert(hop < 32, 'LEGACY_BRANCH');
       const next = await atomic(lib.db, 'readonly', (s) => get<string>(s('meta'), ['redirect', lib.slot]));
       if (!next) break;
       lib.db.close();
@@ -149,206 +153,131 @@ export class Library implements SessionStore {
     });
     return lib;
   }
-  private async verify(s: Stores, id: string) {
-    const state = await get<Session>(s('sessions'), id),
-      head = await get<Head>(s('heads'), id);
-    assert(
-      validateSession(state, this.book) && head && canonical(head.state) === canonical(state),
-      'INCOMPATIBLE_SESSION',
-    );
-    const c = state.cp;
-    assert(c.journeyId === id);
-    const check = async (name: string, key: IDBValidKey, x: unknown) =>
-      assert(canonical(await get(s(name), key)) === canonical(x));
-    const checks = [check('policies', [id, c.activePolicy.id, c.activePolicy.revision], c.activePolicy)];
-    if (c.pending)
-      checks.push(check('policies', [id, c.pending.policy.id, c.pending.policy.revision], c.pending.policy));
-    if (head.last) {
-      assert(head.last.range.end === c.storyCursor && head.last.journeyId === id);
-      checks.push(check('stories', [id, head.last.id], head.last));
-    } else assert(c.storyCursor === c.journeyStart);
-    const evidence = new Set([
-      ...head.exposureIds,
-      ...(head.last?.evidenceEventIds ?? []),
-      ...state.evidence,
-    ]);
-    for (const key of evidence) {
-      checks.push(
-        Promise.all([
-          get<SessionTransaction['events'][number]>(s('events'), [id, key]),
-          get<SessionTransaction['exposures'][number]>(s('exposures'), [id, key]),
-        ]).then(([ev, x]) => {
-          const e = ev?.evidence;
-          assert(
-            ev?.eventId === key &&
-              ev.journeyId === id &&
-              ev.contentVersionId === this.book.content.id &&
-              ev.sequence <= c.eventWatermark &&
-              e?.kind === 'progress' &&
-              x?.id === key &&
-              x.journeyId === id &&
-              x.assetDigest === e.token.digest &&
-              x.attemptId === e.token.attemptId &&
-              x.startMs === e.fromMs &&
-              x.endMs === e.toMs &&
-              x.effectiveWallMs === e.effectiveWallMs,
-          );
-          const i = state.evidence.indexOf(key);
-          if (i >= 0)
-            assert(
-              canonical(state.proofs[i]!.event) === canonical(ev) &&
-                canonical(state.proofs[i]!.exposure) === canonical(x),
-            );
-        }),
-      );
-    }
-    if (c.revision) {
-      const op = head.operation;
+  account = '';
+  close() {
+    this.db.close();
+  }
+  async staged() {
+    return atomic(this.db, 'readonly', (s) => get<string>(s('meta'), ['staging', this.slot]));
+  }
+  private async check(s: Stores, write = false) {
+    const m = s('meta');
+    assert(!(await get(m, ['redirect', this.slot])), 'STALE_WRITER');
+    assert(!(await get(m, ['staging', this.slot])), 'LEGACY_INCOMPLETE');
+    if (write) {
+      const l = await get<Lease>(s('leases'), this.slot);
       assert(
-        op &&
-          op.localSequence === c.revision &&
-          op.journeyId === id &&
-          op.operationId === canonical([op.deviceId, id, c.revision]),
-      );
-      checks.push(check('operations', [op.deviceId, id, c.revision], op));
-      checks.push(
-        get<SessionTransaction['payload']>(s('payloads'), op.payloadRef).then((p) =>
-          assert(
-            p?.id === op.payloadRef &&
-              p.data &&
-              typeof p.data === 'object' &&
-              'watermark' in p.data &&
-              p.data.watermark === c.eventWatermark &&
-              p.data.storyCursor === c.storyCursor,
-          ),
-        ),
-      );
-      checks.push(
-        get<SessionTransaction['events'][number]>(s('events'), [id, head.ids.at(-1)!]).then((ev) =>
-          assert(ev?.sequence === c.eventWatermark && ev.kind === 'CHECKPOINT_SAVED'),
-        ),
+        !l || l.until <= Date.now() || l.owner === this.owner || l.owner === this.reloading,
+        'READ_ONLY',
       );
     }
-    await Promise.all(checks);
-    return head;
+  }
+  private async current(s: Stores) {
+    const id = await get<string>(s('meta'), this.slot);
+    if (!id) return;
+    const state = await get<Session>(s('sessions'), id);
+    assert(validateSession(state, this.book) && state.cp.journeyId === id, 'INCOMPATIBLE_SESSION');
+    const raw = await get<Head & { state?: Session }>(s('heads'), id);
+    assert(raw);
+    if (raw.state) {
+      assert(canonical(raw.state) === canonical(state), 'LEGACY_INCONSISTENT');
+      const h = empty();
+      h.v = (await get<number>(s('meta'), ['server', id])) ?? 0;
+      h.ack = (await get<number>(s('meta'), ['ack', id])) ?? 0;
+      h.dirty = !!this.account && h.ack < state.cp.revision;
+      return { state, h };
+    }
+    assert(raw.seal === canonical(state), 'INCONSISTENT_STATE');
+    totals(raw.counters);
+    uint(raw.v);
+    uint(raw.ack, state.cp.revision);
+    return { state, h: raw };
+  }
+  private save(s: Stores, state: Session, h: Head) {
+    const id = state.cp.journeyId;
+    h.seal = canonical(state);
+    s('heads').put(h, id);
+    s('sessions').put(state, id);
+    s('meta').put(id, this.slot);
+    if (h.dirty) s('outbox').put({ revision: state.cp.revision }, this.slot);
+    else s('outbox').delete(this.slot);
+  }
+  private drop(s: Stores, id: string) {
+    for (const k of ['sessions', 'heads']) s(k).delete(id);
+    s('meta').delete(this.slot);
+    s('outbox').delete(this.slot);
   }
   async load(id: string): Promise<Result<Session | null>> {
     try {
       return {
         ok: true,
         value: await atomic(this.db, 'readonly', async (s) => {
-          await this.available(s);
-          return (await this.verify(s, id)).state;
+          await this.check(s);
+          const v = await this.current(s);
+          return v?.state.cp.journeyId === id ? v.state : null;
         }),
       };
     } catch (e) {
       return { ok: false, error: { code: String(e) } };
     }
   }
-  account = '';
-  private async available(s: Stores) {
-    assert(!(await get(s('meta'), ['redirect', this.slot])), 'STALE_WRITER');
-    assert(!(await get(s('meta'), ['staging', this.slot])), 'RECOVERY_INCOMPLETE');
-  }
-  async archiveBranch() {
-    assert(this.account && this.id);
-    await atomic(this.db, 'readwrite', async (s) => {
-      await this.available(s);
-      const l = await get<Lease>(s('leases'), this.slot);
-      assert(l?.owner === this.owner && l.fence === this.fence && l.until > Date.now(), 'STALE_WRITER');
-      s('leases').delete(this.slot);
-      s('meta').add(crypto.randomUUID(), ['redirect', this.slot]);
+  async info() {
+    return atomic(this.db, 'readonly', async (s) => {
+      await this.check(s);
+      return this.current(s);
     });
   }
-  async abandonStage() {
+  async archiveBranch() {
     await atomic(this.db, 'readwrite', async (s) => {
-      const m = s('meta'),
-        id = await get<string>(m, ['staging', this.slot]);
-      assert(id, 'NO_STAGING');
-      const lease = await get<Lease>(s('leases'), this.slot);
-      assert(!lease || lease.until <= Date.now() || lease.owner === this.reloading, 'READ_ONLY');
-      assert((await this.verify(s, id)).state.cp.revision === (await get(m, ['ack', id])), 'CONFLICT');
-      m.add(crypto.randomUUID(), ['redirect', this.slot]);
+      await this.check(s, true);
+      const old = await this.current(s);
+      assert(old);
+      s('meta').put(old, ['archive', this.slot]);
+      this.drop(s, old.state.cp.journeyId);
+      s('leases').delete(this.slot);
     });
   }
   async reserve() {
-    const fence = await atomic(this.db, 'readwrite', async (s) => {
-      const l = await get<Lease>(s('leases'), this.slot);
-      const fence = (l?.fence ?? 0) + 1;
-      s('leases').put({ fence, owner: this.owner, until: Date.now() + lifespan }, this.slot);
-      return fence;
-    });
-    this.fence = fence;
-    this.reloading = this.owner;
-    sessionStorage.setItem(this.slot, this.owner);
-  }
-  async staged() {
-    return atomic(this.db, 'readonly', (s) => get<string>(s('meta'), ['staging', this.slot]));
-  }
-  async publish(id: string, n: number, v: number, cursor: number, digest: string) {
-    // WebCrypto cannot be awaited in an open IDB write transaction.
-    const expected = await atomic(this.db, 'readonly', async (s) =>
-      canonical((await this.verify(s, id)).state),
-    );
-    assert((await sha256Text(expected)) === digest, 'REMOTE_STATE_MISMATCH');
     await atomic(this.db, 'readwrite', async (s) => {
-      const m = s('meta');
-      assert(!(await get(m, ['redirect', this.slot])), 'STALE_WRITER');
-      const lease = await get<Lease>(s('leases'), this.slot);
-      assert(!lease || lease.until <= Date.now() || lease.owner === this.reloading, 'READ_ONLY');
-      assert((await get(m, ['staging', this.slot])) === id, 'CONFLICT');
-      const h = await this.verify(s, id);
-      assert(
-        canonical(h.state) === expected &&
-          h.state.cp.storyCursor === cursor &&
-          h.state.cp.revision === n &&
-          (await get(m, ['ack', id])) === n,
-        'CONFLICT',
+      const l = await get<Lease>(s('leases'), this.slot);
+      s('leases').put(
+        { owner: this.owner, fence: (l?.fence ?? 0) + 1, until: Date.now() + lifespan },
+        this.slot,
       );
-      m.put(id, this.slot);
-      m.put(v, ['server', id]);
-      m.delete(['staging', this.slot]);
     });
   }
   async claim(policy: Policy, take = false, start?: number) {
     const result = await atomic(this.db, 'readwrite', async (s) => {
+      await this.check(s, !take);
       const lease = await get<Lease>(s('leases'), this.slot);
-      await this.available(s);
-      const existing = await get<string>(s('meta'), this.slot);
-      const busy = lease && lease.until > Date.now() && lease.owner !== this.owner;
       if (start !== undefined)
         assert(
-          lease?.owner === this.owner &&
-            lease.fence === this.fence &&
-            lease.until > Date.now() &&
-            existing === this.id,
+          lease?.owner === this.owner && lease?.fence === this.fence && lease.until > Date.now(),
           'STALE_WRITER',
         );
-      if (busy && !take && lease.owner !== this.reloading) throw Error('READ_ONLY');
-      const fence = (lease?.fence ?? 0) + 1;
-      const id = start === undefined && existing ? existing : crypto.randomUUID();
-      let head: Head;
-      if (existing === id) head = await this.verify(s, id);
-      else {
-        const state = initial(this.book, policy, id, crypto.randomUUID(), start ?? 0);
-        head = { state, ids: [], exposureIds: [] };
-        s('meta').add(state, ['seed', id]);
-        if (existing) s('meta').put(existing, ['parent', id]);
-        s('policies').add(policy, [id, policy.id, policy.revision]);
-        if (start !== undefined)
-          s('meta').add({ kind: 'SEEK_EXPLICIT', parent: existing, start }, 'fork:' + id);
+      const old = await this.current(s),
+        h = old?.h ?? empty(),
+        restore = !!old && start === undefined;
+      const state = restore
+        ? old!.state
+        : initial(this.book, policy, crypto.randomUUID(), crypto.randomUUID(), start ?? 0);
+      if (old && !restore) {
+        this.drop(s, old.state.cp.journeyId);
+        h.dirty = !!this.account;
+        h.urgent = true;
+        h.ack = 0;
       }
-      head.state.cp.writerFence = fence;
-      s('sessions').put(head.state, id);
-      s('heads').put(head, id);
-      s('meta').put(id, this.slot);
-      s('leases').put({ fence, owner: this.owner, until: Date.now() + lifespan }, this.slot);
-      return { state: head.state, restore: existing === id };
+      const fence = (lease?.fence ?? 0) + 1;
+      state.cp.writerFence = fence;
+      s('leases').put({ owner: this.owner, fence, until: Date.now() + lifespan }, this.slot);
+      this.save(s, state, h);
+      return { state, restore };
     });
+    delete this.buffered;
     sessionStorage.setItem(this.slot, this.owner);
     this.reloading = null;
-    this.fence = result.state.cp.writerFence;
     this.id = result.state.cp.journeyId;
+    this.fence = result.state.cp.writerFence;
     return result;
   }
   async renew(release = false) {
@@ -364,184 +293,123 @@ export class Library implements SessionStore {
       ['leases'],
     );
   }
+  private buffered?: { state: Session; delta: Totals; base: number };
+  private savedAt = 0;
   async commit(tx: SessionTransaction): Promise<CommitResult> {
+    const defer =
+      tx.input.kind === 'media' &&
+      tx.input.event.kind === 'progress' &&
+      tx.state.proofs.length > 0 &&
+      performance.now() - this.savedAt < 1900;
     try {
-      return await atomic(this.db, 'readwrite', async (s) => {
-        const id = this.id;
-        const valid = (l?: Lease) =>
-          l &&
-          l.until > Date.now() &&
-          l.owner === this.owner &&
-          l.fence === this.fence &&
-          l.fence === tx.writerFence;
-        const lease = await get<Lease>(s('leases'), this.slot);
-        if (!valid(lease)) return { kind: 'conflict', reason: 'STALE_WRITER' };
-        const h = await this.verify(s, id),
-          c = h.state.cp;
-        if (c.revision !== tx.expectedRevision || c.writerFence !== tx.writerFence)
+      return await atomic(this.db, defer ? 'readonly' : 'readwrite', async (s) => {
+        const l = await get<Lease>(s('leases'), this.slot);
+        if (
+          !l ||
+          l.owner !== this.owner ||
+          l.until <= Date.now() ||
+          l.fence !== tx.writerFence ||
+          l.fence !== this.fence
+        )
+          return { kind: 'conflict', reason: 'STALE_WRITER' };
+        const old = await this.current(s);
+        if (
+          !old ||
+          old.state.cp.journeyId !== this.id ||
+          old.state.cp.revision !== (this.buffered?.base ?? tx.expectedRevision) ||
+          (this.buffered && this.buffered.state.cp.revision !== tx.expectedRevision)
+        )
           return { kind: 'conflict', reason: 'CAS_CONFLICT' };
         assert(
-          canonical(prepareTransaction(this.book, h.state, tx.input, this.device).row) === canonical(tx),
+          canonical(
+            prepareTransaction(this.book, this.buffered?.state ?? old.state, tx.input, this.device).row,
+          ) === canonical(tx),
           'INVALID_TRANSACTION',
         );
-        const policy =
-          tx.input.kind === 'policy_request' ? tx.input.request.policy : tx.state.cp.activePolicy;
-        const key = [id, policy.id, policy.revision];
-        const saved = await get<Policy>(s('policies'), key);
-        if (saved) assert(canonical(saved) === canonical(policy), 'POLICY_VERSION_CONFLICT');
-        else s('policies').add(policy, key);
-        assert(valid(lease), 'STALE_WRITER');
-        this.append(s, h, tx, true);
+        const h = old.h;
+        const delta: Totals = (this.buffered?.delta.slice() as Totals) ?? [0, 0, 0];
+        for (const x of tx.exposures)
+          delta[x.role === 'target_full' ? 0 : x.role === 'native_full' ? 1 : 2] += x.effectiveWallMs;
+        const state = tx.state;
+        if (state.proofs.length && state.cp.focus) {
+          let expected = state.prefix?.expected ?? 0,
+            wall = state.prefix?.wall ?? 0;
+          for (const x of state.proofs) {
+            expected += (x.exposure.endMs - x.exposure.startMs) / x.rate;
+            wall += x.exposure.effectiveWallMs;
+          }
+          state.prefix = { expected, wall, to: state.cp.focus.confirmedMediaMs };
+          state.evidence = [];
+          state.proofs = [];
+          assert(validateSession(state, this.book));
+        }
+        if (defer) {
+          this.buffered = { state, delta, base: old.state.cp.revision };
+          return { kind: 'committed', revision: state.cp.revision };
+        }
+        delete this.buffered;
+        this.savedAt = performance.now();
+        h.counters = h.counters.map((n, i) => n + delta[i]!) as Totals;
+        totals(h.counters);
+        if (this.account && tx.input.kind !== 'restore') {
+          h.dirty = true;
+          h.urgent ||= !['media', 'elapsed'].includes(tx.input.kind) || tx.state.cp.status === 'finished';
+        }
+        this.save(s, tx.state, h);
         return { kind: 'committed', revision: tx.state.cp.revision };
       });
     } catch (e) {
       return { kind: 'unavailable', reason: String(e) };
     }
   }
-
-  private append(s: Stores, h: Head, tx: SessionTransaction, pending: boolean) {
-    const id = tx.state.cp.journeyId;
-    for (const e of tx.events) s('events').add(e, [id, e.eventId]);
-    for (const x of tx.exposures) s('exposures').add(x, [id, x.id]);
-    for (const x of tx.ledger) {
-      s('stories').add(x, [id, x.id]);
-      h.last = x;
-    }
-    s('operations').add(tx.operation, [tx.operation.deviceId, id, tx.operation.localSequence]);
-    s('payloads').add(tx.payload, tx.payload.id);
-    s('meta').add(tx.operation.deviceId, ['producer', id, tx.operation.localSequence]);
-    if (pending) s('outbox').add(tx.operation, tx.operation.operationId);
-    s('sessions').put(tx.state, id);
-    s('heads').put(
-      {
-        ...h,
-        state: tx.state,
-        operation: tx.operation,
-        ids: tx.events.map((x) => x.eventId),
-        exposureIds: tx.exposures.map((x) => x.id),
-      },
-      id,
-    );
+  stamp(state: Session) {
+    return pack(state, this.b, this.edition, this.media);
   }
-  close() {
-    this.db.close();
-  }
-  async info(journey?: string) {
-    return atomic(this.db, 'readonly', async (s) => {
-      const m = s('meta'),
-        id = journey ?? (await get<string>(m, this.slot));
-      if (!id) return;
-      const h = await this.verify(s, id);
-      return {
-        id,
-        n: h.state.cp.revision,
-        ack: (await get<number>(m, ['ack', id])) ?? 0,
-        v: (await get<number>(m, ['server', id])) ?? 0,
-        parent: await get<string>(m, ['parent', id]),
-        parentV: await get<number>(m, ['server', (await get<string>(m, ['parent', id])) ?? '']),
+  async batch(force: boolean) {
+    return atomic(this.db, 'readwrite', async (s) => {
+      await this.check(s);
+      const old = await this.current(s);
+      if (!old?.h.dirty) return;
+      const { state, h } = old;
+      if (h.sending) return h.sending;
+      if (!force && !h.urgent) return;
+      h.sending = {
+        key: crypto.randomUUID(),
+        v: h.v,
+        b: this.b,
+        stamp: this.stamp(state),
+        delta: h.counters,
       };
+      h.counters = [0, 0, 0];
+      h.urgent = false;
+      h.ack = state.cp.revision;
+      this.save(s, state, h);
+      return h.sending;
     });
   }
-  async batch(id: string, from: number, guest = false): Promise<Page> {
-    return atomic(this.db, guest ? 'readonly' : 'readwrite', async (s) => {
-      await this.available(s);
-      const m = s('meta'),
-        h = await this.verify(s, id);
-      let seed = await get<Session>(m, ['seed', id]);
-      if (!seed) {
-        // Pre-account guest databases have no seed record.
-        const ev = await get<SessionTransaction['events'][number]>(s('events'), [id, canonical([id, 1, 1])]);
-        const policies = await new Promise<Policy[]>((ok, no) => {
-          const r = s('policies').getAll(IDBKeyRange.bound([id], [id, []]));
-          r.onsuccess = () => ok(r.result);
-          r.onerror = () => no(r.error);
-        });
-        seed = initial(
-          this.book,
-          policies.sort((x, y) => x.revision - y.revision)[0]!,
-          id,
-          ev?.runId ?? h.state.cp.runId,
-          h.state.cp.journeyStart,
-        );
-      }
-      const facts: Fact[] = [];
-      // A lost response must retry the exact page even if playback continued.
-      const key = ['inflight', id, from];
-      const max = Math.min(from + 48, h.state.cp.revision);
-      const end = guest ? max : ((await get<number>(m, key)) ?? max);
-      assert(Number.isSafeInteger(end) && end >= from && end <= max);
-      if (!guest && end > from) m.put(end, key);
-      for (let n = from + 1; n <= end; n++) {
-        const d = (await get<string>(m, ['producer', id, n])) ?? this.device;
-        const operation = await get<Fact['operation']>(s('operations'), [d, id, n]);
-        assert(operation);
-        const payload = await get<Fact['payload']>(s('payloads'), operation.payloadRef);
-        assert(payload);
-        facts.push({ operation, payload });
-      }
-      return { seed, from, facts, guest };
-    });
-  }
-  async ack(page: Page, v: number) {
+  async ack(key: string, v: number) {
     await atomic(this.db, 'readwrite', async (s) => {
-      await this.available(s);
-      const id = page.seed.cp.journeyId,
-        m = s('meta'),
-        end = page.from + page.facts.length;
-      assert(Number.isSafeInteger(v) && v > 0);
-      if (((await get<number>(m, ['ack', id])) ?? 0) > end) return;
-      m.delete(['inflight', id, page.from]);
-      for (const f of page.facts) s('outbox').delete(f.operation.operationId);
-      m.put(end, ['ack', id]);
-      m.put(v, ['server', id]);
+      await this.check(s);
+      const old = await this.current(s);
+      assert(old);
+      const { h, state } = old;
+      if (!h.sending || h.sending.key !== key) return;
+      assert(v === h.v + 1);
+      h.v = v;
+      h.dirty = h.ack !== state.cp.revision || h.sending.stamp.j !== state.cp.journeyId;
+      delete h.sending;
+      this.save(s, state, h);
     });
   }
-  async ingest(page: Page, v: number, parent?: string) {
+  async install(stamp: Stamp, v: number) {
+    uint(v);
+    const state = resumeStamp(this.book, stamp, this.b, this.edition, this.media, crypto.randomUUID());
     await atomic(this.db, 'readwrite', async (s) => {
-      const m = s('meta'),
-        id = page.seed.cp.journeyId,
-        old = await get<string>(m, this.slot);
-      assert(!(await get(m, ['redirect', this.slot])), 'STALE_WRITER');
-      const lease = await get<Lease>(s('leases'), this.slot);
-      assert(!lease || lease.until <= Date.now() || lease.owner === this.reloading, 'READ_ONLY');
-      const stage = await get(m, ['staging', this.slot]);
-      assert(!stage || stage === id, 'CONFLICT');
-      m.put(id, ['staging', this.slot]);
-      assert(!old || old === id || old === parent || stage === id, 'CONFLICT');
-      if (old && old !== id) {
-        const previous = await this.verify(s, old);
-        assert(previous.state.cp.revision === ((await get<number>(m, ['ack', old])) ?? 0), 'CONFLICT');
-      }
-      let h: Head;
-      if (!page.from) {
-        assert(!(await get(s('sessions'), id)), 'CONFLICT');
-        const state = seedFor(this.book, page.seed);
-        h = { state, ids: [], exposureIds: [] };
-        m.add(state, ['seed', id]);
-
-        const p = state.cp.activePolicy;
-        s('policies').add(p, [id, p.id, p.revision]);
-        s('sessions').add(state, id);
-        s('heads').add(h, id);
-      } else {
-        h = await this.verify(s, id);
-        assert(canonical(await get(m, ['seed', id])) === canonical(page.seed), 'CONFLICT');
-        assert(h.state.cp.revision === page.from && (await get(m, ['ack', id])) === page.from, 'CONFLICT');
-      }
-      for (const f of page.facts) {
-        const row = reproduce(this.book, h.state, f);
-        if (row.input.kind === 'policy_request') {
-          const p = row.input.request.policy,
-            k = [id, p.id, p.revision],
-            old = await get(s('policies'), k);
-          assert(!old || canonical(old) === canonical(p));
-          s('policies').put(p, k);
-        }
-        this.append(s, h, row, false);
-        h.state = row.state;
-      }
-      m.put(h.state.cp.revision, ['ack', id]);
-      m.put(v, ['server', id]);
+      await this.check(s, true);
+      const old = await this.current(s);
+      if (old?.h.dirty || (old && old.h.v > v)) throw Error('CONFLICT');
+      if (old) this.drop(s, old.state.cp.journeyId);
+      this.save(s, state, { ...empty(), v });
     });
   }
 }

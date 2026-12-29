@@ -4,7 +4,7 @@ import session from 'express-session';
 import { rateLimit } from 'express-rate-limit';
 import { randomUUID, randomBytes, scrypt, timingSafeEqual, createHash } from 'node:crypto';
 import { transaction, migrate, requireValid as check, type DB } from './schema.ts';
-import { compile } from '@glottoflux/core';
+import { safePolicy, identity } from '@glottoflux/contracts';
 import { canonical } from '@glottoflux/contracts';
 
 export interface MailPort {
@@ -177,8 +177,8 @@ app.post('/api/:action', (req, res) => {
     return;
   }
   const x = req.body;
-  check(x.version === 1);
-  const send = (data: unknown) => res.json({ version: 1, account: a, data });
+  check(x.version === 2);
+  const send = (data: unknown) => res.json({ version: 2, account: a, data });
   switch (req.params.action) {
     case 'profile':
       return send({
@@ -188,14 +188,15 @@ app.post('/api/:action', (req, res) => {
           .prepare('select handle,device,expires from sessions where a=? and expires>?')
           .all(a, Date.now()),
         books: db
-          .prepare('select b,j,v,cursor,rev as n,state from books join journeys using(a,j,b) where a=?')
-          .all(a)
-          .map(({ state, ...row }) => ({ ...row, sessionDigest: 'sha256:' + digest(String(state)) })),
+          .prepare(
+            "select b,v,json_extract(data,'$.cursor') cursor,json_extract(data,'$.edition') edition,counters from stamps where a=?",
+          )
+          .all(a),
         settings: db.prepare('select scope,max(v) as v,data from settings where a=? group by scope').all(a),
       });
     case 'setting': {
       check(
-        ['F-A', 'F-B', 'default', 'language', 'target', 'native'].includes(x.scope) &&
+        (identity(x.scope) || ['default', 'language', 'target', 'native'].includes(x.scope)) &&
           Number.isSafeInteger(x.v) &&
           x.v >= 0,
       );
@@ -206,7 +207,7 @@ app.post('/api/:action', (req, res) => {
             x.value.length <= 35 &&
             Intl.getCanonicalLocales(x.value).length === 1,
         );
-      } else compile(x.value);
+      } else safePolicy(x.value);
       const text = canonical(x.value);
       check(text.length < 65536);
       return send(
@@ -216,7 +217,9 @@ app.post('/api/:action', (req, res) => {
             .get(a, x.scope);
           if (prev?.data === text) return prev.v;
           check((prev?.v ?? 0) === x.v, 'CONFLICT');
-          db.prepare('insert into settings values(?,?,?,?)').run(a, x.scope, x.v + 1, text);
+          db.prepare(
+            'insert into settings values(?,?,?,?) on conflict(a,scope) do update set v=excluded.v,data=excluded.data',
+          ).run(a, x.scope, x.v + 1, text);
           return x.v + 1;
         }),
       );
@@ -226,11 +229,7 @@ app.post('/api/:action', (req, res) => {
       return send(exchange(db, a, req.params.action, x));
     case 'exportPage': {
       const { table, after } = x;
-      check(
-        ['settings', 'books', 'journeys', 'operations', 'facts'].includes(table) &&
-          Number.isSafeInteger(after) &&
-          after >= 0,
-      );
+      check(['settings', 'stamps'].includes(table) && Number.isSafeInteger(after) && after >= 0);
       const rows = db
         .prepare(
           'select rowid as position,* from ' + table + ' where a=? and rowid>? order by rowid limit 48',
@@ -239,13 +238,9 @@ app.post('/api/:action', (req, res) => {
       return send(rows);
     }
     case 'export':
-      if (db.prepare('select 1 from operations where a=? limit 1 offset 500').get(a)) {
-        res.sendStatus(413);
-        return;
-      }
       return send(
         Object.fromEntries(
-          ['settings', 'books', 'journeys', 'operations', 'facts']
+          ['settings', 'stamps']
             .map((k) => [k, db.prepare('select * from ' + k + ' where a=?').all(a)])
             .concat([
               ['account', db.prepare('select a,name from accounts where a=?').all(a)],

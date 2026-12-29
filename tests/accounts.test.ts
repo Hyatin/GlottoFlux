@@ -5,7 +5,7 @@ import { migrate } from '../apps/api/schema.ts';
 import { exchange } from '../apps/api/sync.ts';
 import { prepareTransaction, reproduce, type Page } from '@glottoflux/application';
 import { initial } from '@glottoflux/core';
-import type { Book, Policy } from '@glottoflux/contracts';
+import { pack, type Book, type Policy } from '@glottoflux/contracts';
 import data from '../apps/web/public/F-A/book.json';
 const book = data.manifest as Book;
 const p: Policy = {
@@ -41,23 +41,22 @@ test('A10 A15 preserve original producer and regenerate suspended attempt', () =
   expect(reproduce(book, first.state, page.facts[1]!)).toEqual(next);
   expect(reproduce(book, page.seed, page.facts[0]!)).toEqual(first);
 });
-test('A05 A12 A13 A19 unpublished import retries atomically after damaged second page', () => {
+test('A05 A12 A13 A19 atomic latest stamp retries and corruption', () => {
   const db = migrate(':memory:');
   db.exec("insert into accounts values('a','u','s','h')");
-  const { page } = example();
-  const x = { b: 'F-A', v: 0, from: 0, total: 2, page: { ...page, facts: page.facts.slice(0, 1) } };
+  const stamp = pack(example().next.state, 'F-A', book.content.id, book.content.id);
+  const x = { b: 'F-A', version: 2, v: 0, key: randomUUID(), stamp, delta: [10, 0, 0] };
   const push = () => exchange(db, 'a', 'push', x);
-  expect(push()).toEqual(push());
-  x.page.from = 1;
-  x.page.facts = structuredClone(page.facts.slice(1));
-  x.page.facts[0]!.operation = { ...x.page.facts[0]!.operation, deviceId: 'tampered' };
+  db.exec("CREATE TRIGGER broken BEFORE INSERT ON stamps BEGIN SELECT RAISE(ABORT,'fault');END");
   expect(push).toThrow();
-  expect(db.prepare('select * from books').all()).toHaveLength(0);
-  x.page.facts = page.facts.slice(1);
+  expect(db.prepare('select * from stamps').all()).toHaveLength(0);
+  db.exec('drop trigger broken');
   expect(push()).toEqual(push());
-  expect(db.prepare('select * from operations').all()).toHaveLength(2);
-  db.exec("update journeys set state='{}'");
-  expect(() => exchange(db, 'a', 'pull', { ...x, v: 1 })).toThrow();
+  x.delta[0] = 11;
+  expect(push).toThrow();
+  expect(db.prepare('select * from stamps').all()).toHaveLength(1);
+  db.exec("update stamps set data='{}'");
+  expect(() => exchange(db, 'a', 'pull', { version: 2, b: x.b })).toThrow();
   db.close();
 });
 test('A19 schema migration reopens and rejects unknown versions', () => {

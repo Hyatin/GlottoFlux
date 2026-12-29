@@ -28,6 +28,7 @@ export type Session = {
   intent: number;
   evidence: string[];
   proofs: { event: DomainEvent; exposure: Exposure; rate: number }[];
+  prefix?:{to:number,expected:number,wall:number};
   started: boolean;
   buffering?: boolean;
   deviationMs?: number;
@@ -101,7 +102,7 @@ export function validateSession(value: unknown, b: Book): value is Session {
       'intent',
       'evidence',
       'proofs',
-      'started',
+      'started','prefix',
       'buffering',
       'deviationMs',
       'boundaryBlocked',
@@ -166,7 +167,7 @@ export function validateSession(value: unknown, b: Book): value is Session {
         !['paused', 'blocked'].includes(c.status))
     )
       return false;
-    if (!f) return !s.evidence.length && (!x || s.resumeAt !== undefined);
+    if (!f) return !s.prefix && !s.evidence.length && (!x || s.resumeAt !== undefined);
     const j = f.job,
       a = j.slice,
       p = c.activePolicy;
@@ -201,6 +202,11 @@ export function validateSession(value: unknown, b: Book): value is Session {
       return false;
     let at = a.startMs,
       last = 0;
+    if(s.prefix){
+      const {to,expected,wall}=s.prefix;
+      if(!uint(to)||to<=at||to>=a.endMs||!uint(wall)||!Number.isFinite(expected)||expected<(to-at)/2.5||expected>(to-at)*2||Math.abs(expected-wall)>2+expected*.05)return false;
+      at=to;
+    }
     for (const [i, { event, exposure, rate }] of s.proofs.entries()) {
       const e = event.evidence;
       if (

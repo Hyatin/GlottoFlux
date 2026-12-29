@@ -43,3 +43,4 @@ export interface PlaybackController {
 }
 export * from './memory.ts';
 export * from './transfer.ts';
+export * from './resume.ts'

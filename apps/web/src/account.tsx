@@ -219,14 +219,14 @@ export function Account({ t, status, book }: { t: T; status: string; book: Book 
                     const a = document.createElement('a');
                     a.download = 'GlottoFlux.json';
                     const chunks: string[] = [
-                      '{"version":1,"account":' +
+                      '{"version":2,"account":' +
                         JSON.stringify(account) +
                         ',"name":' +
                         JSON.stringify(profile?.name) +
                         ',"devices":' +
                         JSON.stringify(profile?.devices),
                     ];
-                    for (const table of ['settings', 'books', 'journeys', 'operations', 'facts']) {
+                    for (const table of ['settings','stamps']) {
                       chunks.push(',"' + table + '":[');
                       let after = 0;
                       for (;;) {

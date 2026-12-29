@@ -118,7 +118,7 @@ export function reduce(b: Book, old: Session, input: Input) {
       x.cycleIndex !== f.job.cycleIndex ||
       x.repeatIndex !== f.job.repeatIndex ||
       canonical(x.range) !== canonical(f.job.groupRange) ||
-      (f.confirmedMediaMs > f.job.slice.startMs && !state.evidence.length)
+      (f.confirmedMediaMs > f.job.slice.startMs && !state.evidence.length && !state.prefix)
     )
       throw new Block('INCONSISTENT_FOCUS');
     const step = c.activePolicy.steps[x.stepIndex]!;
@@ -230,8 +230,8 @@ export function reduce(b: Book, old: Session, input: Input) {
     delete c.focus;
     delete c.cycle;
     const evidence = state.evidence,
-      proofs = state.proofs;
-    state.proofs = [];
+      proofs = state.proofs, prefix=state.prefix;
+    state.proofs = []; delete state.prefix;
     state.evidence = [];
     if (!range) {
       c.status = 'finished';
@@ -250,7 +250,7 @@ export function reduce(b: Book, old: Session, input: Input) {
       ) {
         c.focus = { ...next, confirmedMediaMs: prior.confirmedMediaMs };
         state.evidence = evidence;
-        state.proofs = proofs;
+        state.proofs = proofs; if(prefix)state.prefix=prefix;
       } else record('SAFE_REPLAY');
     }
     if (unit) wait('unit');
@@ -447,7 +447,7 @@ export function reduce(b: Book, old: Session, input: Input) {
       delete state.resumeAt;
       delete state.boundaryBlocked;
       state.evidence = [];
-      state.proofs = [];
+      state.proofs = []; delete state.prefix;
       disposition({ contentVersionId: v, start: c.storyCursor, end: input.ordinal }, 'explicit_skip', []);
       group();
       break;
@@ -491,8 +491,8 @@ export function reduce(b: Book, old: Session, input: Input) {
       )
         throw new Block('INVALID_EVIDENCE');
       // Bound cumulative rounding error as well as each sample.
-      let expected = (e.toMs - e.fromMs) / j.rate,
-        observed = e.effectiveWallMs;
+      let expected = (state.prefix?.expected??0)+(e.toMs - e.fromMs) / j.rate,
+        observed = (state.prefix?.wall??0)+e.effectiveWallMs;
       for (const proof of state.proofs) {
         expected += (proof.exposure.endMs - proof.exposure.startMs) / proof.rate;
         observed += proof.exposure.effectiveWallMs;
@@ -529,7 +529,7 @@ export function reduce(b: Book, old: Session, input: Input) {
             state.evidence,
           );
         state.evidence = [];
-        state.proofs = [];
+        state.proofs = []; delete state.prefix;
         advance(a.range.end);
       }
       break;

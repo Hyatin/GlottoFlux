@@ -1,10 +1,10 @@
 import { loadSpeechBook } from '@glottoflux/adapters';
 import { type Policy } from '@glottoflux/contracts';
-import { type Page } from '@glottoflux/application';
+import { type Stamp } from '@glottoflux/contracts';
 import { Library, browserDevice, erase } from './database.ts';
 import { compile } from '@glottoflux/core';
 
-type Head = { sessionDigest: string; b: string; j: string; v: number; cursor: number; n: number };
+type Head = { b: string; edition: string; v: number; cursor: number; counters: string };
 type Profile = {
   name: string;
   handle: string;
@@ -33,13 +33,13 @@ export async function api<T>(action: string, body: object = {}): Promise<T> {
   const response = await fetch('/api/' + action, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Tab': tab, 'X-Account': account },
-    body: JSON.stringify({ ...body, version: 1 }),
+    body: JSON.stringify({ ...body, version: 2 }),
     signal: AbortSignal.timeout(8000),
   });
   if (response.status === 401 && account) leave();
   if (!response.ok) throw Error(response.status === 409 ? 'CONFLICT' : 'HTTP ' + response.status);
   const x = await response.json();
-  if (x.version !== 1 || x.account !== account) throw Error('IDENTITY');
+  if (x.version !== 2 || x.account !== account) throw Error('IDENTITY');
   return x.data;
 }
 export async function auth(action: string, name: string, password: string) {
@@ -81,136 +81,56 @@ export async function save(scope: string, value: Policy | string) {
   await api('setting', { scope, value, v });
   await refresh();
 }
-async function send(b: string, page: Page, v: number, extra = {}) {
-  const ack = await api<{ n: number; tip: number; v: number }>('push', { b, page, v, ...extra });
-  if (
-    ack.n !== page.from + page.facts.length ||
-    (!page.guest && ack.tip !== ack.n) ||
-    !Number.isSafeInteger(ack.v) ||
-    ack.v < (page.guest ? 0 : 1)
-  )
-    throw Error('CONFLICT');
-  return ack;
-}
 export async function migrateGuest(book: Library['book']) {
   const guest = await Library.connect(book);
-  const info = await guest.info();
-  if (!info) throw Error('EMPTY');
-  let n = 0,
-    v = 0;
-  const b = book.context.bookId;
-  const remote = (await refresh()).books.find((h) => h.b === b);
-  if (remote && remote.j !== info.id) throw Error('CONFLICT');
-  if (remote) return 'IMPORTED';
-  if (!info.n) throw Error('EMPTY');
-  while (n < info.n) {
-    const page = await guest.batch(info.id, n, true);
-    page.facts = page.facts.slice(0, info.n - n);
-    if (!page.facts.length) throw Error('INCOMPLETE');
-    const ack = await send(b, page, v, { total: info.n });
-    n = ack.n;
-    v = ack.v;
+  try {
+    const info = await guest.info();
+    if (!info || !info.state.cp.revision) throw Error('EMPTY');
+    const b = guest.b;
+    const remote = await api<{ stamp?: Stamp }>('pull', { b });
+    if (remote.stamp && remote.stamp.j !== info.state.cp.journeyId) throw Error('CONFLICT');
+    if (!remote.stamp)
+      await api('push', {
+        b,
+        key: crypto.randomUUID(),
+        v: 0,
+        stamp: guest.stamp(info.state),
+        delta: info.h.counters,
+      });
+    location.reload();
+  } finally {
+    guest.close();
   }
-  location.reload();
+}
+export const delivery = new Map<string, string>();
+async function upload(lib: Library, force: boolean) {
+  if (!account || lib.account !== account) throw Error('IDENTITY');
+  const packet = await lib.batch(force);
+  if (packet) {
+    const { v } = await api<{ v: number }>('push', packet);
+    await lib.ack(packet.key, v);
+  }
 }
 export async function pull(lib: Library) {
   if (!account || lib.account !== account) throw Error('IDENTITY');
-  const stage = await lib.staged();
-  const b = lib.book.context.bookId,
-    remote = profile!.books.find((x) => x.b === b);
-  if (stage && remote?.j !== stage) throw Error('RECOVERY_CONFLICT');
-  if (!remote) return;
-  const local = await lib.info(stage);
-  let from = local?.n ?? 0;
-  if (local && local.id !== remote.j) {
-    if (local.parent === remote.j) {
-      await sync(lib);
-      return;
-    }
-    if (local.n !== 0 && local.ack !== local.n) throw Error('CONFLICT');
-    from = 0;
-  }
-  if (local && local.id === remote.j && local.ack < local.n) {
-    await sync(lib);
+  const local = await lib.info();
+  if (local?.h.dirty) {
+    await upload(lib, true);
     return;
   }
-  if (from > remote.n || !Number.isSafeInteger(remote.n)) throw Error('CONFLICT');
-  if (!stage && local?.id === remote.j && local.ack === remote.n && local.v !== remote.v)
-    throw Error('CONFLICT');
-  while (from < remote.n || (!from && (!local || local.id !== remote.j))) {
-    const { page, n, v } = await api<{ page: Page; n: number; v: number }>('pull', { b, from, v: remote.v });
-    if (
-      v !== remote.v ||
-      n !== remote.n ||
-      page.from !== from ||
-      page.seed.cp.journeyId !== remote.j ||
-      (!page.facts.length && n !== 0) ||
-      page.facts.length > 48 ||
-      from + page.facts.length > n
-    )
-      throw Error('CONFLICT');
-    await lib.ingest(page, v, local?.id);
-    if (!n) break;
-    from += page.facts.length;
-  }
-  if (await lib.staged()) {
-    const last = (await refresh()).books.find((x) => x.b === b);
-    if (
-      !last ||
-      last.v !== remote.v ||
-      last.j !== remote.j ||
-      last.n !== remote.n ||
-      last.cursor !== remote.cursor
-    )
-      throw Error('RECOVERY_CONFLICT');
-    await lib.publish(last.j, last.n, last.v, last.cursor, last.sessionDigest);
-  }
+  const head = profile?.books.find((x) => x.b === lib.b);
+  if (!head || local?.h.v === head.v) return;
+  const remote = await api<{ stamp: Stamp; v: number }>('pull', { b: lib.b });
+  if (remote.v < head.v) throw Error('CONFLICT');
+  await lib.install(remote.stamp, remote.v);
 }
-async function upload(lib: Library, id?: string, budget = { left: 4 }) {
-  if (!budget.left) return false;
-
-  const b = lib.book.context.bookId;
-  let h = await lib.info(id);
-  if (!h || (h.v && h.ack === h.n) || (!h.n && !h.parent)) return true;
-  if (!h.v && h.parent) {
-    if (!(await upload(lib, h.parent, budget))) return false;
-    h = (await lib.info(h.id))!;
-  }
-  if (!h.n && !h.v) {
-    if (!budget.left--) return false;
-    const page = await lib.batch(h.id, 0);
-    const ack = await send(b, page, 0, { parent: h.parent, parentV: h.parentV });
-    await lib.ack(page, ack.v);
-    return true;
-  }
-  let n = h.ack,
-    v = h.v;
-  while (n < h.n) {
-    if (!budget.left--) return false;
-    const page = await lib.batch(h.id, n);
-    const ack = await send(b, page, v, { parent: h.parent, parentV: h.parentV });
-    await lib.ack(page, ack.v);
-    n = ack.n;
-    v = ack.v;
-  }
-  return true;
-}
-
-export async function sync(lib: Library) {
-  if (!account || lib.account !== account) throw Error('IDENTITY');
-  if (await lib.staged()) throw Error('RECOVERY_INCOMPLETE');
-  await upload(lib);
-}
-
-export const delivery = new Map<string, string>();
+let tick = 0;
 export async function flushShelf(active: Library, others: Map<string, Library>) {
-  for (const b of [
-    active.book.context.bookId,
-    ...['F-A', 'F-B'].filter((x) => x !== active.book.context.bookId),
-  ]) {
+  const force = tick++ % 6 === 0;
+  for (const b of new Set([active.b, 'F-A', 'F-B'])) {
     if (delivery.get(b) === 'conflict') continue;
     try {
-      let lib = b === active.book.context.bookId ? active : others.get(b);
+      let lib = b === active.b ? active : others.get(b);
       if (!lib) {
         const data = await loadSpeechBook(
           await (await fetch('/' + b + '/book.json', { signal: AbortSignal.timeout(5000) })).json(),
@@ -219,9 +139,8 @@ export async function flushShelf(active: Library, others: Map<string, Library>) 
         lib = await Library.connect(data.value.manifest, account, true);
         others.set(b, lib);
       }
-      await sync(lib);
-      const h = await lib.info();
-      delivery.set(b, !h || h.ack === h.n ? 'synced' : 'pending');
+      await upload(lib, force);
+      delivery.set(b, (await lib.info())?.h.dirty ? 'pending' : 'synced');
     } catch (e) {
       delivery.set(b, String(e).includes('CONFLICT') ? 'conflict' : 'retry');
     }

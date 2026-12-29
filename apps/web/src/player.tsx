@@ -809,28 +809,6 @@ function App() {
               {t('恢复中断 · 重新核验', 'Recovery interrupted · Retry')}
             </button>
           )}
-          {lib && error.includes('RECOVERY_CONFLICT') && (
-            <button
-              onClick={async () => {
-                if (
-                  confirm(
-                    t(
-                      '保留中断副本并从服务器重新开始恢复？',
-                      'Archive partial copy and start recovery again?',
-                    ),
-                  )
-                )
-                  try {
-                    await lib.abandonStage();
-                    location.reload();
-                  } catch (e) {
-                    warn(String(e));
-                  }
-              }}
-            >
-              {t('重新拉取远端', 'Restart from server')}
-            </button>
-          )}
           {lib && error.includes('READ_ONLY') && (
             <button
               className="apply"
@@ -900,7 +878,7 @@ function App() {
     if (
       !confirm(
         (fork
-          ? t('新建重听旅程，保留原记录。', 'Start a reread and keep history.')
+          ? t('覆盖本书当前进度？', 'Replace the current position?')
           : t('确认跳过未听范围？', 'Skip unheard range?')) +
           ' → A' +
           pad(to),

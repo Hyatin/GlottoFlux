@@ -2,7 +2,7 @@ import { chromium } from '@playwright/test';
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, statSync, readFileSync, rmSync, statfsSync } from 'node:fs';
+import { existsSync, mkdtempSync, statSync, readFileSync, rmSync, statfsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
 import assert from 'node:assert/strict';
@@ -12,6 +12,8 @@ const mode = process.argv[2],
   url = 'http://127.0.0.1:4395',
   password = randomUUID(),
   secret = randomUUID() + randomUUID();
+let uploadBytes = 0,
+  apiCalls = 0;
 let browser,
   server,
   db,
@@ -87,6 +89,12 @@ function monitor() {
 async function open(ctx, action) {
   p = await ctx.newPage();
   p.setDefaultTimeout(25000);
+  p.on('request', (r) => {
+    if (r.url().includes('/api/')) {
+      apiCalls++;
+      uploadBytes += r.postDataBuffer()?.length ?? 0;
+    }
+  });
   p.on('pageerror', () => errors++);
   p.on('response', (r) => {
     if (r.url().endsWith('/push')) {
@@ -190,7 +198,7 @@ async function read(check = false) {
       r.onsuccess = () => ok(r.result);
     });
     try {
-      const tx = db.transaction(['meta', 'sessions', 'stories', 'outbox']),
+      const tx = db.transaction(['meta', 'sessions', 'heads', 'outbox']),
         get = (r) =>
           new Promise((ok, no) => {
             r.onsuccess = () => ok(r.result);
@@ -200,28 +208,21 @@ async function read(check = false) {
       if (!state) return {};
       const cp = state.cp,
         id = cp.journeyId;
-      if (check) {
-        let cursor = 0;
-        for (const entry of (await get(tx.objectStore('stories').getAll())).sort(
-          (a, b) => a.range.start - b.range.start,
-        )) {
-          if (
-            entry.range.start !== cursor ||
-            entry.range.end <= cursor ||
-            !['full_target', 'full_native'].includes(entry.disposition)
-          )
-            throw Error('ledger');
-          cursor = entry.range.end;
-        }
-        if (cursor !== cp.storyCursor) throw Error('cursor');
-      }
+      const head = await get(tx.objectStore('heads').get(id));
+      if (check && JSON.parse(head.seal).cp.storyCursor !== cp.storyCursor) throw Error('seal');
       return {
         cp,
         started: state.started,
+        counts: check
+          ? await Promise.all(
+              ['sessions', 'heads', 'outbox', 'meta'].map((n) => get(tx.objectStore(n).count())),
+            )
+          : [],
+        localBytes: check ? new TextEncoder().encode(JSON.stringify([state, head])).length : 0,
         meter: window.meter,
         outbox: await get(tx.objectStore('outbox').count()),
-        ack: await get(tx.objectStore('meta').get(['ack', id])),
-        v: await get(tx.objectStore('meta').get(['server', id])),
+        ack: head.dirty ? head.ack : cp.revision,
+        v: head.v,
       };
     } finally {
       db.close();
@@ -300,6 +301,14 @@ async function sample(begin) {
     pushFailures,
     pushes,
     errors,
+    counts: s.counts,
+    localBytes: s.localBytes,
+    journals: ['-journal', '-wal', '-shm'].map((k) => (existsSync(file + k) ? statSync(file + k).size : 0)),
+    uploadBytes,
+    apiCalls,
+    stateBytes: Buffer.byteLength(JSON.stringify(c)),
+    stats: db.prepare('select count(*) records,length(data) bytes from stamps').get(),
+    freePages: db.prepare('pragma freelist_count').get().freelist_count,
     sqlite: statSync(file).size,
     sessions: db.prepare('select count(*) n from sessions').get().n,
     ...perf,
@@ -383,8 +392,7 @@ async function relay() {
     if (i % 5 === 0) await sample(begin);
     if (i === 49) {
       await p.close();
-      const row = JSON.parse(db.prepare('select state from journeys').get().state);
-      last = row.cp;
+      assert.equal(JSON.parse(db.prepare('select data from stamps').get().data).cursor, last.storyCursor);
     } else await logout();
     monitor();
     await sleep(Math.max(0, 6100 - (performance.now() - begin)));
