@@ -1,3 +1,4 @@
+import {leaf} from './validation.ts'
 import type {
   Checkpoint,
   ContentManifest,
@@ -162,8 +163,8 @@ export function validateSession(value: unknown, b: Book): value is Session {
       (!x ||
         f ||
         !uint(s.resumeAt) ||
-        s.resumeAt < x.range.start ||
-        s.resumeAt >= x.range.end ||
+        s.resumeAt < leaf(x).start ||
+        s.resumeAt >= leaf(x).end ||
         !['paused', 'blocked'].includes(c.status))
     )
       return false;
@@ -173,7 +174,7 @@ export function validateSession(value: unknown, b: Book): value is Session {
       p = c.activePolicy;
     if (
       (c.gap && f.confirmedMediaMs !== a.startMs) ||
-      (x && (x.sliceIndex === 0) !== (x.range.start === a.range.start)) ||
+      (x && (x.sliceIndex === 0) !== (leaf(x).start === a.range.start)) ||
       (j.primary && a.range.start > c.storyCursor)
     )
       return false;
@@ -181,7 +182,7 @@ export function validateSession(value: unknown, b: Book): value is Session {
       !x ||
       x.repeatIndex !== j.repeatIndex ||
       x.cycleIndex !== j.cycleIndex ||
-      canonical(x.range) !== canonical(j.groupRange) ||
+      canonical(leaf(x)) !== canonical(j.groupRange) ||
       p.steps[x.stepIndex]?.id !== j.stepId ||
       f.confirmedMediaMs >= a.endMs ||
       c.status === 'ready'
@@ -196,7 +197,7 @@ export function validateSession(value: unknown, b: Book): value is Session {
             p.steps.find((z) => z.selector.role === 'native_full')
           )?.id;
     if (
-      j.primary !== (primary === j.stepId && !x.repeatIndex && !x.cycleIndex) ||
+      j.primary !== (primary === j.stepId && !x.repeatIndex && !x.cycleIndex && !x.frames?.some(z=>z.cycle)) ||
       j.rate !== (step.rate ?? (step.selector.role === 'target_full' ? p.rates.target : p.rates.native))
     )
       return false;

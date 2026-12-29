@@ -1,3 +1,4 @@
+import {checkFrames} from './validation.ts'
 import type { Policy, Session, Checkpoint } from './index.ts';
 import { validatePolicy } from './validation.ts';
 import { canonical } from './session.ts';
@@ -34,7 +35,7 @@ export function safePolicy(p: Policy) {
     );
 }
 export type Stamp = {
-  schema: 1;
+  schema: 1|2;
   b: string;
   edition: string;
   media: string;
@@ -45,6 +46,7 @@ export type Stamp = {
   intent: number;
   pending?: { id: string; when: string; disposition: string; policy: Policy; prefix?: number };
   group?: {
+    frames?:import('./model.ts').Frame[];
     start: number;
     end: number;
     cycle: number;
@@ -62,7 +64,7 @@ export type Stamp = {
 export function checkStamp(x: Stamp) {
   only(x, 'schema b edition media j cursor active continuous intent pending group gap blocked');
   requireField(
-    x.schema === 1 &&
+    x.schema === (x.active.hierarchy||x.pending?.policy.hierarchy?2:1) &&
       identity(x.b) &&
       identity(x.edition) &&
       identity(x.media) &&
@@ -88,13 +90,16 @@ export function checkStamp(x: Stamp) {
   if (x.blocked !== undefined) requireField(x.blocked === true && x.pending);
   if (x.group !== undefined) {
     const g = x.group;
-    only(g, 'start end cycle step repeat slice at offset expected wall');
+    only(g, 'start end cycle step repeat slice at offset expected wall frames');
     uint(g.start, x.cursor);
     uint(g.end);
     uint(g.at, g.end - 1);
     uint(g.slice, g.end - g.start - 1);
     uint(g.cycle, x.active.cycleCount - 1);
     uint(g.step, x.active.steps.length - 1);
+    checkFrames(x.active,g.step,g,g.frames)
+    const leaf=g.frames?.at(-1)??g
+    requireField(g.at>=leaf.start&&g.at<leaf.end)
     uint(g.repeat, x.active.steps[g.step]!.count - 1);
     requireField(g.start < g.end && g.end >= x.cursor && g.at >= g.start);
     if (g.offset !== undefined) uint(g.offset);
@@ -125,7 +130,7 @@ export function pack(s: Session, b: string, edition: string, media: string): Sta
     p = c.pending,
     f = c.focus;
   const st: Stamp = {
-    schema: 1,
+    schema: c.activePolicy.hierarchy||p?.policy.hierarchy?2:1,
     b,
     edition,
     media,
@@ -146,6 +151,7 @@ export function pack(s: Session, b: string, edition: string, media: string): Sta
   if (s.boundaryBlocked) st.blocked = true;
   if (x) {
     st.group = {
+      ...(x.frames?{frames:x.frames}:{}),
       start: x.range.start,
       end: x.range.end,
       cycle: x.cycleIndex,

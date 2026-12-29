@@ -103,13 +103,31 @@ function step(x:unknown,p:string) {
   return {id:o.id as string,selector:s};
 }
 function policy(x:unknown,p:string) {
-  const o=rec(x,p,['id','revision','schemaVersion','grain','steps','cycleCount','rates','repeatGapMs','stepGapMs','cycleGapMs','unitGapMs','advancement']);
+  const o=rec(x,p,['id','revision','schemaVersion','grain','steps','cycleCount','rates','repeatGapMs','stepGapMs','cycleGapMs','unitGapMs','advancement','hierarchy']);
   id(o.id,p+'.id');int(o.revision,p+'.revision',1);version(o.schemaVersion,p+'.schemaVersion');grain(o.grain,p+'.grain');
   const steps=list(o.steps,p+'.steps',LIMITS.nodes).map((s,i)=>step(s,p+'.steps.'+i));
   if(!steps.length)fail('EMPTY_SEQUENCE',p+'.steps');unique(steps.map(s=>s.id),p+'.steps');
   // Partition + cycle Repeat + Sequence + per-step Repeat and Play.
   if(3+2*steps.length>LIMITS.nodes)fail('TREE_NODE_LIMIT',p+'.steps');
   int(o.cycleCount,p+'.cycleCount',1,LIMITS.repeat);
+  if(Object.hasOwn(o,'hierarchy')){
+    const h=rec(o.hierarchy,p,['version','layers']);version(h.version,p)
+    const layers=list(h.layers,p,63)
+    if(!layers.length||1+steps.length+layers.length>64)fail('LAYER_SIZE',p)
+    const stack:{hi:number,cycles:number}[]=[]
+    let previous=-1
+    for(const node of layers){
+      const a=rec(node,p,['lo','hi','grain','cycles','repeatGapMs','stepGapMs','cycleGapMs','unitGapMs'])
+      grain(a.grain,p)
+      const lo=int(a.lo,p,0,steps.length-1),hi=int(a.hi,p,lo+1,steps.length),cycles=int(a.cycles,p,1,100)
+      while(stack.length&&lo>=stack.at(-1)!.hi)stack.pop()
+      if(lo<previous||hi>(stack.at(-1)?.hi??steps.length)||stack.length>=3)fail('LAYER_RANGE',p)
+      previous=lo;stack.push({hi,cycles})
+      for(const k of ['repeatGapMs','stepGapMs','cycleGapMs','unitGapMs'])opt(a,k,(v,path)=>int(v,path,0,LIMITS.gapMs),p)
+    }
+    const plan=x as Policy
+    for(const [i,s] of plan.steps.entries())if(pathFor(plan,i).reduce((n,l)=>n*l.cycles,s.count*plan.cycleCount)>100000000)fail('REPEAT_PRODUCT',p)
+  }
   const rates=rec(o.rates,p+'.rates',['default','target','native']);
   for(const k of ['default','target','native'])rate(rates[k],p+'.rates.'+k);
   for(const k of ['repeatGapMs','stepGapMs','cycleGapMs','unitGapMs'])int(o[k],p+'.'+k,0,LIMITS.gapMs);
@@ -202,9 +220,10 @@ export function validateCheckpoint(x:unknown,contentVersionId:string,anchorCount
       rate(j.rate,p+'.focus.job.rate');int(fo.confirmedMediaMs,p+'.focus.confirmedMediaMs',slice.start,slice.end);
     }
     if(Object.hasOwn(o,'cycle')){
-      const c=rec(o.cycle,p+'.cycle',['range','cycleIndex','stepIndex','repeatIndex','sliceIndex','primaryEvidenceRef']);
+      const c=rec(o.cycle,p+'.cycle',['range','cycleIndex','stepIndex','repeatIndex','sliceIndex','primaryEvidenceRef','frames']);
       range(c.range,p+'.cycle.range',ctx);int(c.cycleIndex,p+'.cycle.cycleIndex',0,active.cycleCount-1);
       const si=int(c.stepIndex,p+'.cycle.stepIndex',0,active.steps.length-1);
+      checkFrames(active,si,c.range as Range,c.frames)
       int(c.repeatIndex,p+'.cycle.repeatIndex',0,active.steps[si]!.count-1);int(c.sliceIndex,p+'.cycle.sliceIndex');opt(c,'primaryEvidenceRef',id,p+'.cycle');
     }
     if(Object.hasOwn(o,'gap')){
@@ -335,4 +354,25 @@ export function validateManifest(x:unknown):Result<ContentManifest>{
     });
     unique(assets,p+'.assets');
   });
+}
+
+export function pathFor(p:Policy,i:number){
+  return p.hierarchy?.layers.filter(x=>x.lo<=i&&i<x.hi)??[]
+}
+export function checkFrames(p:Policy,i:number,r:{start:number;end:number},frames:unknown){
+  const path=pathFor(p,i)
+  if(frames===undefined&&!path.length)return
+  const values=list(frames,'frames',3)
+  if(values.length!==path.length)fail('FRAME_DEPTH','frames')
+  let {start,end}=r
+  for(const [index,value] of values.entries()){
+    const x=rec(value,'frames',['start','end','cycle'])
+    start=int(x.start,'frames',start,end-1)
+    end=int(x.end,'frames',start+1,end)
+    int(x.cycle,'frames',0,path[index]!.cycles-1)
+  }
+}
+export function leaf(x:NonNullable<Checkpoint['cycle']>){
+ const f=x.frames?.at(-1)
+ return f?{...x.range,start:f.start,end:f.end}:x.range
 }

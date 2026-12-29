@@ -16,3 +16,4 @@ export function selectPrimary(policy: unknown): Result<PrimarySelection> {
 }
 export * from './plan.ts'
 export * from './engine.ts'
+export * from './hierarchy.ts'

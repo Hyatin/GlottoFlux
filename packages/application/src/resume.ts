@@ -1,3 +1,5 @@
+import { leaf } from '@glottoflux/contracts';
+import { verifyStack } from '@glottoflux/core';
 import {
   checkStamp,
   validateSession,
@@ -37,18 +39,22 @@ export function resumeStamp(
   if (g) {
     const r = range(g.start, g.end);
     c.cycle = {
+      ...(g.frames ? { frames: g.frames } : {}),
       range: r,
       stepIndex: g.step,
       repeatIndex: g.repeat,
       cycleIndex: g.cycle,
       sliceIndex: g.slice,
     };
+    verifyStack(book, x.active, c.cycle);
+    const local = leaf(c.cycle);
     if (x.gap) c.gap = x.gap;
     if (g.offset === undefined) s.resumeAt = g.at;
     else {
       const step = x.active.steps[g.step]!;
-      const { slice } = first(book, step.selector, range(g.at, g.end));
-      const primary = step.id === compile(x.active).id && !g.repeat && !g.cycle;
+      const { slice } = first(book, step.selector, range(g.at, local.end));
+      const primary =
+        step.id === compile(x.active).id && !g.repeat && !g.cycle && !g.frames?.some((z) => z.cycle);
       check(slice.range.start === g.at && (!primary || g.at <= x.cursor));
       const offset = media === x.media ? g.offset : slice.startMs;
       if (offset > slice.startMs) {
@@ -63,7 +69,7 @@ export function resumeStamp(
           epoch: 0,
           runId: run,
           policyRevision: x.active.revision,
-          groupRange: r,
+          groupRange: local,
           stepId: step.id,
           cycleIndex: g.cycle,
           repeatIndex: g.repeat,

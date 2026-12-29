@@ -1,3 +1,6 @@
+import { pathFor } from '@glottoflux/contracts';
+import { leaf } from '@glottoflux/contracts';
+import { descend, successor, spacing } from './hierarchy.ts';
 import type {
   Checkpoint,
   Policy,
@@ -60,19 +63,23 @@ export function token(j: Job): ExecutionToken {
   return { runId, epoch, attemptId, logicalId, digest: slice.digest };
 }
 function shape(p: Policy) {
-  return canonical([p.grain, p.advancement, p.cycleCount, p.steps.map((s) => [s.id, s.selector, s.count])]);
+  return canonical([
+    p.hierarchy ?? null,
+    p.grain,
+    p.advancement,
+    p.cycleCount,
+    p.steps.map((s) => [s.id, s.selector, s.count]),
+  ]);
 }
-function delay(p: Policy, k: Gap['kind'], next: number) {
-  switch (k) {
-    case 'repeat':
-      return p.steps[next]!.repeatGapMs ?? p.repeatGapMs;
-    case 'step':
-      return p.steps[next - 1]!.gapAfterMs ?? p.stepGapMs;
-    case 'cycle':
-      return p.cycleGapMs;
-    case 'unit':
-      return p.unitGapMs;
-  }
+function gapDepth(p: Policy, x: NonNullable<Checkpoint['cycle']>, k: Gap['kind']) {
+  const frames = x.frames ?? [];
+  if (k === 'repeat') return frames.length;
+  if (k === 'step') return pathFor(p, x.stepIndex).filter((l) => l.lo < x.stepIndex).length;
+  return (
+    frames.findLastIndex((f, i) =>
+      k === 'cycle' ? f.cycle > 0 : f.start > (frames[i - 1] ?? x.range).start,
+    ) + 1
+  );
 }
 export function effective(r: SwitchRequest) {
   return r.disposition === 'preserve_pending' ? 'next_cycle' : r.when;
@@ -117,12 +124,12 @@ export function reduce(b: Book, old: Session, input: Input) {
       f.job.stepId !== c.activePolicy.steps[x.stepIndex]?.id ||
       x.cycleIndex !== f.job.cycleIndex ||
       x.repeatIndex !== f.job.repeatIndex ||
-      canonical(x.range) !== canonical(f.job.groupRange) ||
+      canonical(leaf(x)) !== canonical(f.job.groupRange) ||
       (f.confirmedMediaMs > f.job.slice.startMs && !state.evidence.length && !state.prefix)
     )
       throw new Block('INCONSISTENT_FOCUS');
     const step = c.activePolicy.steps[x.stepIndex]!;
-    const data = first(b, step.selector, { ...x.range, start: f.job.slice.range.start });
+    const data = first(b, step.selector, { ...leaf(x), start: f.job.slice.range.start });
     if (
       state.proofs.some(
         (x) =>
@@ -160,11 +167,12 @@ export function reduce(b: Book, old: Session, input: Input) {
       x = c.cycle!,
       s = p.steps[x.stepIndex]!,
       plan = compile(p);
-    const { slice } = first(b, s.selector, { ...x.range, start: at });
+    const { slice } = first(b, s.selector, { ...leaf(x), start: at });
     const job: Job = {
       logicalId: canonical([
         c.journeyId,
         c.epoch,
+        ...(x.frames?.map((z) => [z.start, z.cycle]) ?? []),
         x.range.start,
         x.cycleIndex,
         x.stepIndex,
@@ -175,18 +183,18 @@ export function reduce(b: Book, old: Session, input: Input) {
       epoch: c.epoch,
       runId: c.runId,
       policyRevision: p.revision,
-      groupRange: x.range,
+      groupRange: leaf(x),
       stepId: s.id,
       cycleIndex: x.cycleIndex,
       repeatIndex: x.repeatIndex,
       slice,
-      primary: s.id === plan.id && !x.repeatIndex && !x.cycleIndex,
+      primary: s.id === plan.id && !x.repeatIndex && !x.cycleIndex && !x.frames?.some((z) => z.cycle),
       rate: rate(p, s),
     };
     c.focus = { job, confirmedMediaMs: slice.startMs };
   }
-  function wait(kind: Gap['kind']) {
-    const totalMs = delay(c.activePolicy, kind, c.cycle!.stepIndex);
+  function wait(kind: Gap['kind'], depth = 0) {
+    const totalMs = spacing(c.activePolicy, kind, c.cycle!.stepIndex, depth);
     if (totalMs) {
       c.gap = { kind, totalMs, remainingMs: totalMs };
       record('GAP_STARTED', kind);
@@ -230,14 +238,23 @@ export function reduce(b: Book, old: Session, input: Input) {
     delete c.focus;
     delete c.cycle;
     const evidence = state.evidence,
-      proofs = state.proofs, prefix=state.prefix;
-    state.proofs = []; delete state.prefix;
+      proofs = state.proofs,
+      prefix = state.prefix;
+    state.proofs = [];
+    delete state.prefix;
     state.evidence = [];
     if (!range) {
       c.status = 'finished';
       return;
     }
-    c.cycle = { range, cycleIndex: 0, stepIndex: 0, repeatIndex: 0, sliceIndex: 0 };
+    c.cycle = {
+      ...(p.hierarchy ? { frames: descend(b, p, range, 0) } : {}),
+      range,
+      cycleIndex: 0,
+      stepIndex: 0,
+      repeatIndex: 0,
+      sliceIndex: 0,
+    };
     prepare(range.start);
     const next = (c as Checkpoint).focus!;
     if (range.start < f) record('REPLAY_PREFIX');
@@ -250,7 +267,8 @@ export function reduce(b: Book, old: Session, input: Input) {
       ) {
         c.focus = { ...next, confirmedMediaMs: prior.confirmedMediaMs };
         state.evidence = evidence;
-        state.proofs = proofs; if(prefix)state.prefix=prefix;
+        state.proofs = proofs;
+        if (prefix) state.prefix = prefix;
       } else record('SAFE_REPLAY');
     }
     if (unit) wait('unit');
@@ -260,36 +278,39 @@ export function reduce(b: Book, old: Session, input: Input) {
     const x = { ...c.cycle! },
       p = c.activePolicy;
     delete c.focus;
-    let gap: Gap['kind'] | undefined;
-    if (end < x.range.end) x.sliceIndex++;
+    let gap: Gap['kind'] | undefined,
+      depth = x.frames?.length ?? 0;
+    if (end < leaf(x).end) x.sliceIndex++;
     else {
       record('STEP_COMPLETED');
       x.sliceIndex = 0;
       if (++x.repeatIndex < p.steps[x.stepIndex]!.count) gap = 'repeat';
       else {
         x.repeatIndex = 0;
-        if (++x.stepIndex < p.steps.length) gap = 'step';
-        else {
-          x.stepIndex = 0;
-          if (++x.cycleIndex < p.cycleCount) gap = 'cycle';
-          else {
-            delete c.cycle;
-            if (!state.continuous && b.structures.some((s) => s.kind === 'chapter' && s.range.end === end))
-              running = false;
-            group(c.pending, true);
-            return;
-          }
+        const next = successor(b, p, x);
+        if (next) {
+          gap = next.kind;
+          depth = next.d;
+          x.stepIndex = next.stepIndex;
+          if (p.hierarchy) x.frames = next.frames;
+          if (!depth && gap === 'cycle') x.cycleIndex++;
+        } else {
+          delete c.cycle;
+          if (!state.continuous && b.structures.some((s) => s.kind === 'chapter' && s.range.end === end))
+            running = false;
+          group(c.pending, true);
+          return;
         }
       }
     }
     c.cycle = x;
-    state.resumeAt = gap ? x.range.start : end;
+    state.resumeAt = gap ? leaf(x).start : end;
     if (c.pending && effective(c.pending) === 'next_anchor') {
       group(c.pending);
       // Retain the old delay only when preflight failed and the user may resume the old plan.
-      if (state.boundaryBlocked && gap) wait(gap);
+      if (state.boundaryBlocked && gap) wait(gap, depth);
     } else {
-      if (gap) wait(gap);
+      if (gap) wait(gap, depth);
       resume();
     }
   }
@@ -329,7 +350,16 @@ export function reduce(b: Book, old: Session, input: Input) {
       checkFocus();
       c.runId = input.runId;
       c.epoch++;
-      if (c.focus) c.focus = { ...c.focus, job: { ...c.focus.job, runId: c.runId, epoch: c.epoch, ...(input.freshAttempt ? { attemptId: id() } : {}) } };
+      if (c.focus)
+        c.focus = {
+          ...c.focus,
+          job: {
+            ...c.focus.job,
+            runId: c.runId,
+            epoch: c.epoch,
+            ...(input.freshAttempt ? { attemptId: id() } : {}),
+          },
+        };
       c.status = 'paused';
       record('RESTORED');
       break;
@@ -411,7 +441,7 @@ export function reduce(b: Book, old: Session, input: Input) {
         }
         if (c.gap) {
           const g = c.gap,
-            totalMs = delay(p, g.kind, i),
+            totalMs = spacing(p, g.kind, i, gapDepth(p, c.cycle!, g.kind)),
             remainingMs = Math.max(0, totalMs - g.totalMs + g.remainingMs);
           if (remainingMs) c.gap = { ...g, totalMs, remainingMs };
           else {
@@ -425,7 +455,7 @@ export function reduce(b: Book, old: Session, input: Input) {
         !c.cycle ||
         when === 'now' ||
         (when === 'next_anchor' && c.status !== 'playing') ||
-        c.gap?.kind === 'unit'
+        (c.gap?.kind === 'unit' && !c.cycle?.frames?.some((z) => z.start !== c.cycle!.range.start))
       )
         group(r);
       break;
@@ -447,7 +477,8 @@ export function reduce(b: Book, old: Session, input: Input) {
       delete state.resumeAt;
       delete state.boundaryBlocked;
       state.evidence = [];
-      state.proofs = []; delete state.prefix;
+      state.proofs = [];
+      delete state.prefix;
       disposition({ contentVersionId: v, start: c.storyCursor, end: input.ordinal }, 'explicit_skip', []);
       group();
       break;
@@ -491,8 +522,8 @@ export function reduce(b: Book, old: Session, input: Input) {
       )
         throw new Block('INVALID_EVIDENCE');
       // Bound cumulative rounding error as well as each sample.
-      let expected = (state.prefix?.expected??0)+(e.toMs - e.fromMs) / j.rate,
-        observed = (state.prefix?.wall??0)+e.effectiveWallMs;
+      let expected = (state.prefix?.expected ?? 0) + (e.toMs - e.fromMs) / j.rate,
+        observed = (state.prefix?.wall ?? 0) + e.effectiveWallMs;
       for (const proof of state.proofs) {
         expected += (proof.exposure.endMs - proof.exposure.startMs) / proof.rate;
         observed += proof.exposure.effectiveWallMs;
@@ -529,7 +560,8 @@ export function reduce(b: Book, old: Session, input: Input) {
             state.evidence,
           );
         state.evidence = [];
-        state.proofs = []; delete state.prefix;
+        state.proofs = [];
+        delete state.prefix;
         advance(a.range.end);
       }
       break;

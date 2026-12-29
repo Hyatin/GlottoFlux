@@ -68,9 +68,11 @@ export type Step = Readonly<{
 export type Advancement = Readonly<
   {kind: 'auto'} | {kind: 'explicit'; stepId: Id; allowReduced: boolean} | {kind: 'review_only'}
 >;
+export type Layer={lo:number;hi:number;grain:Grain;cycles:number;repeatGapMs?:number;stepGapMs?:number;cycleGapMs?:number;unitGapMs?:number}
+export type Frame={start:number;end:number;cycle:number}
 export type Policy = Readonly<{
   id: Id; revision: number; schemaVersion: typeof SCHEMA_VERSION; grain: Grain;
-  steps: readonly Step[]; cycleCount: number; rates: Readonly<{default: number; target: number; native: number}>;
+  hierarchy?:{version:1;layers:Layer[]}; steps: readonly Step[]; cycleCount: number; rates: Readonly<{default: number; target: number; native: number}>;
   repeatGapMs: number; stepGapMs: number; cycleGapMs: number; unitGapMs: number; advancement: Advancement
 }>;
 /** Internal IR is reserved for I-B/I-E; it is not an executable scheduler. */
@@ -108,7 +110,7 @@ export type Checkpoint = Readonly<{
   storyCursor: number; revision: number; runId: Id; epoch: number; activePolicy: Policy;
   pending?: SwitchRequest; status: 'ready' | 'playing' | 'gap' | 'paused' | 'blocked' | 'error' | 'finished';
   focus?: Readonly<{job: Job; confirmedMediaMs: number}>;
-  cycle?: Readonly<{range: Range; cycleIndex: number; stepIndex: number; repeatIndex: number; sliceIndex: number; primaryEvidenceRef?: Id}>;
+  cycle?: Readonly<{frames?:Frame[];range: Range; cycleIndex: number; stepIndex: number; repeatIndex: number; sliceIndex: number; primaryEvidenceRef?: Id}>;
   gap?: Readonly<{kind: 'repeat' | 'step' | 'cycle' | 'unit'; remainingMs: number; totalMs: number}>;
   eventWatermark: number; writerFence: number; reviewCheckpointRef?: Id
 }>;

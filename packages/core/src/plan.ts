@@ -1,3 +1,4 @@
+import { pathFor } from '@glottoflux/contracts';
 import type {
   Book,
   Grain,
@@ -26,30 +27,34 @@ export function compile(p: Policy) {
   if (!primary.ok) throw new Block(primary.error.code);
   const id = primary.value.stepId;
   if (!id) throw new Block('REVIEW_ONLY');
-  const tree: StrategyNode = {
-    kind: 'partition',
-    grain: p.grain,
-    child: {
-      kind: 'repeat',
-      gap: 'cycle',
-      count: p.cycleCount,
-      child: {
-        kind: 'sequence',
-        children: p.steps.map((step) => ({
+  function branch(lo: number, hi: number, d: number, grain: Grain, count: number): StrategyNode {
+    const children: StrategyNode[] = [];
+    for (let i = lo; i < hi;) {
+      const l = pathFor(p, i)[d];
+      if (l) {
+        children.push(branch(i, l.hi, d + 1, l.grain, l.cycles));
+        i = l.hi;
+      } else {
+        const step = p.steps[i++]!;
+        children.push({
           kind: 'repeat',
           gap: 'repeat',
           count: step.count,
-          child: {
-            kind: 'play',
-            step,
-            intent: step.id === id ? 'primary_candidate' : 'nonadvancing',
-          },
-        })),
-      },
-    },
-  };
-  const check = validateStrategyTree(tree);
-  if (!check.ok) throw new Block(check.error.code);
+          child: { kind: 'play', step, intent: step.id === id ? 'primary_candidate' : 'nonadvancing' },
+        });
+      }
+    }
+    return {
+      kind: 'partition',
+      grain,
+      child: { kind: 'repeat', gap: 'cycle', count, child: { kind: 'sequence', children } },
+    };
+  }
+  const tree = branch(0, p.steps.length, 0, p.grain, p.cycleCount);
+  if (!p.hierarchy) {
+    const check = validateStrategyTree(tree);
+    if (!check.ok) throw new Block(check.error.code);
+  }
   return { tree, id, disposition: primary.value.disposition };
 }
 export function rate(p: Policy, s: Step) {
@@ -163,13 +168,13 @@ export function resolve(b: Book, s: Selector, q: Range): Resolution {
     };
   }
 }
-export function partition(b: Book, start: number, g: Grain) {
+export function partition(b: Book, start: number, g: Grain, limit = b.content.anchorCount) {
   const at = (kind: string, i: number) => {
     const x = b.structures.find((x) => x.kind === kind && x.range.start <= i && i < x.range.end);
     if (!x || x.range.contentVersionId !== b.content.id) throw new Block('missing_' + kind);
     return x.range.end;
   };
-  const cap = at('chapter', start);
+  const cap = Math.min(limit, at('chapter', start));
   const range = (end: number) => ({ contentVersionId: b.content.id, start, end: Math.min(end, cap) });
   if (g.kind === 'count') {
     if (!Number.isInteger(g.sentences) || g.sentences < 1 || g.sentences > 1000) throw new Block('COUNT');
@@ -219,10 +224,21 @@ export function preview(b: Book, p: Policy, f: number, prefix?: Range) {
     throw new Block('INVALID_PREFIX');
   const actual = prefix ? { ...requested, start: prefix.start } : requested;
   const failures = [];
-  for (const s of p.steps) {
+  for (const [i, s] of p.steps.entries()) {
     try {
-      let start = actual.start;
-      while (start < actual.end) start = first(b, s.selector, { ...actual, start }).slice.range.end;
+      const path = pathFor(p, i);
+      function visit(r: Range, d: number) {
+        let start = r.start;
+        while (start < r.end) {
+          const q = path[d]
+            ? partition(b, start, path[d]!.grain, r.end)
+            : first(b, s.selector, { ...r, start }).slice.range;
+          if (q.end <= start) throw new Block('EMPTY_CHILD');
+          if (path[d]) visit(q, d + 1);
+          start = q.end;
+        }
+      }
+      visit(actual, 0);
     } catch (e) {
       if (!(e instanceof Block)) throw e;
       failures.push({ step: s.id, reason: e.message, candidate: e.candidate });
