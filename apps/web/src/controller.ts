@@ -86,7 +86,33 @@ export class Controller implements PlaybackController {
     for (const fn of this.listeners) fn({ checkpoint: this.state.cp });
     this.notify();
   }
+  private queued = 0;
+  private readonly transitions: string[] = [];
+  private trace(kind: string) {
+    const c = this.state.cp;
+    this.transitions.push(
+      [
+        c.eventWatermark,
+        c.epoch,
+        c.revision,
+        c.activePolicy.revision,
+        c.pending?.policy.revision ?? '-',
+        this.queued,
+        c.status,
+        kind,
+      ].join(' '),
+    );
+    if (this.transitions.length > 32) this.transitions.shift();
+  }
+  diagnostics() {
+    return [
+      'Session v2 · ' + this.book.content.manifestDigest.slice(0, 19),
+      'event epoch revision active pending queue state cause',
+      ...this.transitions,
+    ].join('\n');
+  }
   private serial(task: () => Promise<void>): Promise<Result<void>> {
+    this.queued++;
     const run = this.queue.then(async (): Promise<Result<void>> => {
       if (this.dead) return { ok: false, error: { code: 'REOPEN_REQUIRED' } };
       try {
@@ -95,6 +121,22 @@ export class Controller implements PlaybackController {
       } catch (e) {
         const code = e instanceof Error ? e.message : 'RUNTIME_ERROR';
         if (code === 'STALE_CALLBACK') return { ok: false, error: { code } };
+        this.trace(
+          [
+            'INVALID_EVIDENCE',
+            'START_OFFSET',
+            'STALE_WRITER',
+            'ASSET_MISSING',
+            'ASSET_DIGEST',
+            'PAGE_UNAVAILABLE',
+            'CAS_CONFLICT',
+            'STORAGE_FAILURE',
+            'INTERRUPTED',
+            'RENDER_TIMEOUT',
+          ].includes(code)
+            ? code
+            : 'ERROR',
+        );
         this.error = code;
         if (
           this.dead ||
@@ -110,7 +152,9 @@ export class Controller implements PlaybackController {
         return { ok: false, error: { code } };
       }
     });
-    this.queue = run.then(() => {});
+    this.queue = run.then(() => {
+      this.queued--;
+    });
     return run;
   }
   // The timer is just a wake-up. Only measured active time can consume the gap.
@@ -160,6 +204,13 @@ export class Controller implements PlaybackController {
       throw Error(saved.reason);
     }
     this.state = row.state;
+    this.trace(
+      input.kind === 'media'
+        ? input.event.kind
+        : input.kind === 'policy_request'
+          ? input.request.when
+          : input.kind,
+    );
     if (before.status !== 'gap' && this.state.cp.status === 'gap') this.since = performance.now();
     this.armGap();
     if (this.dead) return;

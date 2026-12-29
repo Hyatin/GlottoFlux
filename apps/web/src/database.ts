@@ -441,6 +441,7 @@ export class Library implements SessionStore {
   }
   async batch(id: string, from: number, guest = false): Promise<Page> {
     return atomic(this.db, guest ? 'readonly' : 'readwrite', async (s) => {
+      await this.available(s);
       const m = s('meta'),
         h = await this.verify(s, id);
       let seed = await get<Session>(m, ['seed', id]);
@@ -480,6 +481,7 @@ export class Library implements SessionStore {
   }
   async ack(page: Page, v: number) {
     await atomic(this.db, 'readwrite', async (s) => {
+      await this.available(s);
       const id = page.seed.cp.journeyId,
         m = s('meta'),
         end = page.from + page.facts.length;
@@ -499,7 +501,6 @@ export class Library implements SessionStore {
       assert(!(await get(m, ['redirect', this.slot])), 'STALE_WRITER');
       const lease = await get<Lease>(s('leases'), this.slot);
       assert(!lease || lease.until <= Date.now() || lease.owner === this.reloading, 'READ_ONLY');
-      assert(!(await get(m, ['redirect', this.slot])), 'STALE_WRITER');
       const stage = await get(m, ['staging', this.slot]);
       assert(!stage || stage === id, 'CONFLICT');
       m.put(id, ['staging', this.slot]);

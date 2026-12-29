@@ -54,3 +54,22 @@ pnpm/npm workspace 选择 npm workspaces 初始默认（现有树莓派 Node/npm
 ## I-C-A · ADR-014
 
 游客沿用本地端口。注册用户经独立 apps/api 与 SQLite 通信，播放事务不等待网络。见 ADR-014。
+
+## I-D 宿主增补
+
+[分页恢复与分支](adr/0015-recovery.md) 沿用 Session v2。末页重读服务端版本，校验故事游标及完整快照规范序列化摘要，之后才在本地发布。登出、切书和接管不改变原操作生产者。[语音伸缩](adr/0016-pitch.md) 和 [后台能力](adr/0017-background.md) 均停留在宿主侧。合成大书按 [窗口 ADR](adr/0018-paging.md) 提供调度所需范围。核心不读取网络、浏览器时钟或数据库。
+
+```mermaid
+flowchart LR
+  UI[播放器和策略编辑器] --> C[串行 Controller]
+  M[系统媒体命令] --> C
+  W[已校验章节窗口] --> C
+  C --> R[语义 reducer]
+  R --> L[IndexedDB 租约及 CAS]
+  L -->|成功后执行| P[AudioWorklet WSOLA]
+  P -->|代次及活动输出帧| C
+  L -->|按书分批| S[账户同步]
+  S --> A[API 书位 CAS 和 SQLite]
+  A -->|分页事实| G[恢复栅栏]
+  G -->|完整校验后发布| L
+```

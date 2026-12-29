@@ -2,7 +2,7 @@
 
 基准 dfe7861。Raspberry Pi 5 Model B Rev 1.1，ARM64，Node 24.24.0。仅临时回环地址、隔离测试身份和数据库。按实际运行层级记录，未代表正式验收。
 
-## I-D.0 · GF-A01–05 / T46、T55
+## I-D.0 · I-C-A/GF-A01–05 / T46、T55
 
 [ADR-015](../adr/0015-recovery.md)；[真实账户专项](id/account.txt)。Chromium + HTTP + SQLite + IndexedDB 复跑 A01–A20。D-R01 页二变更远端版本，409 时无播放入口，重载偏移 0、48、48。D-R02 同账户双标签接管及快速重载。D-R03 F-B 离线编辑后切回 F-A 自动上传；冲突书暂停，保留分支。D-R04/05 分页导出 48 行，拒绝 sessions 表。初测跨用户拒绝误清有效 Cookie、切书立即返回租约未释放，修复后复跑。客户端只对当前书和附带的另一册执行后台轮询。
 
@@ -29,3 +29,17 @@
 [ADR-018](../adr/0018-paging.md)。D-L01 两组 Vitest 验证窗口最多 80 个锚点、全文及辅助预检、摘要损坏时原窗口不变。[真实 Chromium 分页宿主](id/pages.txt) 在 10k/100k 分别用时 229/195 ms 打开，151/153 ms 跳到中段，77/71 ms 跳到末章，含自动化等待。播放 F-B 语音，句→章→句后继续；末章暂停刷新，进度保持 99.84% / 99.984%，刷新未自动获取 FLAC。首测固定等待 3.5 秒时较长片段尚未完成，改为等实际主线事件并保留推进断言。固定模板重复，不代表同等数量不同音频。
 
 D-L02 [大历史](id/history.txt) 运行 node --experimental-transform-types scripts/bench-account.mjs --history。4,800 条合成元数据经服务端重算，SQLite 81,920 → 11,599,872 B。真实 HTTP 到独立 Chromium 和 IndexedDB，100 页首次登录恢复约 7.24 秒，浏览器存储估算 27,766,784 B。热重载约 162 ms，额外请求 0 页。此次增加了服务端完整 Session 摘要及发布前二次核对。初版测量为 5.70 秒和 172 ms，非对照实验。未使用破坏性压缩。
+
+沿用已复核的[逻辑压力基线](ica/engine.txt)，本轮 packages 和 bench-engine 未改动，不重复计次。10k 冷/热 P95 为 4.151/2.528 ms，100k 为 9.890/3.409 ms，最大队列 1。与上述浏览器宿主计时分开。
+
+## I-D.4 · 交互、故障诊断和综合回归
+
+- T45、T48–52、T56–59 相关交互。apps/web/src/player.tsx、style.css 增加窄屏固定操作、焦点跳转、当前与待生效策略及独立片段标识。[UX 记录](id/ux.txt) PASS，320、360、390、768、1024、1440 CSS px 无横向溢出。30 次粒度操作至第二帧 P50/P95/max 为 33.3/35.4/37.3 ms，含延迟资源场景，不能推断触摸延迟。[桌面待生效](id/desktop-pending.png) · [移动视口播放](id/phone-playing.png) · [编辑](id/phone-editor.png) · [待生效](id/phone-pending.png)。
+- controller.ts 的[诊断](id/diagnostics.txt) PASS，36 次修改仅留最近 32 条白名单状态，不收集正文或凭据。database.ts 在读取批次和确认前也检查分支可用性。[冲突选择](id/choice.txt) PASS，取消保留原分支，确认后封存旧队列并暂停恢复，服务端导出不含本地分支，删除清除请求端两个库。其他离线设备仍可能有副本。未实现封存分支浏览和自动合并。
+- [安装](id/ci.txt)、[单工作线程测试](id/unit.txt)、[工程门禁](id/gates.txt)、[末次增量检查](id/final-checks.txt) PASS。npm ci、npm run lint、npm run typecheck、npm test -- --maxWorkers=1、npm run build、git diff --check。9 个测试文件 99/99，包含原 97 项和 R01–09。沿用中断前有效记录，新增脚本和数据库保护补查 lint、类型与差异。
+- [Chromium 初跑](id/regressions.txt) 16/17 PASS。clock 首次 FAIL，间隔前误加片段标签导致原检测超时 35 秒。修复显示条件，保留原断言，[只重跑 clock](id/clock-retry.txt) PASS。repeat/step/cycle/repeat/step/unit 实测 823.3/606/707.6/804.8/606.3/506.7 ms。合并覆盖 17/17。storage 2,000 提交 P95 3.9 ms。long、gold、preserve 约 140、201、211 秒，独立于长测。真实 FLAC 渲染与切换不证明主观音质。
+- [使用手册和 H01–10](../OWNER_VALIDATION_I_D.md) 待人工签收。物理输出、语言与剧透、独立十万资产、正式 HTTPS、安全审计和长期历史压缩恢复均 NOT RUN。I-E 的命名策略、多层执行及临时精听仍未签收。
+
+## 变更索引
+
+起点 dfe78619ca79322fb56683ecc6bddbb3d1ae2077，推送前已核对 origin/main。457ebbd 账户与恢复，e33b944 渲染，beabd5e 后台，a630f2d 分页。架构图见 [系统架构](../SYSTEM_ARCHITECTURE.md)，验收对应见[追踪补充](../ACCEPTANCE_CRITERIA.md)。可用 git diff --name-status dfe7861 HEAD 核查本轮完整路径。仅作为内部评审候选，未部署。

@@ -1,0 +1,5 @@
+npm notice run glottoflux@0.0.0 lint
+npm notice run eslint packages apps tests scripts
+npm notice run glottoflux@0.0.0 typecheck
+npm notice run tsc --noEmit
+PASS

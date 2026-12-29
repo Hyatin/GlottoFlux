@@ -1,6 +1,6 @@
 npm notice run glottoflux@0.0.0 test:account
 npm notice run node scripts/accounts.mjs
-(node:2970797) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(node:2979697) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
 156.0.8078.159 v24.24.0 arm64
 A04 guest
@@ -9,7 +9,7 @@ A01 credentials and foreign Origin
 A05 import
 A07 A08 A14 1 63
 A12 repeated page
-(node:2971111) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(node:2979979) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
 409 http://127.0.0.1:4397/api/pull
 D-R01 staged conflict resumed [ 0, 48, 48 ]
@@ -30,7 +30,7 @@ D-R02 same account takeover and reload
 400 http://127.0.0.1:4397/api/push
 A19 incompatible version
 401 http://127.0.0.1:4397/api/profile
-SQLite baseline 81920 after journeys + 200 HTTP preference commits 344064 bytes 1283.1441919999997 ms
+SQLite baseline 81920 after journeys + 200 HTTP preference commits 339968 bytes 1451.567713999997 ms
 401 http://127.0.0.1:4397/api/profile
 A03 revoke/expiry
 401 http://127.0.0.1:4397/api/profile

@@ -3,7 +3,7 @@
 **One story. Infinite ways to learn.**  
 同一个故事，无数种学习方式。
 
-> 2026-12-28 · Phase I-C-A · 开发文档基线 0.2.0
+> 2026-12-29 · Phase I-D · 开发文档基线 0.2.0
 > 维护者 Hyatin · 公开项目 · 交互式 Web 原型，尚未正式发布
 
 面向用户自选长篇内容的动态多粒度语义听读与语言学习 Web 软件。让语言学习适应用户拥有的每一段时间，而不是让用户寻找适合学习语言的时间。
@@ -63,3 +63,7 @@ I-B 纯调度与内存事务记录见 [Phase I-B](docs/evidence/PHASE_I_B.md) �
 开发数据库默认 glottoflux.sqlite，可设 GF_DB 指向专用文件，测试使用临时目录。GF_PORT 改回环端口。开发签名密钥默认随机，重启后重新登录。生产模式须设 NODE_ENV=production、GF_ORIGIN 为精确 HTTPS 源、GF_SECRET 为独立高熵密钥（至少 32 字符），仅允许受信 TLS 终结器连接回环并重写转发协议头。未部署。
 
 `npm run test:account` 需要 Chromium 和空闲回环端口 4397。协议与验收见 [I-C-A 报告](docs/evidence/PHASE_I_C_A.md)。
+
+## I-D · 内部验证
+
+[使用手册与真机清单](docs/OWNER_VALIDATION_I_D.md) · [验证报告与平台矩阵](docs/evidence/PHASE_I_D.md)。默认隐藏暂停，支持的平台可以按标签启用后台试用。音频采用受片段边界约束的保调变速。工程验证与人工产品验收分开记录。未公开部署。

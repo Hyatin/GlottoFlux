@@ -57,6 +57,20 @@ const pad = (n: number) => String(n).padStart(2, '0');
 const time = (ms: number) => Math.floor(ms / 60000) + ':' + pad(Math.floor(ms / 1000) % 60);
 const span = (r: Range) => '[' + r.start + ', ' + r.end + ')';
 type T = (zh: string, en: string) => string;
+const grainNames = (t: T) => [
+  t('意群', 'Phrase'),
+  t('句子', 'Sentence'),
+  t('多句', 'Count'),
+  t('段落', 'Paragraph'),
+  t('语义组', 'Semantic'),
+  t('时长', 'Duration'),
+  t('章节', 'Chapter'),
+];
+function moveTo(id: string) {
+  const target = document.getElementById(id);
+  target?.focus({ preventScroll: true });
+  target?.scrollIntoView({ block: 'start' });
+}
 function Num({
   label,
   v,
@@ -101,15 +115,7 @@ function Editor({ ctrl, t }: { ctrl: Controller; t: T }) {
     t('母语概括', 'Summary'),
     t('母语讲解', 'Explanation'),
   ];
-  const gs = [
-    t('意群', 'Phrase'),
-    t('句子', 'Sentence'),
-    t('多句', 'Count'),
-    t('段落', 'Paragraph'),
-    t('语义组', 'Semantic'),
-    t('时长', 'Duration'),
-    t('章节', 'Chapter'),
-  ];
+  const gs = grainNames(t);
   const patch = (x: Partial<Policy>) => set({ ...p, ...x });
   const steps = [...p.steps];
   function update(i: number, x: Partial<Step>) {
@@ -184,7 +190,7 @@ function Editor({ ctrl, t }: { ctrl: Controller; t: T }) {
     ' · ×' +
     x.cycleCount;
   return (
-    <aside className="card editor">
+    <aside className="card editor" id="plan" tabIndex={-1} aria-label={t('播放策略', 'Listening plan')}>
       <div className="row">
         <h2>
           <Icon name="tune" />
@@ -194,6 +200,9 @@ function Editor({ ctrl, t }: { ctrl: Controller; t: T }) {
           {t('还原当前', 'Reset draft')}
         </button>
       </div>
+      <p className="scopeHint">
+        {t('应用仅更改本次收听。长期设置需单独保存。', 'Apply to this journey. Save defaults separately.')}
+      </p>
       <h3>{t('播放粒度', 'Listening unit')}</h3>
       <div className="grains">
         {grains.map((k, i) => (
@@ -513,6 +522,7 @@ function App() {
   useEffect(() => {
     document.documentElement.lang = english ? 'en' : 'zh-Hans';
   }, [english]);
+  const [diagnostics, showDiagnostics] = useState(false);
   const [status, report] = useState('…');
   const [ctrl, attach] = useState<Controller>();
   const [error, warn] = useState('');
@@ -926,6 +936,10 @@ function App() {
         ASSET_MISSING: t('音频文件不可用', 'Audio file missing'),
         ASSET_DIGEST: t('音频校验失败', 'Audio digest mismatch'),
         AUDIO_PERMISSION: t('请允许网页播放声音或使用本机安全连接', 'Allow playback on a secure origin'),
+        PAGE_UNAVAILABLE: t(
+          '章节载入失败，请检查连接后重新加载',
+          'Chapter unavailable · Check connection and reload',
+        ),
         INTERRUPTED: t('系统中断音频，请手动继续', 'Audio interrupted · Resume manually'),
         RENDER_TIMEOUT: t('后台渲染已停止，请手动继续', 'Background renderer stopped · Resume manually'),
         STALE_WRITER: t('写入权已转移', 'Another tab took over'),
@@ -936,7 +950,7 @@ function App() {
       {header}
       <main className="shell layout">
         <div className="left">
-          <section className="card listen">
+          <section className="card listen" id="listen" tabIndex={-1}>
             <div className="hero">
               <Coast night={long} />
               <div className="heroText">
@@ -998,7 +1012,13 @@ function App() {
                   %
                 </span>
               </div>
-              <div className="bar">
+              <div
+                className="bar"
+                role="progressbar"
+                aria-label={t('故事进度', 'Story progress')}
+                aria-valuenow={f}
+                aria-valuemax={N}
+              >
                 <div style={{ width: pct + '%' }} />
                 {!fc &&
                   chapters
@@ -1026,7 +1046,12 @@ function App() {
                 >
                   <Icon name="back" size={24} />
                 </button>
-                <button className="play" aria-label={playing ? 'Pause' : 'Play'} onClick={toggle}>
+                <button
+                  title={playing ? t('暂停', 'Pause') : t('播放', 'Play')}
+                  className="play"
+                  aria-label={playing ? 'Pause' : 'Play'}
+                  onClick={toggle}
+                >
                   <Icon name={playing ? 'pause' : 'play'} size={29} />
                 </button>
                 <button aria-label="Next" disabled={f === N && !x} onClick={() => jump(current.end)}>
@@ -1034,11 +1059,20 @@ function App() {
                 </button>
                 <button
                   className="speed"
+                  aria-label="Step speed"
                   title={t('立即调整当前步骤语速', 'Change step speed now')}
                   onClick={() => {
                     const rate = Number(
                       prompt(t('当前步骤语速 0.5–2.5', 'Step rate 0.5–2.5'), String(j?.rate ?? 1)),
                     );
+                    if (
+                      c.pending &&
+                      rate &&
+                      !confirm(
+                        t('变更将替换待生效策略，继续？', 'Replace the pending plan with this speed change?'),
+                      )
+                    )
+                      return;
                     const revision = ctrl.nextIntent();
                     if (rate)
                       void ctrl.requestPolicy({
@@ -1065,6 +1099,7 @@ function App() {
                 {(x?.cycleIndex ?? 0) + 1}/{p.cycleCount}
               </div>
               <div className="media">
+                {!c.gap && t('当前片段 · ', 'Clip · ')}
                 {c.gap
                   ? c.gap.kind + ' · ' + c.gap.remainingMs + ' ms'
                   : focus && j
@@ -1076,6 +1111,20 @@ function App() {
                       time(j.slice.endMs - j.slice.startMs)
                     : 'A' + pad(at)}{' '}
                 {saved && ' · ' + t('已恢复，点击继续', 'Restored, press play')}
+              </div>
+              <div className="planJump">
+                <span>
+                  {t('当前', 'Active')} · {grainNames(t)[grains.indexOf(p.grain.kind)]}{' '}
+                  {c.pending && (
+                    <strong role="status">
+                      {t('待生效', 'Pending')} · {grainNames(t)[grains.indexOf(c.pending.policy.grain.kind)]}
+                    </strong>
+                  )}
+                </span>
+                <button aria-label="Edit plan" onClick={() => moveTo('plan')}>
+                  <Icon name="tune" />
+                  {t('编辑策略', 'Edit plan')}
+                </button>
               </div>
               {f === N && x && (
                 <p>{t('主线已结束，仍有剩余步骤', 'Story complete, remaining steps active')}</p>
@@ -1189,9 +1238,39 @@ function App() {
             />
             {t('自动继续下一章', 'Continue to next chapter')}
           </label>
+          <button
+            className="link"
+            aria-label="Diagnostics"
+            aria-expanded={diagnostics}
+            onClick={() => showDiagnostics(!diagnostics)}
+          >
+            {t('本机诊断', 'Local diagnostics')}
+          </button>
+          {diagnostics && (
+            <section className="card diagnostics">
+              <h3>
+                {t('最近 32 条运行记录 · 仅在本页保留', 'Last 32 transitions · Kept in this page only')}
+              </h3>
+              <pre tabIndex={0}>{ctrl.diagnostics()}</pre>
+            </section>
+          )}
         </div>
         <Editor key={c.journeyId} ctrl={ctrl} t={t} />
       </main>
+      <nav className="thumb" aria-label={t('收听快捷键', 'Listening shortcuts')}>
+        <button aria-label="Return to player" onClick={() => moveTo('listen')}>
+          <Icon name="wave" />
+          {t('播放器', 'Player')}
+        </button>
+        <button className="thumbPlay" aria-label="Toggle playback" onClick={() => void toggle()}>
+          <Icon name={playing ? 'pause' : 'play'} />
+          {playing ? t('暂停', 'Pause') : t('播放', 'Play')}
+        </button>
+        <button aria-label="Jump to plan" onClick={() => moveTo('plan')}>
+          <Icon name="tune" />
+          {t('策略', 'Plan')}
+        </button>
+      </nav>
     </>
   );
 }

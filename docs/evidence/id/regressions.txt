@@ -1,0 +1,225 @@
+smoke
+156.0.8078.159 smoke
+first boundary 1 playing
+reload ok
+PASS smoke
+result=0
+access
+156.0.8078.159 access
+English mobile, reduced opt-in, keyboard and reread OK
+PASS access
+result=0
+controls
+156.0.8078.159 controls
+grain chapter 0
+grain phrase 0
+grain count 0
+grain paragraph 0
+grain semantic 0
+grain duration 0
+grain sentence 0
+recovered 2
+takeover passed
+PASS controls
+result=0
+gaps
+156.0.8078.159 gaps
+gap step 500
+gap cycle 500
+gap unit 500
+PASS gaps
+result=0
+clock
+156.0.8078.159 clock
+page.waitForFunction: Timeout 35000ms exceeded.
+    at /home/hyatin/GlottoFlux/scripts/web-accept.mjs:623:16 {
+  name: 'TimeoutError'
+}
+GlottoFlux
+语漾
+雨中的信
+夜渡
+EN
+游客 · 仅保存在本机　　›
+双语故事 / F-A
+雨中的信
+A Letter in the Rain
+第 1 章 · 匿名来信
+第 2 章 · 河岸
+故事进度 23%
+主线 A03 / 13 · 本章 43%
+2.5×
+播放中
+目标语全文 · 步骤 1/2 · 重复 1/2 · 循环 1/2
+当前片段 ·A03 · 0:02 / 0:02
+当前 · 意群
+编辑策略
+同步阅读
+当前单元 [3, 4)
+双语全文
+简化
+概括
+讲解
+原文
+目标语全文 · en-GB
+
+The boy at the door handed her an unsigned letter.
+
+母语全文 · zh-Hans
+
+门口的男孩递来一封没有署名的信。
+
+允许后台收听（本次打开，冻结时暂停）
+自动继续下一章
+播放策略
+还原当前
+
+应用仅更改本次收听。长期设置需单独保存。
+
+播放粒度
+意群
+句子
+多句
+段落
+语义组
+时长
+章节
+播放顺序
+次数含首遍
+1
+目标语全文
+母语全文
+母语简化
+母语概括
+母语讲解
+×
+2.5×
+2
+目标语全文
+母语全文
+母语简化
+母语概括
+母语讲解
+×
+2.5×
+目标语全文
+母语全文
+母语简化
+母语概括
+母语讲解
+添加步骤
+整组循环
+−
++
+语速与间隔
+目标语 ×
+母语 ×
+重复 ms
+步骤 ms
+循环 ms
+单元 ms
+主线推进与预检
+立即生效
+下个锚点
+本组结束
+取消旧剩余步骤
+保留旧组全部步骤
+应用策略
+当前 v2 · 意群 · 目标语全文 ×2 → 母语全文 · ×2
+result=1
+end
+156.0.8078.159 end
+PASS end
+result=0
+timing
+156.0.8078.159 timing
+buffer, stale render generation, rate change OK
+PASS timing
+result=0
+meter
+156.0.8078.159 meter
+[{"gen":2,"peak":0.26614412665367126,"from":0,"to":1786,"wall":1786,"clock":1786.6666666666665,"observed":1749.699999988079},{"gen":3,"peak":0.3696420192718506,"from":1786,"to":4372,"wall":2586,"clock":2599.9999999999995,"observed":2560.400000035763},{"gen":5,"peak":0.5789303183555603,"from":4372,"to":7515,"wall":2095.3333333333335,"clock":2130.6666666666665,"observed":2090.399999976158},{"gen":6,"peak":0.41745832562446594,"from":7515,"to":10461,"wall":1964,"clock":1992.000000000001,"observed":1962.6000000238419}]
+PASS meter
+result=0
+boundary
+156.0.8078.159 boundary
+unavailable cut blocked; damaged payload rejected; verified combined interval accepted
+PASS boundary
+result=0
+fault
+156.0.8078.159 fault
+Failed to load resource: the server responded with a status of 404 (Not Found)
+404 + transaction abort + paused reload
+PASS fault
+result=0
+restart
+156.0.8078.159 restart
+reopen 1 2
+PASS restart
+result=0
+background
+156.0.8078.159 background
+hidden / frozen / active → paused
+PASS background
+result=0
+storage
+156.0.8078.159 storage
+{"race":[{"kind":"committed","revision":1},{"kind":"conflict","reason":"CAS_CONFLICT"}],"stale":{"kind":"conflict","reason":"STALE_WRITER"},"duration":6522.600000023842,"bytes":13791232,"rejected":true,"count":2000,"early":3.699999988079071,"late":3.5,"p95":3.899999976158142}
+PASS storage
+result=0
+ten
+156.0.8078.159 ten
+{
+  plays: 10,
+  credit: [ 10, 11, 12 ],
+  roles: [ 'native_full', 'native_support', 'target_full' ],
+  gaps: 9
+}
+PASS ten
+result=0
+long
+156.0.8078.159 long
+F-B 8 playing 12.345
+F-B 16 playing 23.392
+F-B 24 playing 34.723
+F-B 32 playing 46.767
+F-B 40 playing 58.167
+F-B 48 playing 69.738
+F-B 56 playing 81.103
+F-B 64 playing 91.764
+F-B 72 playing 104.256
+F-B 80 playing 116.013
+F-B 88 playing 127.477
+F-B 96 finished 139.503
+PASS long
+result=0
+gold
+156.0.8078.159 gold
+bilingual 2 8.955
+bilingual 4 34.027
+bilingual 6 56.019
+bilingual 8 78.602
+bilingual 10 102.5
+bilingual 12 124.773
+bilingual 14 147.051
+bilingual 16 167.831
+bilingual 18 189.319
+switch gold 18
+golden gold 20 200.643
+PASS gold
+result=0
+preserve
+156.0.8078.159 preserve
+bilingual 2 9.065
+bilingual 4 34.04
+bilingual 6 55.983
+bilingual 8 78.658
+bilingual 10 102.41
+bilingual 12 124.687
+bilingual 14 146.87
+bilingual 16 167.747
+bilingual 18 189.243
+switch preserve 18
+golden preserve 20 211.284
+PASS preserve
+result=0

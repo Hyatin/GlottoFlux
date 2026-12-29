@@ -1,0 +1,117 @@
+import { chromium } from '@playwright/test';
+import { spawn } from 'node:child_process';
+import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import assert from 'node:assert/strict';
+const dir = await mkdtemp('/tmp/gf-choice-');
+const origin = 'http://127.0.0.1:4396',
+  password = randomUUID();
+const server = spawn(process.execPath, ['--experimental-transform-types', 'apps/api/server.ts'], {
+  env: { ...process.env, GF_DB: dir + '/testing.sqlite', GF_PORT: '4396' },
+  stdio: ['ignore', 'pipe', 'inherit'],
+});
+let browser;
+const button = (p, k) => p.locator('[aria-label="' + k + '"]');
+async function session(action) {
+  const p = await browser.newPage();
+  p.setDefaultTimeout(12000);
+  await p.goto(origin);
+  await button(p, 'Account').click();
+  await button(p, 'Username').fill('reader');
+  await button(p, 'Password').fill(password);
+  await Promise.all([p.waitForEvent('load'), button(p, action).click()]);
+  await button(p, 'Play').waitFor();
+  return p;
+}
+async function synced(p) {
+  const res = await p.waitForResponse((r) => r.url().endsWith('/push') && r.ok());
+  await res.finished();
+}
+async function state(p) {
+  return p.evaluate(async () => {
+    const name = 'GlottoFlux.sessions.' + sessionStorage.getItem('gf-account');
+    const all = (await indexedDB.databases())
+      .filter((x) => x.name === name || x.name.startsWith(name + '.'))
+      .sort((a, b) => a.name.length - b.name.length);
+    return Promise.all(
+      all.map(async (entry) => {
+        const db = await new Promise((ok) => {
+          const r = indexedDB.open(entry.name);
+          r.onsuccess = () => ok(r.result);
+        });
+        const get = (store) =>
+          new Promise((ok) => {
+            const r = db.transaction(store).objectStore(store).getAll();
+            r.onsuccess = () => ok(r.result);
+          });
+        const cp = (await get('sessions'))[0]?.cp;
+        const pending = (await get('outbox')).length;
+        db.close();
+        return { pending, cp };
+      }),
+    );
+  });
+}
+try {
+  await Promise.race([
+    once(server.stdout, 'data'),
+    once(server, 'exit').then(() => {
+      throw Error('server');
+    }),
+  ]);
+  browser = await chromium.launch({ executablePath: '/usr/bin/chromium' });
+  const a = await session('register');
+  const input = '.autoplay input:not([aria-label])';
+  await Promise.all([synced(a), a.locator(input).click()]);
+  const b = await session('login');
+  await b.waitForFunction(() =>
+    document.querySelector('[aria-label="Account"]').innerText.includes('已同步'),
+  );
+  await Promise.all([synced(b), b.locator(input).click()]);
+  await a.locator('[data-grain=chapter]').click();
+  await button(a, 'When').selectOption('now');
+  await a.locator('aside .apply').click();
+  const archive = button(a, 'Archive branch');
+  await archive.waitFor();
+  const before = await state(a);
+  assert(before[0].pending > 0 && before[0].cp.activePolicy.grain.kind === 'chapter');
+  a.once('dialog', (d) => d.dismiss());
+  await archive.click();
+  assert.deepEqual(await state(a), before);
+  a.once('dialog', (d) => d.accept());
+  await Promise.all([a.waitForEvent('load'), archive.click()]);
+  await button(a, 'Play').waitFor();
+  await a.waitForFunction(() =>
+    document.querySelector('[aria-label="Account"]').innerText.includes('已同步'),
+  );
+  const [old, active] = await state(a);
+  assert(old.pending >= before[0].pending && old.cp.activePolicy.grain.kind === 'chapter');
+  assert.equal(active.cp.activePolicy.grain.kind, 'sentence');
+  assert.equal(active.cp.status, 'paused');
+  assert.equal(active.cp.journeyId, old.cp.journeyId);
+  assert.notEqual(active.cp.runId, old.cp.runId);
+  console.log('D-R03 cancel retained branch; confirm sealed prior queue and restored server paused');
+  await button(a, 'Account').click();
+  const [file] = await Promise.all([a.waitForEvent('download'), button(a, 'Export').click()]);
+  const payload = JSON.parse(await readFile(await file.path(), 'utf8'));
+  assert(payload.operations.length > 0 && payload.journeys.length === 1);
+  assert.equal(JSON.parse(payload.journeys[0].state).cp.activePolicy.grain.kind, 'sentence');
+  assert(!JSON.stringify(payload).includes(password));
+  console.log('D-R04 browser export excludes sealed chapter branch and password');
+  a.once('dialog', (d) => d.accept());
+  await Promise.all([a.waitForEvent('load'), button(a, 'Delete').click()]);
+  assert(
+    !(await a.evaluate(async () =>
+      (await indexedDB.databases()).some((x) => x.name.startsWith('GlottoFlux.sessions.')),
+    )),
+  );
+  console.log('D-R05 account deletion removed both active and archived stores on requesting browser');
+} finally {
+  await browser?.close();
+  if (server.exitCode === null) {
+    server.kill();
+    await once(server, 'exit');
+  }
+  await rm(dir, { recursive: true, force: true });
+}

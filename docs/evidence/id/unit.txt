@@ -1,0 +1,10 @@
+npm notice run glottoflux@0.0.0 test
+npm notice run vitest run --maxWorkers=1
+
+ RUN  v4.1.12 /home/hyatin/GlottoFlux
+
+
+ Test Files  9 passed (9)
+      Tests  99 passed (99)
+   Start at  23:49:46
+   Duration  3.69s (transform 349ms, setup 0ms, import 768ms, tests 1.45s, environment 1ms)

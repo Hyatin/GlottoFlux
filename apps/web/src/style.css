@@ -682,3 +682,24 @@ details[open] summary svg:last-child {
 .identity button.danger,.identity [role=alert]{color:#a63628;background:#fff2ec}
 .scopes{font-size:12px}
 .langprefs{display:grid;grid-template-columns:1fr 1fr;gap:12px}.langprefs label{margin:0 0 6px}
+.planJump{border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;margin-top:14px;padding-top:10px;font-size:13px;color:#425b5a}
+.planJump strong{display:block;color:#95501a}
+.planJump button,.thumbPlay{background:var(--light);color:#106b60;padding:6px 12px}
+.scopeHint{color:#516562;font-size:13px;margin-top:8px}
+.thumb{display:none}
+#plan:focus-visible,#listen:focus-visible{outline:2px solid var(--green);outline-offset:3px}
+@media(max-width:820px){
+ body{padding-bottom:calc(68px + env(safe-area-inset-bottom))}
+ html{scroll-padding-bottom:calc(78px + env(safe-area-inset-bottom))}
+ .thumb{position:fixed;inset:auto 0 0;z-index:4;border-top:1px solid var(--line);background:#fff;box-shadow:0 -4px 18px #2c544310;display:flex;justify-content:space-evenly;padding:8px 0 calc(8px + env(safe-area-inset-bottom))}
+ .thumb button,.planJump button,.editor button,.editor select,.identity button,.tabs button{min-height:44px}
+ .thumbPlay{background:var(--green);color:white;min-width:94px;border-radius:28px}
+ .tabs{overflow-x:auto}
+ .stepmain{grid-template-columns:30px minmax(0,1fr) 44px 48px 28px;padding:6px}
+ .stepmain select{width:100%}
+ .controls{gap:clamp(2px,2vw,9px)}
+ .now{line-height:1.75}
+ .identity input{font-size:16px}
+}
+.diagnostics{padding:16px;margin-top:8px;min-width:0}
+.diagnostics pre{font:12px/1.6 monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto}

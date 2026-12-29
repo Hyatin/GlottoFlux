@@ -1,0 +1,4 @@
+156.0.8078.159 ux
+30 grain edits to second animation frame ms 33.299999952316284 35.39999997615814 37.30000001192093
+keyboard focus and six viewport widths OK
+PASS ux

@@ -5,17 +5,19 @@ import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
 const mode = process.argv[2] ?? 'smoke';
 const port =
-  mode === 'soak'
-    ? 4297
-    : mode === 'ten'
-      ? 4295
-      : mode === 'long'
-        ? 4291
-        : mode === 'gold'
-          ? 4293
-          : mode === 'preserve'
-            ? 4294
-            : 4292;
+  mode === 'ux'
+    ? 4298
+    : mode === 'soak'
+      ? 4297
+      : mode === 'ten'
+        ? 4295
+        : mode === 'long'
+          ? 4291
+          : mode === 'gold'
+            ? 4293
+            : mode === 'preserve'
+              ? 4294
+              : 4292;
 const url = 'http://127.0.0.1:' + port;
 const server = createServer(async (req, res) => {
   const file = new URL(req.url, url).pathname;
@@ -111,6 +113,7 @@ try {
     await (await import('./media-actions.mjs')).mediaActions(page, ready, click, waitFor);
   if (mode === 'pages')
     await (await import('./paged-test.mjs')).pages(page, url, ready, click, grain, apply, field);
+  if (mode === 'ux') await (await import('./ux.mjs')).ux(page, click, field, apply, waitFor);
   if (mode === 'pitch') await (await import('./pitch.mjs')).pitch(page);
   if (mode === 'soak')
     await (await import('./soak.mjs')).soak(page, { ready, click, set, apply, grain, waitFor });
@@ -586,6 +589,15 @@ try {
     await waitFor((s) => s.cp.storyCursor === 2, 17000);
     await click('Pause');
     console.log('unavailable cut blocked; damaged payload rejected; verified combined interval accepted');
+  }
+  if (mode === 'diagnostics') {
+    for (let i = 0; i < 36; i++) await page.locator('.autoplay input:not([aria-label])').click();
+    const s = await waitFor((s) => s.cp.revision >= 36);
+    await click('Diagnostics');
+    const log = await page.locator('.diagnostics pre').innerText();
+    assert.equal(log.split('\n').length, 34);
+    assert(!log.includes(s.cp.runId) && !log.includes(s.cp.journeyId) && !log.includes('rain'));
+    console.log('bounded trace', log.split('\n').slice(-2));
   }
   if (mode === 'clock') {
     await pure();

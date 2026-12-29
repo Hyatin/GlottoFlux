@@ -1,0 +1,23 @@
+npm notice run glottoflux@0.0.0 lint
+npm notice run eslint packages apps tests scripts
+npm notice run glottoflux@0.0.0 typecheck
+npm notice run tsc --noEmit
+npm notice run glottoflux@0.0.0 build
+npm notice run npm run build --workspace @glottoflux/web
+npm notice run @glottoflux/web@0.0.0 build
+npm notice run vite build
+vite v8.4.6 building client environment for production...
+transforming...
+✓ 40 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                    0.32 kB │ gzip:  0.25 kB
+dist/assets/probe-C0TM6Umx.css     0.69 kB │ gzip:  0.41 kB
+dist/assets/player-CVbCdDPZ.css   10.15 kB │ gzip:  3.28 kB
+dist/assets/probe-CCjiNZAe.js      2.68 kB │ gzip:  1.32 kB
+dist/assets/index-C-FCFqri.js      2.71 kB │ gzip:  1.33 kB
+dist/assets/player-V89iwbM7.js   103.79 kB │ gzip: 35.76 kB
+dist/assets/client-BH2HwTgv.js   188.33 kB │ gzip: 59.13 kB
+
+✓ built in 963ms
+git diff --check OK
