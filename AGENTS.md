@@ -1,5 +1,7 @@
 # GlottoFlux · 语漾 — repository instructions
 
+> [I-D-R.1 最高架构原则](docs/ARCHITECTURE_PRINCIPLES.md) 优先于旧版。例外须新 ADR 和所有者确认。
+
 > I-D-R 所有者修订优先适用 [ADR-019](docs/adr/0019-client-first.md)。下文永久事件、历史旅程、永久曝光、服务端内容重放与历史压缩要求仅适用于旧版。私人内容归客户端，账户仅同步轻量最新状态、主动保存设置与累计值。保留运行时真实证据校验。
 
 
