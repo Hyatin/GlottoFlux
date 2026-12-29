@@ -1,0 +1,125 @@
+#listening {
+  padding: 14px 20px;
+}
+.experience,
+.layers {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.75;
+}
+.experience button,
+.layers button {
+  color: var(--green);
+  padding: 6px 10px;
+  min-height: 40px;
+  border-radius: 12px;
+  white-space: normal;
+  text-align: start;
+  max-width: 100%;
+}
+.experience button:hover,
+.experience button[aria-pressed='true'],
+.layers button:hover {
+  background: var(--light);
+}
+.experience .ribbon {
+  font-size: 13px;
+  margin: 0 6px 6px;
+}
+.experience .ribbon strong {
+  font-size: 16px;
+}
+.experience input[type='number'],
+.layers input[type='number'] {
+  width: 75px;
+}
+.experience input,
+.layers input,
+.experience select,
+.layers select {
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px;
+  margin: 4px;
+  background: transparent;
+}
+.experience label,
+.layers label {
+  display: inline-block;
+  max-width: 100%;
+}
+.drawer,
+.layers {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  margin: 8px 0;
+}
+.drawer h3 {
+  margin: 8px;
+}
+.entry {
+  display: flex;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+  align-items: center;
+}
+.entry button:first-child {
+  flex: 1 0 145px;
+  font-weight: 600;
+}
+.layers fieldset {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  min-width: 0;
+  padding: 8px;
+}
+.layers details {
+  margin: 4px;
+}
+.night {
+  background: #152627;
+  color: #edf8f7;
+  --line: #466162;
+  --light: #304d4a;
+  --green: #80decc;
+  color-scheme: dark;
+}
+.night
+  :is(
+    .card,
+    header,
+    .transport,
+    .editor,
+    .reading,
+    select,
+    option,
+    input,
+    .detail,
+    .foot,
+    .step,
+    .tabs,
+    .muted,
+    .row,
+    .reading article
+  ) {
+  background-color: #203839;
+  color: #e3f3f0;
+}
+.night :is(h1, h2, h3, b, strong, .editor label) {
+  color: inherit;
+}
+.night :is(.apply, .play) {
+  color: #132827;
+}
+@media (max-width: 480px) {
+  #listening {
+    padding: 10px;
+  }
+  .experience button {
+    min-height: 44px;
+  }
+  .entry button:first-child {
+    flex-basis: 100%;
+  }
+}
