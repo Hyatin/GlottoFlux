@@ -689,6 +689,55 @@ async function mixed() {
   await synced();
   log({ mixed: true, cursor: (await read()).cp.storyCursor });
 }
+async function libraryTest() {
+  await open(context ?? (await browser.newContext()), 'register');
+  const list = () =>
+    p.evaluate(() => JSON.parse(localStorage.getItem('gf-modes-' + sessionStorage.getItem('gf-account'))));
+  const idle = () =>
+    p.waitForFunction(
+      () => !JSON.parse(localStorage.getItem('gf-modes-' + sessionStorage.getItem('gf-account'))).dirty,
+    );
+  await panel('modes');
+  await p.locator('[data-edit="6"]').click();
+  await set('Mode name', 'Commute');
+  await p.locator('[data-save]').click();
+  await idle();
+  const id = (await list()).value.items[0].id;
+  await set('Mode name', 'Changed');
+  await p.getByText('更新当前模式', { exact: true }).click();
+  await idle();
+  assert.equal((await list()).value.items[0].name, 'Changed');
+  await set('Mode name', 'Copy');
+  await p.locator('[data-save]').click();
+  await idle();
+  const copy = (await list()).value.items[1].id;
+  await panel('modes');
+  const row = p.locator('.entry').filter({ hasText: 'Copy' });
+  await row.getByText('↑').click();
+  await row.locator('[title]').click();
+  await idle();
+  assert.equal((await list()).value.items[0].id, copy);
+  assert.deepEqual((await list()).value.stars, [copy]);
+  await choose(copy);
+  await click('Play');
+  await until((x) => x.started);
+  await panel('modes');
+  p.once('dialog', (d) => d.accept());
+  await row.getByText('删除').click();
+  await idle();
+  assert.equal((await list()).value.items.length, 1);
+  const cp = (await read()).cp;
+  assert(cp.activePolicy.hierarchy && cp.status === 'playing');
+  await click('Pause');
+  await button('Play').waitFor();
+  await p.locator('.entry').filter({ hasText: '自然泛听' }).getByText('隐藏').click();
+  assert.equal(await p.locator('[data-mode="0"]').count(), 0);
+  await p.getByText('恢复内置模板').click();
+  await p.locator('[data-mode="0"]').waitFor();
+  await idle();
+  assert.equal((await list()).value.items[0].id, id);
+  log({ modes: 'E12–14 edited, copied, sorted, starred, deleted while playing, templates restored' });
+}
 async function day() {
   await open(context ?? (await browser.newContext()), 'register');
   const begin = performance.now();
@@ -875,6 +924,14 @@ async function endurance() {
       }
       return;
     }
+    if (process.env.GF_IE && i === 20) {
+      await choose(6);
+      await until((x) => x.cp.cycle?.frames?.length === 1 && x.started);
+      await sleep(9000);
+      await choose(0);
+      await plan('chapter', [T], 1.25, 100, 10, 0);
+      log({ midpointSwitch: true });
+    }
     await sleep(30000);
   }
   throw Error('deadline');
@@ -903,7 +960,8 @@ try {
       executablePath: '/usr/bin/chromium',
     });
   else browser = await chromium.launch({ executablePath: '/usr/bin/chromium' });
-  if (process.env.GF_DAY) await day();
+  if (process.env.GF_LIBRARY) await libraryTest();
+  else if (process.env.GF_DAY) await day();
   else if (process.env.GF_SCENARIO) await workload(process.env.GF_SCENARIO);
   else if (mode === 'audio') await endurance();
   else if (mode === 'relay') await relay();
