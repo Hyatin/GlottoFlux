@@ -181,6 +181,22 @@ export class Library implements SessionStore {
   close() {
     this.db.close();
   }
+  // The index contains opaque ids only. Legacy redirected slots need the compatibility lookup.
+  async pendingBooks() {
+    if (this.db.name !== namespace(this.account) || this.db.objectStoreNames.contains('legacyOutbox')) return;
+    const list = await atomic(
+      this.db,
+      'readonly',
+      (s) =>
+        new Promise<{ b?: string }[]>((ok, no) => {
+          const r = s('outbox').getAll();
+          r.onsuccess = () => ok(r.result);
+          r.onerror = () => no(r.error);
+        }),
+      ['outbox'],
+    );
+    if (list.every((z) => typeof z.b === 'string')) return new Set(list.map((z) => z.b!));
+  }
   async staged() {
     return atomic(this.db, 'readonly', (s) => get<string>(s('meta'), ['staging', this.slot]));
   }
@@ -244,11 +260,25 @@ export class Library implements SessionStore {
     if (raw.state) {
       assert(canonical(raw.state) === canonical(state), 'LEGACY_INCONSISTENT');
       const h = empty();
-      h.v = (await get<number>(s('meta'), ['server', id])) ?? 0;
+      const ownVersion = await get<number>(s('meta'), ['server', id]);
+      const parent = await get<string>(s('meta'), ['parent', id]);
+      const fork = !!this.account && !!parent && ownVersion === undefined;
+      if (fork) {
+        const prior = await get<Session>(s('sessions'), parent);
+        const done = (await get<number>(s('meta'), ['ack', parent])) ?? 0;
+        assert(
+          prior &&
+            prior.cp.journeyId === parent &&
+            prior.cp.revision === done &&
+            validateSession(prior, this.book),
+          'LEGACY_PARENT_UNCONFIRMED',
+        );
+        h.v = (await get<number>(s('meta'), ['server', parent])) ?? 0;
+      } else h.v = ownVersion ?? 0;
       h.ack = (await get<number>(s('meta'), ['ack', id])) ?? 0;
       uint(h.ack, state.cp.revision);
       uint(h.v);
-      h.dirty = !!this.account && h.ack < state.cp.revision;
+      h.dirty = fork || (!!this.account && h.ack < state.cp.revision);
       const c = state.cp;
       if (c.revision) {
         const op = raw.operation;
@@ -287,6 +317,7 @@ export class Library implements SessionStore {
           after = fact.data.watermark;
           uint(after, c.eventWatermark);
         }
+        let sequence = after;
         const events = s('events').index('page');
         await new Promise<void>((ok, no) => {
           const r = events.openCursor(IDBKeyRange.bound([id, after], [id, c.eventWatermark], true));
@@ -299,6 +330,12 @@ export class Library implements SessionStore {
             }
             try {
               const event = cursor.value;
+              assert(
+                event.sequence === ++sequence &&
+                  event.journeyId === id &&
+                  event.contentVersionId === this.book.content.id,
+                'LEGACY_WATERMARK',
+              );
               if (event.kind === 'MEDIA_PROGRESS') {
                 const x = await get<Exposure>(s('exposures'), [id, event.eventId]);
                 assert(
@@ -319,6 +356,7 @@ export class Library implements SessionStore {
             }
           };
         });
+        assert(sequence === c.eventWatermark, 'LEGACY_WATERMARK');
       }
       totals(h.counters);
       if (s('heads').transaction.mode === 'readwrite')
@@ -339,7 +377,7 @@ export class Library implements SessionStore {
     s('heads').put(h, id);
     s('sessions').put(state, id);
     s('meta').put(id, this.slot);
-    if (h.dirty) s('outbox').put({ revision: state.cp.revision }, this.slot);
+    if (h.dirty) s('outbox').put({ b: this.b, revision: state.cp.revision }, this.slot);
     else s('outbox').delete(this.slot);
   }
   private drop(s: Stores, id: string) {

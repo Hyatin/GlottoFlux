@@ -22,10 +22,15 @@ let browser,
   server,
   logs = '',
   requests = 0,
-  leaks = 0;
+  leaks = 0,
+  demoReads = 0;
 const prohibited = [
   'GF_PRIVATE_CANARY_7824',
   'Private F-A',
+  'Private F-B',
+  'renamed.gflux',
+  'F-A.gflux',
+  'F-B.gflux',
   'GlottoFlux.gflux',
   'target_full-full0',
   'sourceLocator',
@@ -35,6 +40,10 @@ const prohibited = [
   '/tmp/',
   'fLaC',
 ];
+for (const demo of ['F-A', 'F-B']) {
+  const { texts } = JSON.parse(readFileSync('apps/web/public/' + demo + '/book.json', 'utf8'));
+  for (const text of Object.values(texts)) if (text.length > 8) prohibited.push(text.slice(0, 20));
+}
 const clean = (s) => {
   if (prohibited.some((mark) => s.includes(mark))) leaks++;
 };
@@ -45,6 +54,7 @@ async function page(ctx) {
   p.setDefaultTimeout(10500);
   p.on('request', (r) => {
     requests++;
+    if (new URL(r.url()).pathname.includes('/F-B/book.json')) demoReads++;
     clean(decodeURIComponent(r.url()) + JSON.stringify(r.headers()) + (r.postData() ?? ''));
   });
   p.on('dialog', (d) => d.accept());
@@ -212,6 +222,26 @@ try {
   await click(other, 'Delete book');
   await field(other, 'Open private').waitFor({ state: 'detached' });
   console.log('R-S18/19 isolated guest and other user, text, partial and local removal');
+  await upload(other, 'renamed');
+  await field(other, 'Open private').waitFor();
+  const oldAccount = await other.evaluate(() => sessionStorage.getItem('gf-account'));
+  await Promise.all([other.waitForEvent('load'), click(other, 'Delete')]);
+  const entries = await other.evaluate(async (a) => {
+    const db = await new Promise((ok) => {
+      const r = indexedDB.open('GlottoFlux.private.' + a);
+      r.onsuccess = () => ok(r.result);
+    });
+    const files = await new Promise((ok) => {
+      const r = db.transaction('books').objectStore('books').getAll();
+      r.onsuccess = () => ok(r.result);
+    });
+    db.close();
+    return files.map((x) => x.file.size);
+  }, oldAccount);
+  assert.deepEqual(entries, [readFileSync(dir + '/renamed.gflux').length]);
+  await library(other);
+  assert.equal(await field(other, 'Open private').count(), 0);
+  console.log('R-S19 separate account deletion leaves only the isolated private copy');
   clean(logs);
   clean(readFileSync(cwd + '/state.sqlite').toString('latin1'));
   assert.equal(leaks, 0);
@@ -237,6 +267,51 @@ try {
   assert.equal(await field(b, 'Account').count(), 0);
   assert(!(await b.locator('body').innerText()).includes('Private F-A'));
   console.log('R-S18/20 invalid offline access has no shelf or player');
+  const guest = await page();
+  await library(guest);
+  await upload(guest, 'F-B');
+  await field(guest, 'Open private').waitFor();
+  await open(guest);
+  // The host also serves render.js. Unlock both contexts while its shell is still available.
+  for (const p of [guest, c]) {
+    await click(p, 'Play');
+    await delay(800);
+    await click(p, 'Pause');
+    await field(p, 'Play').waitFor();
+  }
+  await delay(3500);
+  const ended = once(server, 'exit');
+  server.kill();
+  await ended;
+  server = undefined;
+  for (const p of [guest, c]) {
+    await click(p, 'Play');
+    await delay(3500);
+    await click(p, 'Pause');
+    await p.getByTestId('status').filter({ hasText: '已暂停' }).waitFor();
+    const meter = await p.evaluate(async () => {
+      const a = sessionStorage.getItem('gf-account');
+      const db = await new Promise((ok) => {
+        const r = indexedDB.open('GlottoFlux.sessions' + (a ? '.' + a : ''));
+        r.onsuccess = () => ok(r.result);
+      });
+      const amount = await new Promise((ok) => {
+        const r = db.transaction('heads').objectStore('heads').getAll();
+        r.onsuccess = () => ok(r.result[0].counters.reduce((t, n) => t + n, 0));
+      });
+      db.close();
+      return amount;
+    });
+    assert(meter > 0);
+  }
+  clean(logs);
+  const bytes = readFileSync(cwd + '/state.sqlite');
+  clean(bytes.toString('latin1'));
+  clean(bytes.toString('utf8'));
+  assert.equal(leaks, 0);
+  console.log('R-S20 stopped API, guest F-B and authorized F-A rendered locally');
+  assert.equal(demoReads, 0);
+  console.log('R-S03 final request count', requests, 'matches', leaks);
 } finally {
   await browser?.close();
   db?.close();

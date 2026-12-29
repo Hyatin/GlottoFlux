@@ -1,0 +1,8 @@
+{"mode":"listeners","requests":0,"request":0,"response":0,"allocated":0,"rss":155320320,"before":62204184,"heapUsed":46299360,"usedSize":608064,"documents":1,"nodes":7,"jsEventListeners":0}
+{"mode":"listeners","requests":500,"request":500,"response":500,"allocated":0,"rss":177340416,"before":73209400,"heapUsed":55918248,"usedSize":637260,"documents":1,"nodes":7,"jsEventListeners":0}
+{"mode":"listeners","requests":1000,"request":1000,"response":1000,"allocated":0,"rss":186777600,"before":76930368,"heapUsed":64714536,"usedSize":637296,"documents":1,"nodes":7,"jsEventListeners":0}
+{"mode":"listeners","requests":1500,"request":1500,"response":1500,"allocated":0,"rss":195166208,"before":84647088,"heapUsed":73430072,"usedSize":637296,"documents":1,"nodes":7,"jsEventListeners":0}
+{"mode":"listeners","requests":2000,"request":2000,"response":2000,"allocated":0,"rss":231342080,"before":114572208,"heapUsed":81883408,"usedSize":637296,"documents":1,"nodes":7,"jsEventListeners":0}
+{"mode":"listeners","requests":2500,"request":2500,"response":2500,"allocated":0,"rss":252313600,"before":123519128,"heapUsed":90958048,"usedSize":638076,"documents":1,"nodes":7,"jsEventListeners":0}
+{"mode":"listeners","requests":3000,"request":3000,"response":3000,"allocated":0,"rss":260177920,"before":130922152,"heapUsed":99349920,"usedSize":638076,"documents":1,"nodes":7,"jsEventListeners":0}
+{"mode":"listeners","pass":true}

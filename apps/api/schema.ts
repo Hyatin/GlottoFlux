@@ -6,6 +6,7 @@ import {
   type Session,
   type Totals,
   type Exposure,
+  type DomainEvent,
 } from '@glottoflux/contracts';
 import { DatabaseSync } from 'node:sqlite';
 export function migrate(path: string) {
@@ -33,6 +34,9 @@ export function migrate(path: string) {
         db.exec(`CREATE TABLE stamps(a TEXT REFERENCES accounts ON DELETE CASCADE,b TEXT,v INTEGER,data TEXT,token TEXT,delta TEXT,counters TEXT,updated INTEGER,PRIMARY KEY(a,b)) STRICT;
 
     CREATE UNIQUE INDEX latest_setting ON settings(a,scope);`);
+        db.exec(
+          `CREATE TABLE receipts(a TEXT REFERENCES accounts ON DELETE CASCADE,b TEXT,device TEXT,token TEXT,v INTEGER,settled INTEGER,PRIMARY KEY(a,b,device)) STRICT;`,
+        );
         if (v === 1) {
           for (const row of db
             .prepare('select books.*,state,rev from books left join journeys using(a,b,j)')
@@ -47,23 +51,60 @@ export function migrate(path: string) {
               'LEGACY_STATE',
             );
             const sum: Totals = [0, 0, 0];
-            const facts = db.prepare(
-              "select data from facts where a=? and j=? and kind='exposures' order by n",
-            );
-            for (const rowFact of facts.iterate(row.a!, row.j!)) {
-              const items = JSON.parse(String(rowFact.data)) as Exposure[];
-              requireValid(Array.isArray(items) && items.length <= 1, 'LEGACY_EXPOSURE');
-              for (const item of items) {
-                uint(item.effectiveWallMs);
+            uint(row.v);
+            uint(row.rev);
+            uint(s.cp.eventWatermark);
+            // v1 lost acknowledgements have no v2 batch key. Do not guess whether they were applied.
+            db.prepare("insert into receipts values(?,?,'floor','',?,0)").run(row.a!, row.b!, row.v!);
+            const facts = db.prepare(`select e.n,e.data events,x.data exposures from facts e
+              left join facts x on x.a=e.a and x.j=e.j and x.n=e.n and x.kind='exposures'
+              where e.a=? and e.j=? and e.kind='events' order by e.n`);
+            let sequence = 0,
+              exposures = 0;
+            for (const f of facts.iterate(row.a!, row.j!)) {
+              uint(f.n, s.cp.revision);
+              const events = JSON.parse(String(f.events)) as DomainEvent[];
+              const items = JSON.parse(String(f.exposures ?? '[]')) as Exposure[];
+              requireValid(
+                Array.isArray(events) && Array.isArray(items) && items.length <= 1,
+                'LEGACY_EXPOSURE',
+              );
+              for (const event of events) {
                 requireValid(
-                  item.journeyId === row.j &&
+                  event.sequence === ++sequence &&
+                    event.journeyId === row.j &&
+                    event.contentVersionId === s.context.contentVersionId,
+                  'LEGACY_WATERMARK',
+                );
+                if (event.kind !== 'MEDIA_PROGRESS') continue;
+                const item = items.shift(),
+                  proof = event.evidence;
+                requireValid(
+                  item &&
+                    item.id === event.eventId &&
+                    item.journeyId === row.j &&
+                    proof?.kind === 'progress' &&
+                    proof.token.attemptId === item.attemptId &&
+                    proof.effectiveWallMs === item.effectiveWallMs &&
+                    proof.fromMs === item.startMs &&
+                    proof.toMs === item.endMs &&
                     ['target_full', 'native_full', 'native_support'].includes(item.role),
                   'LEGACY_EXPOSURE',
                 );
+                uint(item.effectiveWallMs);
                 sum[item.role === 'target_full' ? 0 : item.role === 'native_full' ? 1 : 2] +=
                   item.effectiveWallMs;
+                exposures++;
               }
+              requireValid(items.length === 0, 'LEGACY_EXPOSURE');
             }
+            requireValid(
+              sequence === s.cp.eventWatermark &&
+                db
+                  .prepare("select count(*) n from facts where a=? and j=? and kind='exposures'")
+                  .get(row.a!, row.j!)!.n === exposures,
+              'LEGACY_WATERMARK',
+            );
             totals(sum);
             const stamp = pack(s, s.context.bookId, s.context.contentVersionId, s.context.contentVersionId);
             db.prepare('insert into stamps values(?,?,?,?,?,?,?,?)').run(
@@ -86,9 +127,6 @@ export function migrate(path: string) {
       db.close();
       throw e;
     }
-  db.exec(
-    `CREATE TABLE IF NOT EXISTS receipts(a TEXT REFERENCES accounts ON DELETE CASCADE,b TEXT,device TEXT,token TEXT,v INTEGER,settled INTEGER,PRIMARY KEY(a,b,device)) STRICT;`,
-  );
   return db;
 }
 export type DB = DatabaseSync;

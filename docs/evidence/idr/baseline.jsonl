@@ -1,0 +1,8 @@
+{"mode":"baseline","requests":0,"request":0,"response":0,"allocated":0,"rss":156205056,"before":61182592,"heapUsed":46301176,"usedSize":608064,"documents":1,"nodes":7,"jsEventListeners":0}
+{"mode":"baseline","requests":500,"request":0,"response":0,"allocated":0,"rss":161972224,"before":70246912,"heapUsed":47767624,"usedSize":637260,"documents":1,"nodes":7,"jsEventListeners":0}
+{"mode":"baseline","requests":1000,"request":0,"response":0,"allocated":0,"rss":167739392,"before":69209944,"heapUsed":47862544,"usedSize":637296,"documents":1,"nodes":7,"jsEventListeners":0}
+{"mode":"baseline","requests":1500,"request":0,"response":0,"allocated":0,"rss":167739392,"before":68831520,"heapUsed":47915560,"usedSize":637296,"documents":1,"nodes":7,"jsEventListeners":0}
+{"mode":"baseline","requests":2000,"request":0,"response":0,"allocated":0,"rss":167739392,"before":68644312,"heapUsed":47904800,"usedSize":637296,"documents":1,"nodes":7,"jsEventListeners":0}
+{"mode":"baseline","requests":2500,"request":0,"response":0,"allocated":0,"rss":168263680,"before":68277368,"heapUsed":47969672,"usedSize":638076,"documents":1,"nodes":7,"jsEventListeners":0}
+{"mode":"baseline","requests":3000,"request":0,"response":0,"allocated":0,"rss":168263680,"before":67501664,"heapUsed":47925992,"usedSize":638076,"documents":1,"nodes":7,"jsEventListeners":0}
+{"mode":"baseline","pass":true}

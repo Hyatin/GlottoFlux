@@ -38,7 +38,7 @@ function txDone(tx: IDBTransaction) {
   });
 }
 const namespace = (a: string) => 'GlottoFlux.sessions' + (a ? '.' + a : '');
-async function legacy(book: Book, user: string, branch: boolean) {
+async function legacy(book: Book, user: string, branch: boolean, rewind = false) {
   const slot = 'book:' + book.context.id + (user ? ':' + user + ':' + book.content.id : '');
   async function create(a: string) {
     const open = indexedDB.open(namespace(a), 1);
@@ -114,7 +114,16 @@ async function legacy(book: Book, user: string, branch: boolean) {
       effectiveWallMs: end,
     },
   });
-  s('meta').put(id, slot);
+  if (rewind) {
+    const newId = crypto.randomUUID();
+    const child = initial(book, policy, newId, crypto.randomUUID());
+    s('meta').put(newId, slot);
+    s('meta').put(id, ['parent', newId]);
+    s('meta').put(8, ['server', id]);
+    s('meta').put(state.cp.revision, ['ack', id]);
+    s('sessions').put(child, newId);
+    s('heads').put({ state: child }, newId);
+  } else s('meta').put(id, slot);
   await txDone(tx);
   db.close();
   const lib = await Library.connect(book, user);
@@ -136,6 +145,14 @@ async function legacy(book: Book, user: string, branch: boolean) {
   }
   check(failed);
   const saved = await lib.claim(policy);
+  if (rewind) {
+    const packet = await lib.batch(true);
+    check(
+      packet && packet.v === 8 && packet.stamp.cursor === 0 && packet.stamp.j !== id && packet.delta[0] === 0,
+    );
+    lib.close();
+    return;
+  }
   check(saved.restore && saved.state.cp.storyCursor === 1 && saved.state.cp.journeyId === id);
   const info = await lib.info();
   check(info?.h.counters[0] === end && info.h.dirty === !!user);
@@ -152,7 +169,8 @@ export async function latest() {
     [crypto.randomUUID(), true],
   ] as const)
     await legacy(book, user, branch);
-  console.log('R-S22 v1 guest, account, redirected branch abort/retry counters OK');
+  await legacy(book, crypto.randomUUID(), false, true);
+  console.log('R-S22 v1 guest, account, redirected branch, revision zero rewind abort/retry counters OK');
   const user = crypto.randomUUID(),
     lib = await Library.connect(book, user);
   let { state } = await lib.claim(policy);
@@ -228,6 +246,7 @@ export async function latest() {
     });
   check(state.cp.activePolicy.revision === 1001);
   console.log('R-S10', JSON.stringify(await counts()));
+  check((await lib.pendingBooks())?.has(book.context.bookId));
   const sent = await lib.batch(true);
   check(sent);
   check((await lib.info())?.h.ack === 0);
@@ -244,6 +263,7 @@ export async function latest() {
   console.log('R-S11/12/13', JSON.stringify({ ...(await counts()), ms: performance.now() - start }));
   await lib.ack(fresh.key, 2);
   check(!(await lib.info())?.h.dirty);
+  check((await lib.pendingBooks())?.size === 0);
   lib.close();
   db.close();
   const large = await paged(100000),
@@ -260,4 +280,73 @@ export async function latest() {
   }
   check(Math.max(...sizes) - Math.min(...sizes) < 100);
   console.log('R-S17 100k synthetic positions stamp bytes', sizes.join('/'));
+}
+
+// A real persistence stressor. Sequential policy applications, no audio or clock simulation.
+export async function persistence(tiers: number[]) {
+  const loaded = await loadSpeechBook(await (await fetch('/F-A/book.json')).json());
+  check(loaded.ok);
+  const book = loaded.value.manifest,
+    user = crypto.randomUUID();
+  let lib = await Library.connect(book, user);
+  let { state } = await lib.claim(policy);
+  const db = await request(indexedDB.open(namespace(user)));
+  const began = performance.now();
+  let index = 0;
+  for (const tier of tiers) {
+    while (index < tier) {
+      if (index % 100 === 0) check(await lib.renew());
+      const i = ++index;
+      const { row } = prepareTransaction(
+        book,
+        state,
+        {
+          kind: 'policy_request',
+          request: {
+            id: crypto.randomUUID(),
+            requestSequence: i,
+            when: 'now',
+            disposition: 'cancel_pending',
+            policy: { ...policy, revision: i + 1, cycleCount: 1 + (i % 50) },
+          },
+        },
+        lib.device,
+      );
+      check((await lib.commit(row)).kind === 'committed');
+      state = row.state;
+      if (i % 20 === 0) await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    await lib.renew(true);
+    lib.close();
+    const before = performance.now();
+    lib = await Library.connect(book, user);
+    const result = await lib.claim(policy);
+    const opened = performance.now();
+    const info = await lib.info();
+    const hot = performance.now() - opened;
+    check(result.restore && info && canonical(info.state) === canonical(result.state));
+    check(
+      info.state.cp.activePolicy.revision === index + 1 && info.state.cp.storyCursor === 0 && info.h.dirty,
+    );
+    state = result.state;
+    const keys = Array.from(db.objectStoreNames),
+      tx = db.transaction(keys);
+    const rows = await Promise.all(keys.map((k) => request(tx.objectStore(k).count())));
+    check(rows.join(',') === '1,1,2,1,1');
+    const summary = {
+      changes: index,
+      rows,
+      logical: new TextEncoder().encode(canonical(info)).length,
+      stamp: new TextEncoder().encode(canonical(lib.stamp(state))).length,
+      usage: (await navigator.storage.estimate()).usage,
+      ms: performance.now() - began,
+      reopen: opened - before,
+      hot,
+    };
+    await (window as unknown as { resourceReport: (data: typeof summary) => Promise<void> }).resourceReport(
+      summary,
+    );
+  }
+  lib.close();
+  db.close();
 }

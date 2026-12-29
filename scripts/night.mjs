@@ -2,14 +2,26 @@ import { chromium } from '@playwright/test';
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdtempSync, statSync, readFileSync, rmSync, statfsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import {
+  cpSync,
+  mkdirSync,
+  existsSync,
+  mkdtempSync,
+  statSync,
+  readFileSync,
+  rmSync,
+  statfsSync,
+} from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 const mode = process.argv[2],
+  local = mode === 'audio' && process.env.GF_PRIVATE === '1',
   dir = mkdtempSync('/tmp/gf-endurance-'),
+  packages = local ? mkdtempSync('/tmp/gf-device-') : undefined,
   file = dir + '/test.sqlite',
-  port = mode === 'audio' ? '4395' : '4393',
+  port = local ? '4391' : mode === 'audio' ? '4395' : '4393',
   url = 'http://127.0.0.1:' + port,
   password = randomUUID(),
   secret = randomUUID() + randomUUID();
@@ -29,7 +41,8 @@ const button = (k) => p.locator('[aria-label="' + k + '"]'),
   click = (k) => button(k).click(),
   set = (k, v) => button(k).fill(String(v));
 async function start() {
-  server = spawn(process.execPath, ['--experimental-transform-types', 'apps/api/server.ts'], {
+  server = spawn(process.execPath, ['--experimental-transform-types', resolve('apps/api/server.ts')], {
+    cwd: local ? dir : process.cwd(),
     env: { ...process.env, GF_PORT: port, GF_DB: file, GF_SECRET: secret },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
@@ -90,22 +103,60 @@ function monitor() {
 async function open(ctx, action) {
   p = await ctx.newPage();
   p.setDefaultTimeout(25000);
-  p.on('request', (r) => {
-    if (r.url().includes('/api/')) {
-      apiCalls++;
-      uploadBytes += r.postDataBuffer()?.length ?? 0;
-    }
-  });
   p.on('pageerror', () => errors++);
-  p.on('response', (r) => {
-    if (r.url().endsWith('/push')) {
-      pushes++;
-      if (!r.ok()) pushFailures++;
-    }
-  });
-  p.on('requestfailed', (r) => {
-    if (r.url().endsWith('/push')) pushFailures++;
-  });
+  // Playwright's long-lived request handlers retain protocol objects. For single-tab endurance
+  // count UTF-8 request bodies where fetch is called, retaining four integers only.
+  if (mode === 'audio') {
+    await p.addInitScript(() => {
+      const k = 'gf-probe-stats';
+      const stats = (window.wire = JSON.parse(sessionStorage.getItem(k) ?? 'null') ?? {
+        apiCalls: 0,
+        pushes: 0,
+        uploadBytes: 0,
+        pushFailures: 0,
+      });
+      const original = window.fetch;
+      const persist = () => sessionStorage.setItem(k, JSON.stringify(stats));
+      window.fetch = async (input, init) => {
+        const u = new URL(input instanceof Request ? input.url : input, location.href);
+        if (u.origin !== location.origin || !u.pathname.startsWith('/api/')) return original(input, init);
+        if (typeof init?.body !== 'string') throw Error('unexpected probe transport');
+        stats.apiCalls++;
+        stats.uploadBytes += new TextEncoder().encode(init.body).length;
+        persist();
+        const push = u.pathname === '/api/push';
+        try {
+          const r = await original(input, init);
+          if (push) {
+            stats.pushes++;
+            if (!r.ok) stats.pushFailures++;
+          }
+          return r;
+        } catch (e) {
+          if (push) stats.pushFailures++;
+          throw e;
+        } finally {
+          persist();
+        }
+      };
+    });
+  } else {
+    p.on('request', (r) => {
+      if (r.url().includes('/api/')) {
+        apiCalls++;
+        uploadBytes += r.postDataBuffer()?.length ?? 0;
+      }
+    });
+    p.on('response', (r) => {
+      if (r.url().endsWith('/push')) {
+        pushes++;
+        if (!r.ok()) pushFailures++;
+      }
+    });
+    p.on('requestfailed', (r) => {
+      if (r.url().endsWith('/push')) pushFailures++;
+    });
+  }
   await p.addInitScript(() => {
     const s = (window.meter = {
       pauses: 0,
@@ -176,6 +227,15 @@ async function open(ctx, action) {
   await set('Username', 'nightreader');
   await set('Password', password);
   await Promise.all([p.waitForEvent('load'), click(action)]);
+  if (local) {
+    await click('Account');
+    await p.locator('.private-shelf summary').click();
+    await button('Import package').setInputFiles(packages + '/F-B.gflux');
+    await Promise.all([p.waitForEvent('load'), click('Open private')]);
+    assert(
+      await p.evaluate(() => !!sessionStorage.getItem('gf-private-' + sessionStorage.getItem('gf-account'))),
+    );
+  }
   const takeover = p.getByText('接管播放', { exact: true });
   await button('Play').or(takeover).first().waitFor();
   if (await takeover.isVisible()) {
@@ -186,11 +246,11 @@ async function open(ctx, action) {
   await button('Play')
     .waitFor()
     .catch(async (e) => {
-      log({ text: (await p.locator('body').innerText()).slice(0, 200) });
+      log({ error: 'PLAYER_NOT_READY' });
       throw e;
     });
   cdp = await ctx.newCDPSession(p);
-  assert(new URL(p.url()).searchParams.get('book') === 'F-B');
+  if (!local) assert(new URL(p.url()).searchParams.get('book') === 'F-B');
 }
 async function read(check = false) {
   return p.evaluate(async (check) => {
@@ -284,6 +344,11 @@ async function sample(begin) {
   const s = await read(true),
     c = s.cp,
     m = s.meter;
+  if (mode === 'audio') {
+    const wire = await p.evaluate(() => window.wire);
+    assert(wire.apiCalls > 0 && wire.uploadBytes > 0);
+    ({ pushFailures, pushes, apiCalls, uploadBytes } = wire);
+  }
   const perf = await cdp.send('Memory.getDOMCounters');
   log({
     elapsed: (performance.now() - begin) / 1000,
@@ -308,6 +373,8 @@ async function sample(begin) {
     uploadBytes,
     apiCalls,
     stateBytes: Buffer.byteLength(JSON.stringify(c)),
+    receipts: db.prepare('select count(*) n from receipts').get().n,
+    counters: JSON.parse(db.prepare('select counters from stamps').get()?.counters ?? '[0,0,0]'),
     stats: db.prepare('select count(*) records,length(data) bytes from stamps').get(),
     freePages: db.prepare('pragma freelist_count').get().freelist_count,
     sqlite: statSync(file).size,
@@ -527,6 +594,15 @@ try {
     pid: process.pid,
     source: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
   });
+  if (local) {
+    const dist = dir + '/apps/web/dist';
+    mkdirSync(dist, { recursive: true });
+    for (const k of ['index.html', 'assets', 'render.js'])
+      cpSync('apps/web/dist/' + k, dist + '/' + k, { recursive: true });
+    execFileSync(process.execPath, ['--experimental-transform-types', 'scripts/portable.mjs', packages]);
+    assert(!existsSync(dist + '/F-B'));
+    log({ privateSource: true, contentBytes: statSync(packages + '/F-B.gflux').size, serverBooks: 0 });
+  }
   await start();
   db = new DatabaseSync(file);
   monitor();
@@ -545,4 +621,5 @@ try {
     await once(server, 'exit');
   }
   rmSync(dir, { recursive: true });
+  if (packages) rmSync(packages, { recursive: true });
 }

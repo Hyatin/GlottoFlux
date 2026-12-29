@@ -144,16 +144,20 @@ export async function pull(lib: Library) {
 let tick = 0;
 export async function flushShelf(active: Library, others: Map<string, Library>) {
   const force = tick++ % 6 === 0;
-  const ids = (await shelf(account)).map((x) => x.b).filter((x) => x !== active.b);
-  const available = new Set([active.b, 'F-A', 'F-B', ...ids]);
+  const pending = await active.pendingBooks();
+  const ids = (pending ? [...pending].filter(opaque) : (await shelf(account)).map((x) => x.b)).filter(
+    (b) => b !== active.b,
+  );
+  const demos = ['F-A', 'F-B'].filter((b) => !pending || pending.has(b));
+  const available = new Set([active.b, ...demos, ...ids]);
   for (const id of delivery.keys()) if (!available.has(id)) delivery.delete(id);
   const extra = ids.length ? [ids[(tick - 1) % ids.length]!] : [];
   for (const [id, l] of others)
-    if (opaque(id) && !extra.includes(id)) {
+    if (!available.has(id) || (opaque(id) && !extra.includes(id))) {
       l.close();
       others.delete(id);
     }
-  for (const b of new Set([active.b, 'F-A', 'F-B', ...extra])) {
+  for (const b of new Set([active.b, ...demos, ...extra])) {
     if (delivery.get(b) === 'conflict') continue;
     try {
       let lib = b === active.b ? active : others.get(b);

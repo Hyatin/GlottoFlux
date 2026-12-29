@@ -135,9 +135,17 @@ test('R-S22 v1 snapshot migration rollback and retry; only reliable counters', (
   const dir = mkdtempSync('/tmp/gf-migrate-'),
     path = dir + '/old.sqlite';
   try {
-    const s = start();
-    s.cp.revision = 1;
-    s.cp.eventWatermark = 1;
+    const play = reduce(book, start(), { kind: 'play' });
+    const t = token(play.state.cp.focus!.job);
+    const begin = reduce(book, play.state, {
+      kind: 'media',
+      event: { kind: 'started', token: t, sequence: 1, mediaMs: 0 },
+    });
+    const progress = reduce(book, begin.state, {
+      kind: 'media',
+      event: { kind: 'progress', token: t, sequence: 2, fromMs: 0, toMs: 400, effectiveWallMs: 401 },
+    });
+    const s = progress.state;
     const db = new DatabaseSync(path);
     db.exec(`create table accounts(a text primary key);insert into accounts values('a');
  create table settings(a,scope,v,data);insert into settings values('a','language',1,'"en"'),('a','language',2,'"zh"');
@@ -145,28 +153,44 @@ test('R-S22 v1 snapshot migration rollback and retry; only reliable counters', (
  create table facts(a,j,n,kind,data);create table operations(n);
  pragma user_version=1`);
     db.prepare("insert into books values('a','F-A',?,4,1)").run(s.cp.journeyId);
-    db.prepare("insert into journeys values('a','F-A',?,?,1)").run(s.cp.journeyId, JSON.stringify(s));
-    db.prepare("insert into facts values('a',?,1,'exposures',?)").run(
+    db.prepare("insert into journeys values('a','F-A',?,?,?)").run(
       s.cp.journeyId,
-      JSON.stringify([
-        {
-          role: 'native_full',
-          journeyId: s.cp.journeyId,
-          effectiveWallMs: 401,
-        },
-      ]),
+      JSON.stringify(s),
+      s.cp.revision,
     );
+    for (const delta of [play, begin, progress])
+      db.prepare("insert into facts values('a',?,?,'events',?)").run(
+        s.cp.journeyId,
+        delta.state.cp.revision,
+        JSON.stringify(delta.events),
+      );
     db.close();
     expect(() => migrate(path)).toThrow('LEGACY_STATE');
     const retry = new DatabaseSync(path);
     expect(retry.prepare('pragma user_version').get()!.user_version).toBe(1);
     retry.exec('update books set cursor=0');
     retry.close();
+    expect(() => migrate(path)).toThrow('LEGACY_EXPOSURE');
+    const repaired = new DatabaseSync(path);
+    repaired
+      .prepare("insert into facts values('a',?,?,'exposures',?)")
+      .run(s.cp.journeyId, s.cp.revision, JSON.stringify(progress.exposures));
+    repaired.close();
     const current = migrate(path);
     expect(current.prepare('select v from settings').all()).toEqual([{ v: 2 }]);
     expect(current.prepare('select count(*) n from legacy_settings').get()!.n).toBe(2);
     const r = exchange(current, 'a', 'pull', { version: 2, b: 'F-A' });
-    expect(r.counters).toEqual([0, 401, 0]);
+    expect(r.counters).toEqual([401, 0, 0]);
+    expect(r.stamp!.group!.offset).toBe(400);
+    expect(() =>
+      settle(current, 'a', randomUUID(), {
+        version: 2,
+        b: 'F-A',
+        v: 3,
+        key: randomUUID(),
+        delta: [401, 0, 0],
+      }),
+    ).toThrow('CONFLICT');
     expect(r.v).toBe(4);
     expect(r.stamp!.j).toBe(s.cp.journeyId);
     expect(current.prepare('select count(*) n from legacy_journeys').get()!.n).toBe(1);
