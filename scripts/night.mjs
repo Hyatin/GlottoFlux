@@ -582,6 +582,16 @@ async function endurance() {
       await click('Pause');
       await synced();
       await sample(begin);
+      if (process.env.GF_GC_PROBE === '1') {
+        const snapshot = async () => ({
+          ...(await cdp.send('Memory.getDOMCounters')),
+          heap: (await cdp.send('Runtime.getHeapUsage')).usedSize,
+        });
+        const before = await snapshot();
+        await cdp.send('HeapProfiler.collectGarbage');
+        const after = await snapshot();
+        log({ gcProbe: { before, after } });
+      }
       return;
     }
     await sleep(30000);
