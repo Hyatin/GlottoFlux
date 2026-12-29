@@ -1,4 +1,4 @@
-"""Low-priority serial synthetic recovery measurements on Linux."""
+"""Low-priority serial latest-state CAS measurements on Linux."""
 from pathlib import Path
 import os
 import signal
@@ -21,7 +21,7 @@ def run(n):
     t=time.monotonic()
     swap=health()[3]
     peak=0
-    p=subprocess.Popen(['node','--experimental-transform-types','scripts/bench-account.mjs','--history'],
+    p=subprocess.Popen(['node','--experimental-transform-types','scripts/bench-account.mjs'],
                        env=dict(os.environ,GF_ROWS=str(n)),start_new_session=True)
     try:
         while p.poll() is None:

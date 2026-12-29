@@ -33,3 +33,7 @@ The owner authorized I-C after 17741db. Read docs/adr/0013-web.md and docs/evide
 ## I-C-A · ADR-014
 
 Guest stays local. Registered accounts require authenticated, local-first sequential sync in I-C-A. Keep identities isolated, migration opt-in and conflicts explicit. No network dependency in playback commits.
+
+## Phase I-D-R enforcement
+
+Apply ADR-019 and ADR-020 before historical persistence guidance. Check the API import boundary and wire allowlist with tests/client-first.test.ts. Do not retain runtime rows or send private metadata. Use isolated copies for legacy migration tests. Keep real browser storage measurements separate from logical byte counts. Never publish raw profiles, credentials, imported books or heap snapshots.

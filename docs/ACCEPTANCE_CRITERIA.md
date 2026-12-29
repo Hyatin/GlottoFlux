@@ -171,3 +171,41 @@ I-C-A 增补 T46/T55。A01–03/17 身份隔离和撤销，A04–05 游客恢复
 ## I-D 追踪补充
 
 D-R01–05 补充 T31–34、T43、T46、T53–55、T60，分别核验分页发布、接管、多书队列、导出保留与授权。D-L01–02 补充 T37、T60。T39–42、T45、T48–52、T56–59 证据按 [本轮报告](evidence/PHASE_I_D.md) 的实际测试层次计入。H01–H10 [人工清单](OWNER_VALIDATION_I_D.md) 单独签收。T28–30、T35–36 中后续能力不在本轮签收。
+
+## I-D-R 测试沿革及新增门禁
+
+|旧门禁|现行门禁|保留和替代理由|
+|---|---|---|
+|R01–R09、原纯逻辑与模拟适配器|原测试，新增 client-first.test|保留媒体所有权、墙钟、连续校验、CAS、尾部义务|
+|A01–04、06–11、14–18、20|accounts.mjs、branch-choice.mjs、private.mjs|身份隔离、真实 HTTP、故障重试和跨浏览器接力仍必测。不同设备验证各自回执|
+|A05、12、13、19 旧批操作写入|accounts.test、client-first.test、browser-latest|验证游客确认、重复状态戳、事务回滚、损坏及升级。撤销永久逐操作上传|
+|D-R01–05|单头原子发布、版本冲突、接管、多书、导出、撤销|仅旧库升级需识别半页。撤销常规历史下载与压缩率|
+|17 种 Chromium 模式|web-accept 的 smoke access controls gaps clock end timing meter boundary fault restart background storage ten long gold preserve|timing 校验真实确认前缀，ten 在测试期间采集状态转换，storage 注入覆盖写失败。保留完整收听与次序断言|
+|I-D 10k–100k 历史重放及夜测|bench-account、resource-check、night、night-report|改测固定书数、不同操作量下的实际分配、延迟、有效渲染和确认。历史报告仅作对照|
+
+|ID|需求|可复现入口与验收事实|
+|---|---|---|
+|R-S01|DR-OWN|private、client-first 无书服务端和 API 依赖|
+|R-S02|DR-OWN|private 七粒度与自由策略播放|
+|R-S03|DR-OWN|private 请求、SQLite、日志、账户导出禁止标记，client-first 嵌套字段拒绝|
+|R-S04|DR-MATCH|private 缺书提示且不归零|
+|R-S05|DR-MATCH|private 原包跨设备恢复和新运行身份|
+|R-S06|DR-MATCH|private、client-first 换声舍弃偏移|
+|R-S07|DR-MATCH|private、client-first 异版拒绝|
+|R-S08|DR-BOUND|night audio 一小时真实渲染，检查长期记录数|
+|R-S09|DR-BOUND|latest 合成 1000 遍，检查主线与累计值|
+|R-S10|DR-BOUND|latest 应用 1000 次策略，旧设置不累积|
+|R-S11|DR-BOUND|latest 回退覆盖，review 临时重听不改主线|
+|R-S12|DR-BOUND|latest 重置回零，保留单槽|
+|R-S13|DR-SYNC|latest 待确认包冻结、尾差重发，accounts 网络恢复|
+|R-S14|DR-SYNC|branch-choice、accounts 真实冲突，client-first 并发拒绝|
+|R-S15|DR-SYNC|client-first 丢失确认、顺序及冲突计时去重|
+|R-S16|DR-BOUND|bench-account、resource-check 10k、50k、100k 规模|
+|R-S17|DR-BOUND|latest 合成 100k 三位置恢复，pages 有界窗口|
+|R-S18|DR-OWN|private、accounts 两账户、游客与有效本地访问授权|
+|R-S19|DR-OWN|private 本机删除，branch-choice 账户删除|
+|R-S20|DR-SYNC|private 已授权离线和过期阻塞，游客使用已有资源|
+|R-S21|DR-MATCH|private 导入导出、改名、重关联、路径和完整性拒绝|
+|R-S22|DR-UPGRADE|client-first、latest 隔离 SQLite 与 IDB v1 中止和重试|
+
+上述为判据，实际覆盖、未运行和失败以实施报告逐项记录为准。合成时长、真实渲染、物理输出、语言质量各自独立。

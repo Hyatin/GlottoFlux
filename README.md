@@ -72,3 +72,17 @@ I-B 纯调度与内存事务记录见 [Phase I-B](docs/evidence/PHASE_I_B.md) �
 [使用手册与真机清单](docs/OWNER_VALIDATION_I_D.md) · [验证报告与平台矩阵](docs/evidence/PHASE_I_D.md)。默认隐藏暂停，支持的平台可以按标签启用后台试用。音频采用受片段边界约束的保调变速。工程验证与人工产品验收分开记录。未公开部署。
 
 [夜间耐久、跨浏览器接力及历史规模测量](docs/evidence/PHASE_I_D_OVERNIGHT.md)
+
+## I-D-R 私人书库
+
+从账户或游客入口展开「本机私人书库」。登录仅同步设置、当前书位和累计时间。小说及音频需要单独导出，换设备请导入同一个 .gflux 文件。浏览器清理、卸载或删除账户前先在另一个配置中试读备份。主线回退需要确认，暂停后可临时重听上一完整句。
+
+使用 Node 24，在仓库根目录执行以下命令生成两本原创测试包。目录应为空。其他变体仅供校验测试。禁止把用户内容放入 public、dist 或 Git。
+
+```sh
+dir=$(mktemp -d)
+node --experimental-transform-types scripts/portable.mjs "$dir"
+printf '%s\n' "$dir"
+```
+
+[现行架构](docs/adr/0019-client-first.md) · [确认与迁移](docs/adr/0020-bounded-recovery.md) · [手册](docs/OWNER_VALIDATION_I_D_R.md) · [证据](docs/evidence/PHASE_I_D_R.md)

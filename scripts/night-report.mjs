@@ -15,13 +15,22 @@ for (const [i, x] of rows.entries()) {
   assert.equal(x.m.frames / x.m.rate, x.seconds);
   assert(x.m.peak > 0 && x.m.nodes === 1 && x.m.contexts === 1);
   assert(!(x.m.stale || x.m.failed || x.m.pauses || x.errors || x.pushFailures));
-  assert.equal(x.revision - (x.ack ?? 0), x.outbox);
+  if (x.counts) {
+    assert.deepEqual(x.counts, [1, 1, x.outbox, 2]);
+    assert(
+      x.outbox <= 1 &&
+        (x.ack ?? 0) <= x.revision &&
+        x.stats.records <= 1 &&
+        x.localBytes < 65536 &&
+        x.stats.bytes < 16384,
+    );
+  } else assert.equal(x.revision - (x.ack ?? 0), x.outbox);
   if (!prior) continue;
   assert(x.elapsed > prior.elapsed && x.elapsed - prior.elapsed < 305);
   assert(x.cursor >= prior.cursor && x.revision > prior.revision && x.v >= (prior.v ?? 0));
   assert(x === last ? x.seconds >= prior.seconds : x.seconds > prior.seconds);
 }
-assert(last.seconds >= 21600 && last.ack === last.revision && last.outbox === 0);
+assert(last.seconds >= (last.counts ? 3600 : 21600) && last.ack === last.revision && last.outbox === 0);
 console.log('PASS', rows.length, 'samples', last.elapsed, 'elapsed', last.seconds, 'rendered');
 console.log('metric first middle final min max');
 for (const key of [

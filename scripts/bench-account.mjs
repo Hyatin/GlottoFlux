@@ -1,209 +1,106 @@
-import { chromium } from '@playwright/test';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
+// I-D-R synthetic latest-state load. No voice time or history replay inferred.
 import { migrate } from '../apps/api/schema.ts';
 import { exchange } from '../apps/api/sync.ts';
-import data from '../apps/web/public/F-A/book.json' with { type: 'json' };
-import { initial } from '@glottoflux/core';
-import { prepareTransaction } from '@glottoflux/application';
+import { mkdtempSync, statSync, rmSync, readFileSync, statfsSync, existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, statSync, rmSync } from 'node:fs';
-import assert from 'node:assert/strict';
-const dir = mkdtempSync('/tmp/gf-growth-'),
-  file = dir + '/growth.sqlite';
+import { strict as assert } from 'node:assert';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+const dir = mkdtempSync(join(tmpdir(), 'gf-stamp-')),
+  file = process.env.GF_DIRECT ? ':memory:' : dir + '/test.sqlite';
 const db = migrate(file);
-const total = Number(process.env.GF_ROWS ?? 4800);
-assert([4800, 10000, 25000, 50000, 100000].includes(total));
-const pages = Math.ceil(total / 48);
-const live = process.argv.includes('--history');
-let server, browser;
-const origin = 'http://127.0.0.1:4399',
-  password = randomUUID();
-
-try {
-  const book = data.manifest;
-  const p = {
+const device = randomUUID(),
+  b = randomUUID(),
+  edition = randomUUID(),
+  media = randomUUID(),
+  j = randomUUID();
+const stamp = {
+  schema: 1,
+  b,
+  edition,
+  media,
+  j,
+  cursor: 0,
+  intent: 0,
+  continuous: true,
+  active: {
+    id: 'custom',
     schemaVersion: 1,
-    id: 'bench',
     revision: 1,
-    grain: { kind: 'sentence' },
-    steps: [{ id: 'one', selector: { role: 'target_full' }, count: 1 }],
+    steps: [{ id: 's0', selector: { role: 'target_full' }, count: 1 }],
     cycleCount: 1,
     rates: { default: 1, native: 1, target: 1 },
-    repeatGapMs: 0,
-    stepGapMs: 0,
-    cycleGapMs: 0,
-    unitGapMs: 0,
+    grain: { kind: 'phrase' },
     advancement: { kind: 'auto' },
-  };
-  let account = 'test';
-  if (live) {
-    server = spawn(process.execPath, ['--experimental-transform-types', 'apps/api/server.ts'], {
-      env: { ...process.env, GF_PORT: '4399', GF_DB: file },
-      stdio: ['ignore', 'pipe', 'inherit'],
-    });
-    await Promise.race([
-      once(server.stdout, 'data'),
-      once(server, 'exit').then(() => {
-        throw Error('api');
-      }),
-    ]);
-    const response = await fetch(origin + '/api/register', {
-      method: 'POST',
-      headers: { Origin: origin, 'Content-Type': 'application/json', 'X-Tab': randomUUID() },
-      body: JSON.stringify({ name: 'history', password, device: randomUUID(), version: 1 }),
-    });
-    assert(response.ok);
-    account = (await response.json()).account;
-  } else db.exec("insert into accounts values('test','test','unused','unused')");
-  const seed = initial(book, p, randomUUID(), randomUUID());
-  let state = seed,
-    v = 0;
-  const device = randomUUID();
-  const times = [];
-  console.log(
-    process.version,
-    process.arch,
-    db.prepare('select sqlite_version() as sqlite').get(),
-    statSync(file).size,
+    stepGapMs: 0,
+    unitGapMs: 0,
+    cycleGapMs: 0,
+    repeatGapMs: 0,
+  },
+};
+const field = (file, re) => Number(readFileSync(file, 'utf8').match(re)[1]);
+let last = 0,
+  start = 0;
+function guard() {
+  const t = performance.now(),
+    sw = field('/proc/vmstat', /pswpin (\d+)/) + field('/proc/vmstat', /pswpout (\d+)/);
+  const fs = statfsSync('.');
+  assert(
+    field('/proc/meminfo', /MemAvailable:\s+(\d+)/) > 1048576 &&
+      Number(readFileSync('/sys/class/thermal/thermal_zone0/temp')) < 75000 &&
+      fs.bsize * fs.bavail >= 5 * 2 ** 30,
   );
-  for (let batch = 0; batch < pages; batch++) {
-    const from = state.cp.revision,
-      facts = [];
-    for (let i = 0; i < Math.min(48, total - from); i++) {
-      const row = prepareTransaction(book, state, { kind: 'continuous', enabled: i % 2 === 0 }, device).row;
-      state = row.state;
-      facts.push({ payload: row.payload, operation: row.operation });
-    }
-    const start = performance.now();
-    const result = exchange(db, account, 'push', { b: 'F-A', page: { seed, from, guest: false, facts }, v });
-    times.push(performance.now() - start);
-    assert.equal(result.n, state.cp.revision);
-    v = result.v;
-    if (v % 25 === 0 || result.n === total)
-      console.log('operations', result.n, 'bytes', statSync(file).size, 'rss', process.memoryUsage().rss);
+  if (!start || t - start >= 2000) {
+    assert(!start || sw - last <= 2048);
+    last = sw;
+    start = t;
   }
-  console.log(
-    total,
-    'metadata operations, SQLite exchange ms',
-    JSON.stringify({
-      sum: times.reduce((x, y) => x + y),
-      p50: times.sort((x, y) => x - y)[Math.ceil(0.5 * pages) - 1],
-      p95: times[Math.ceil(0.95 * pages) - 1],
-      p99: times[Math.ceil(0.99 * pages) - 1],
-      peak: times.at(-1),
-    }),
-  );
-  if (live && process.argv.includes('--stop-after-seed')) {
-    const exited = once(server, 'exit');
-    server.kill('SIGTERM');
-    await exited;
-    assert.equal(server.signalCode, 'SIGTERM');
-  } else if (live) {
-    browser = await chromium.launch({ executablePath: '/usr/bin/chromium' });
-    const pg = await browser.newPage();
-    const offsets = [];
-    const network = [],
-      sent = new Map();
-    pg.on('requestfinished', (r) => {
-      if (sent.has(r)) {
-        network.push(performance.now() - sent.get(r));
-        sent.delete(r);
-      }
-    });
-    await pg.addInitScript(() => {
-      let prev = performance.now();
-      window.maxTick = 0;
-      setInterval(() => {
-        const t = performance.now();
-        window.maxTick = Math.max(window.maxTick, t - prev);
-        prev = t;
-      }, 50);
-    });
-    pg.on('request', (req) => {
-      if (req.url().endsWith('/pull')) {
-        offsets.push(req.postDataJSON().from);
-        sent.set(req, performance.now());
-      }
-    });
-    await pg.goto(origin);
-    const f = (k) => pg.locator('[aria-label="' + k + '"]');
-    await f('Account').click();
-    await f('Username').fill('history');
-    await f('Password').fill(password);
-    const t = performance.now();
-    await Promise.all([pg.waitForEvent('load'), f('login').click()]);
-    await f('Play').waitFor({ timeout: 480000 });
-    const elapsed = performance.now() - t;
-    assert.equal(offsets.length, pages);
-    assert(offsets.every((x, i) => x === i * 48));
-    await pg.waitForFunction(() =>
-      document.querySelector('[aria-label=Account]').innerText.includes('已同步'),
-    );
-    console.log(
-      'first login ms',
-      elapsed,
-      'pages',
-      offsets.length,
-      await pg.evaluate(async () => ({
-        storage: (await navigator.storage.estimate()).usage,
-        heap: performance.memory.usedJSHeapSize,
-      })),
-    );
-    network.sort((a, b) => a - b);
-    console.log(
-      'HTTP pull ms',
-      network.length,
-      ...[0.5, 0.95, 0.99].map((q) => network[Math.ceil(q * network.length) - 1]),
-      'max 50ms timer interval',
-      await pg.evaluate(() => window.maxTick),
-    );
-    const verify = async () => {
-      const snapshot = await pg.evaluate(async () => {
-        const db = await new Promise((ok) => {
-          const r = indexedDB.open('GlottoFlux.sessions.' + sessionStorage.getItem('gf-account'));
-          r.onsuccess = () => ok(r.result);
-        });
-        try {
-          const tx = db.transaction(['operations', 'sessions']);
-          const read = (r) =>
-            new Promise((ok) => {
-              r.onsuccess = () => ok(r.result);
-            });
-          const count = await read(tx.objectStore('operations').count());
-          const s = (await read(tx.objectStore('sessions').getAll()))[0];
-          return {
-            count,
-            id: s.cp.journeyId,
-            cursor: s.cp.storyCursor,
-            status: s.cp.status,
-            rev: s.cp.revision,
-          };
-        } finally {
-          db.close();
-        }
-      });
-      assert.equal(snapshot.id, seed.cp.journeyId);
-      assert.equal(snapshot.cursor, state.cp.storyCursor);
-      assert(snapshot.rev >= total && snapshot.rev === snapshot.count && snapshot.status === 'paused');
-      console.log('consistent operations', snapshot.count);
-    };
-    await verify();
-    const start = performance.now();
-    await pg.reload();
-    await f('Play').waitFor();
-    assert.equal(offsets.length, pages);
-    console.log('warm reload ms', performance.now() - start, 'extra pages', offsets.length - pages);
-    await verify();
+}
+try {
+  db.exec("insert into accounts values('test','test','unused','unused')");
+  let v = 0;
+  const t = performance.now(),
+    times = [];
+  const limit = Number(process.env.GF_ROWS ?? 100000);
+  assert([10000, 50000, 100000].includes(limit));
+  for (let i = 1; i <= limit; i++) {
+    stamp.intent = i;
+    stamp.cursor = i % 1000;
+    stamp.active.revision = i;
+    stamp.active.steps[0].count = (i % 100) + 1;
+    // Last-wins coalescing before transport, never across clients.
+    if (i % 50 && !process.env.GF_DIRECT) continue;
+    if (i % 1000 === 0) guard();
+    const before = performance.now();
+    const x = { version: 2, b, v, stamp, key: randomUUID(), delta: [0, 0, 0] };
+    const result = exchange(db, 'test', 'push', x, device);
+    assert.equal(result.v, ++v);
+    times.push(performance.now() - before);
+    if ([10000, 50000, 100000].includes(i)) {
+      const sorted = times.slice().sort((x, y) => x - y);
+      const data = exchange(db, 'test', 'pull', { version: 2, b });
+      assert.deepEqual(stamp, data.stamp);
+      const row = db.prepare('select count(*) records,length(data) bytes from stamps').get();
+      assert.equal(row.records, 1);
+      console.log(
+        JSON.stringify({
+          changes: i,
+          pushes: v,
+          ...row,
+          sqlite: process.env.GF_DIRECT ? null : statSync(file).size,
+          receipts: db.prepare('select count(*) n from receipts').get().n,
+          sidecars: ['-wal', '-shm', '-journal'].map((k) =>
+            existsSync(file + k) ? statSync(file + k).size : 0,
+          ),
+          freePages: db.prepare('pragma freelist_count').get().freelist_count,
+          ms: performance.now() - t,
+          percentiles: [0.5, 0.95, 0.99].map((q) => sorted[Math.ceil(q * v) - 1]),
+          rss: process.memoryUsage().rss,
+        }),
+      );
+    }
   }
 } finally {
-  await browser?.close();
-  if (server && server.exitCode === null && server.signalCode === null) {
-    const exited = once(server, 'exit');
-    server.kill();
-    await exited;
-  }
   db.close();
   rmSync(dir, { recursive: true });
-  console.log('temporary database removed');
 }

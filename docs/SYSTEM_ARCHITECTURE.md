@@ -76,3 +76,36 @@ flowchart LR
   A -->|分页事实| G[恢复栅栏]
   G -->|完整校验后发布| L
 ```
+
+## I-D-R 运行依赖
+
+```mermaid
+flowchart LR
+  User[Web UI] --> Controller
+  Controller --> Core[Core / scheduler]
+  Controller --> Speech[Speech / Worklet]
+  Speech --> Source[ContentSource]
+  Source --> Static[PublicDemoSource / HTTP]
+  Source --> Private[LocalPrivateSource / IndexedDB Blob]
+  Controller --> Library[SessionStore / IndexedDB]
+  Library --> Sync[Client Sync]
+  Sync -->|stamp + delta| API
+  API --> SQLite
+  API --> Contracts
+  Core --> Contracts
+  Library --> Contracts
+  ProcessingPort -.-> Private
+```
+
+静态宿主可与 API 同进程，但 API 业务层无内容依赖。契约验证器只读输入，不读取应用状态或时钟。客户端负责内容可信度、解码、播放证明、暂停恢复和冲突处理。ProcessingPort 仅为类型端口，引用本地输入、输出、版本、进度回调、取消和恢复引用。远端任务另需 origin、approvedFields 和 consentRef，未安装处理器。
+
+```mermaid
+erDiagram
+  accounts ||--o{ sessions : authenticates
+  accounts ||--o{ settings : scopes
+  accounts ||--o{ stamps : owns
+  accounts ||--o{ receipts : acknowledges
+  stamps ||--o{ receipts : "logical a,b"
+```
+
+SQLite 以 a 为账户外键，settings 按 a、scope 唯一，stamps 按 a、b 唯一，receipts 按 a、b、device 唯一。回执与书位使用事务关联。v1 迁移副本仅供离线核验。

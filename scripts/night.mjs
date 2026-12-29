@@ -9,7 +9,8 @@ import assert from 'node:assert/strict';
 const mode = process.argv[2],
   dir = mkdtempSync('/tmp/gf-endurance-'),
   file = dir + '/test.sqlite',
-  url = 'http://127.0.0.1:4395',
+  port = mode === 'audio' ? '4395' : '4393',
+  url = 'http://127.0.0.1:' + port,
   password = randomUUID(),
   secret = randomUUID() + randomUUID();
 let uploadBytes = 0,
@@ -29,7 +30,7 @@ const button = (k) => p.locator('[aria-label="' + k + '"]'),
   set = (k, v) => button(k).fill(String(v));
 async function start() {
   server = spawn(process.execPath, ['--experimental-transform-types', 'apps/api/server.ts'], {
-    env: { ...process.env, GF_PORT: '4395', GF_DB: file, GF_SECRET: secret },
+    env: { ...process.env, GF_PORT: port, GF_DB: file, GF_SECRET: secret },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   await Promise.race([

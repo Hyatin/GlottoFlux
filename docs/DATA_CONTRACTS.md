@@ -152,3 +152,24 @@ IndexedDB 设计 stores：books、contentVersions、chapters（version+ordinal�
 ## I-C-A · ADR-014
 
 ADR-014 增补 ADR-012。账户内保留原始操作三元键。Session v2、同步协议 v1，历史独立于待上传队列。
+
+## I-D-R 现行传输和本地格式
+
+权威字段验证见 packages/contracts/src/stamp.ts、validation.ts 及 apps/api/server.ts。所有业务请求为同源 JSON POST。认证绑定 Cookie 和 X-Tab，已登录请求再核验 X-Account。服务端生成账户、会话标识和更新时间。未知字段拒绝。
+
+|/api/ 操作|允许的请求体字段|
+|---|---|
+|register、login|version=1、name、password、device|
+|profile、export、logout、delete|version=2|
+|setting|version、scope、v、value，语言代码或策略|
+|revoke|version、handle|
+|exportPage|version、table 为 settings 或 stamps、after|
+|pull|version、b|
+|push|version、b、v、key、stamp、delta|
+|settle|version、b、v、key、delta|
+
+业务版本 2。状态 schema=1。b 是逻辑书 ID，edition 是语义版 ID，media 是本次音频集合版 ID。私人身份均为随机 UUID。单件音频 id、版本与完整性摘要只在本地。j 为当前旅程 UUID。cursor、intent 为非负安全整数，continuous 为布尔。active 为策略。可选 pending 含 id、when、disposition、policy 及可选 prefix 起点。group 包含 start、end、cycle、step、repeat、slice、at 及可选 offset、expected、wall。gap 包含 kind、remainingMs、totalMs。blocked 仅用于待生效阻塞。状态戳硬上限 128 KiB，常规目标 16 KiB。HTTP JSON 上限 2 MiB。
+
+粒度参数为 kind 及适用的 sentences 或 targetMs。策略仅含 schemaVersion、id、revision、grain、steps、cycleCount、rates、repeatGapMs、stepGapMs、cycleGapMs、unitGapMs、advancement。步骤为 id、selector、count 及可选 rate、repeatGapMs、gapAfterMs。selector 为 role 及适用的 supportKind、representationVersion。rates 分 default、target、native。advancement 为 kind 及显式授权的 stepId、allowReduced。参数、角色、粒度和枚举由共享验证器限制，ID 禁用任意标签。delta 固定三元组，依次为目标全文、母语全文、母语辅助的有效墙钟毫秒。v 由服务端 CAS 管理，key 为冻结批 UUID。设备来自认证会话，播放 token、writer fence、安装路径、时间轴与内容摘要均不发送。
+
+.gflux v1 为 4 字节大端无符号头长、UTF-8 JSON 头和按资产顺序拼接的 FLAC。头仅有 format、b、edition、media、title、author、book（manifest 和 texts）、lengths。长度 0 表示尚无该音频。文件最大 256 MiB，头 16 MiB，4096 个资产，单资产 32 MiB，10 万锚点，嵌套深度 24。不解压、不访问包内路径、不执行脚本。摘要用于本地完整性检查，不提供发布者认证。换语音须换 media，修改文本、翻译或分章须换 edition。版本一致性依赖包作者遵守生成规则，不能用文件名或原始 TXT 关联。

@@ -1,0 +1,3 @@
+{"changes":10000,"pushes":10000,"records":1,"bytes":538,"sqlite":null,"receipts":1,"sidecars":[0,0,0],"freePages":0,"ms":3040.855175,"percentiles":[0.24435000000039508,0.5154589999999644,1.085158999999976],"rss":98402304}
+{"changes":50000,"pushes":50000,"records":1,"bytes":538,"sqlite":null,"receipts":1,"sidecars":[0,0,0],"freePages":0,"ms":14259.384106,"percentiles":[0.2339800000008836,0.4314409999988129,1.1846580000001268],"rss":109936640}
+{"changes":100000,"pushes":100000,"records":1,"bytes":540,"sqlite":null,"receipts":1,"sidecars":[0,0,0],"freePages":0,"ms":27954.620304,"percentiles":[0.23144300000058138,0.406608000000233,0.9026040000003377],"rss":124043264}
