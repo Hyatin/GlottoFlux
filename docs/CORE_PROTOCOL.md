@@ -1,4 +1,7 @@
 # GlottoFlux · 语漾 — 核心协议
+
+> I-D-R 所有者修订优先适用 [ADR-019](adr/0019-client-first.md)。下文永久事件、历史旅程、永久曝光、服务端内容重放与历史压缩要求仅适用于旧版。私人内容归客户端，账户仅同步轻量最新状态、主动保存设置与累计值。保留运行时真实证据校验。
+
 > GF-PROTOCOL · 0.2.0-baseline · 2026-12-27
 > 规范性行为契约；与 DATA_CONTRACTS、RUNTIME_SPECIFICATION、ADR 联读。未实现、未验证。
 

@@ -1,5 +1,8 @@
 # GlottoFlux · 语漾 — repository instructions
 
+> I-D-R 所有者修订优先适用 [ADR-019](docs/adr/0019-client-first.md)。下文永久事件、历史旅程、永久曝光、服务端内容重放与历史压缩要求仅适用于旧版。私人内容归客户端，账户仅同步轻量最新状态、主动保存设置与累计值。保留运行时真实证据校验。
+
+
 ## Required reading and precedence
 
 Read README.md, docs/BASELINE.md, docs/PROJECT_CHARTER.md, docs/REQUIREMENTS.md and relevant normative architecture/protocol/data/runtime/interaction/acceptance docs before changes. Historical review/addendum/prior-art are context only. Owner-confirmed requirements take precedence; if normative specs conflict, stop and document the conflict instead of silently choosing a weaker behavior. ADR engineering defaults can be revised with traceability.
