@@ -22,11 +22,11 @@ export class Block extends Error {
     super(message);
   }
 }
-export function compile(p: Policy) {
+export function compile(p: Policy, review = false) {
   const primary = selectPrimary(p);
   if (!primary.ok) throw new Block(primary.error.code);
   const id = primary.value.stepId;
-  if (!id) throw new Block('REVIEW_ONLY');
+  if (!id && !review) throw new Block('REVIEW_ONLY');
   function branch(lo: number, hi: number, d: number, grain: Grain, count: number): StrategyNode {
     const children: StrategyNode[] = [];
     for (let i = lo; i < hi;) {
@@ -211,8 +211,8 @@ export function partition(b: Book, start: number, g: Grain, limit = b.content.an
   }
   return range(best);
 }
-export function preview(b: Book, p: Policy, f: number, prefix?: Range) {
-  compile(p);
+export function preview(b: Book, p: Policy, f: number, prefix?: Range, review = false) {
+  compile(p, review);
   const requested = partition(b, f, p.grain);
   if (
     prefix &&

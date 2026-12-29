@@ -28,8 +28,15 @@ import { Block, compile, first, preview, rate, type Book } from './plan.ts';
 export type { Input, Session } from '@glottoflux/contracts';
 type Gap = NonNullable<Checkpoint['gap']>;
 export const scheduler: SessionScheduler = { transition: reduce };
-export function initial(b: Book, p: Policy, journeyId: string, runId: string, start = 0): Session {
-  compile(p);
+export function initial(
+  b: Book,
+  p: Policy,
+  journeyId: string,
+  runId: string,
+  start = 0,
+  review = false,
+): Session {
+  compile(p, review);
   const cp: Checkpoint = {
     schemaVersion: 1,
     contextId: b.context.id,
@@ -166,7 +173,7 @@ export function reduce(b: Book, old: Session, input: Input) {
     const p = c.activePolicy,
       x = c.cycle!,
       s = p.steps[x.stepIndex]!,
-      plan = compile(p);
+      plan = compile(p, true);
     const { slice } = first(b, s.selector, { ...leaf(x), start: at });
     const job: Job = {
       logicalId: canonical([
@@ -207,7 +214,7 @@ export function reduce(b: Book, old: Session, input: Input) {
     let range: Range | undefined;
     if (f < n) {
       try {
-        const result = preview(b, p, f, request?.approvedReplayPrefix);
+        const result = preview(b, p, f, request?.approvedReplayPrefix, !request);
         if (result.failures.length) state.problem = result;
         else {
           range = result.actual;
@@ -296,6 +303,11 @@ export function reduce(b: Book, old: Session, input: Input) {
           if (!depth && gap === 'cycle') x.cycleIndex++;
         } else {
           delete c.cycle;
+          // An isolated review has no successor on the story timeline.
+          if (p.advancement.kind === 'review_only') {
+            c.status = 'paused';
+            return;
+          }
           if (!state.continuous && b.structures.some((s) => s.kind === 'chapter' && s.range.end === end))
             running = false;
           group(c.pending, true);
@@ -553,12 +565,11 @@ export function reduce(b: Book, old: Session, input: Input) {
       c.focus = { job: j, confirmedMediaMs: e.toMs };
       if (e.toMs === a.endMs) {
         if (j.primary && a.range.start > c.storyCursor) throw new Block('NON_CONTIGUOUS');
-        if (j.primary && a.range.end > c.storyCursor)
-          disposition(
-            { ...a.range, start: c.storyCursor },
-            compile(c.activePolicy).disposition,
-            state.evidence,
-          );
+        if (j.primary && a.range.end > c.storyCursor) {
+          const selected = compile(c.activePolicy).disposition;
+          if (selected === 'review_only') throw new Block('REVIEW_ONLY');
+          disposition({ ...a.range, start: c.storyCursor }, selected, state.evidence);
+        }
         state.evidence = [];
         state.proofs = [];
         delete state.prefix;

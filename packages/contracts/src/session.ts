@@ -190,7 +190,7 @@ export function validateSession(value: unknown, b: Book): value is Session {
       return false;
     const step = p.steps[x.stepIndex]!;
     const primary =
-      p.advancement.kind === 'explicit'
+      p.advancement.kind==='review_only'?undefined:p.advancement.kind === 'explicit'
         ? p.advancement.stepId
         : (
             p.steps.find((z) => z.selector.role === 'target_full') ??

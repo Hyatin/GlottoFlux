@@ -524,6 +524,8 @@ export class Library implements SessionStore {
       );
       assert(
         before.cp.journeyId !== this.id &&
+          before.cp.activePolicy.advancement.kind === 'review_only' &&
+          tx.ledger.length === 0 &&
           canonical(prepareTransaction(this.book, before, tx.input, this.device).row) === canonical(tx),
         'INVALID_TRANSACTION',
       );

@@ -204,6 +204,20 @@ export class Controller implements PlaybackController {
   get focused() {
     return this.reviewState?.cp;
   }
+  cancelReturn() {
+    delete this.queuedMode;
+    this.publish();
+  }
+  holdFocus() {
+    return this.serial(async () => {
+      if (!this.reviewState) return;
+      this.resumeMain = false;
+      if (this.reviewState.cp.status === 'paused') {
+        await this.audio.unlock();
+        await this.reviewInput({ kind: 'play' });
+      } else await this.reviewInput({ kind: 'pause' });
+    });
+  }
   onReturn(r: SwitchRequest) {
     this.queuedMode = r;
     this.publish();
@@ -213,15 +227,19 @@ export class Controller implements PlaybackController {
   }
   focus(start: number, policy: Policy, loop = false, resume = false) {
     return this.serial(async () => {
-      if (preview(this.book, policy, start).failures.length) throw Error('REVIEW_RANGE');
-      const temp = initial(this.book, policy, crypto.randomUUID(), crypto.randomUUID(), start);
+      policy = { ...policy, advancement: { kind: 'review_only' } };
+      if (preview(this.book, policy, start, undefined, true).failures.length) throw Error('REVIEW_RANGE');
+      const temp = initial(this.book, policy, crypto.randomUUID(), crypto.randomUUID(), start, true);
       const playing = ['playing', 'gap'].includes(this.state.cp.status);
+      const pending = this.queuedMode;
+      const restore = this.reviewState ? this.resumeMain : playing;
       if (this.reviewState) this.stopReview();
+      if (pending) this.queuedMode = pending;
       if (playing) {
         await this.settle(true);
         await this.commit({ kind: 'pause' });
       }
-      this.resumeMain = playing && resume;
+      this.resumeMain = restore && resume;
       this.looping = loop;
       await this.audio.unlock();
       this.generation++;
@@ -272,12 +290,12 @@ export class Controller implements PlaybackController {
         grain: { kind: 'sentence' },
         steps: [{ id: 's0', selector: { role: 'target_full' }, count: 1 }],
         cycleCount: 1,
-        advancement: { kind: 'auto' },
+        advancement: { kind: 'review_only' },
         unitGapMs: 0,
       };
       delete (policy as { hierarchy?: unknown }).hierarchy;
       this.generation++;
-      this.reviewState = initial(this.book, policy, crypto.randomUUID(), crypto.randomUUID(), start);
+      this.reviewState = initial(this.book, policy, crypto.randomUUID(), crypto.randomUUID(), start, true);
       await this.reviewInput({ kind: 'play' });
     });
   }
@@ -290,7 +308,7 @@ export class Controller implements PlaybackController {
       this.reviewState = row.state;
       const c = row.state.cp;
       clearTimeout(this.reviewTimer);
-      if (c.status === 'finished' || (c.cycle && c.cycle.range.start !== before.cp.journeyStart)) {
+      if (c.status === 'finished' || (!c.cycle && c.status === 'paused' && input.kind === 'media')) {
         if (this.looping) {
           this.generation++;
           this.audio.stop();
@@ -300,6 +318,7 @@ export class Controller implements PlaybackController {
             crypto.randomUUID(),
             crypto.randomUUID(),
             before.cp.journeyStart,
+            true,
           );
           return await this.reviewInput({ kind: 'play' });
         }
@@ -392,10 +411,19 @@ export class Controller implements PlaybackController {
   dispatch(input: Input) {
     const gen = this.generation;
     return this.serial(async () => {
-      if (input.kind === 'media' && gen !== this.generation) return;
+      if (
+        input.kind === 'media' &&
+        (gen !== this.generation || (!this.reviewState && input.event.token.runId !== this.state.cp.runId))
+      )
+        return;
       if (this.reviewState) {
         if (input.kind === 'media') {
-          if (input.event.token.runId !== this.reviewState.cp.runId) return;
+          if (
+            input.event.token.runId !== this.reviewState.cp.runId ||
+            this.reviewState.cp.status !== 'playing' ||
+            input.event.token.attemptId !== this.reviewState.cp.focus?.job.attemptId
+          )
+            return;
           return this.reviewInput(input);
         }
         if (input.kind === 'pause') {

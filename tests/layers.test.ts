@@ -98,3 +98,190 @@ test('E37 invalid repeat product and crossing layers rejected', () => {
     ).toThrow();
   }
 });
+
+import { checkModes, type Layer, type Selector, validatePolicy } from '@glottoflux/contracts';
+function layer(lo: number, hi: number, kind: 'phrase' | 'sentence' | 'paragraph' | 'count'): Layer {
+  return { lo, hi, cycles: 1, grain: kind === 'count' ? { kind, sentences: 3 } : { kind } };
+}
+function example(seq: string, layers: Layer[], chapter = false): Policy {
+  return {
+    ...policy,
+    grain: { kind: chapter ? 'chapter' : 'paragraph' },
+    hierarchy: { version: 1, layers },
+    steps: [...seq].map((k, i) => {
+      const selector: Selector =
+        k === 's' || k === 'e'
+          ? { role: 'native_support', supportKind: k === 's' ? 'summary' : 'explanation' }
+          : { role: k === 'n' ? 'native_full' : 'target_full' };
+      return { selector, id: 's' + i, count: k === 'T' ? 2 : 1 };
+    }),
+  };
+}
+const samples = [
+  example('Tntts', [layer(0, 3, 'sentence')]),
+  example('TnTnte', [layer(0, 4, 'sentence'), layer(0, 2, 'phrase')]),
+  example('tsTnt', [layer(2, 4, 'sentence')]),
+  example('tnTts', [layer(0, 3, 'count')], true),
+  example('Ttntt', [layer(0, 2, 'sentence'), layer(0, 1, 'phrase'), layer(2, 4, 'sentence')]),
+  example('Tntst', [layer(0, 4, 'paragraph'), layer(0, 3, 'count'), layer(0, 2, 'sentence')], true),
+];
+test.each(samples.map((q, i) => [String.fromCharCode(i + 65), q] as const))(
+  'E02–05 E28 example %s preflight and order',
+  (key, q) => {
+    const report = preview(book, q, 0);
+    if (key === 'B') {
+      expect(report.failures.some((z) => z.step === 's5')).toBe(true);
+      expect(estimate(book, q, 0)).toBeUndefined();
+      return;
+    }
+    expect(report.failures).toEqual([]);
+    let s = reduce(book, initial(book, q, b, randomUUID()), { kind: 'play' }).state;
+    const order: string[] = [];
+    while (s.cp.cycle?.range.start === 0 && order.length < 200) {
+      const j = s.cp.focus!.job,
+        t = token(j),
+        { startMs: fromMs, endMs: toMs } = j.slice;
+      order.push(j.stepId.slice(1));
+      s = reduce(book, s, {
+        kind: 'media',
+        event: { kind: 'started', token: t, sequence: 1, mediaMs: fromMs },
+      }).state;
+      s = reduce(book, s, {
+        kind: 'media',
+        event: { kind: 'progress', sequence: 2, token: t, fromMs, toMs, effectiveWallMs: toMs - fromMs },
+      }).state;
+    }
+    expect(s.cp.storyCursor).toBe(report.actual.end);
+    if (key === 'C') expect(order.join('')).toBe('00001' + '2222332232234444');
+    if (key === 'E') expect(order.join('')).toBe('000011001001223323234444');
+  },
+);
+test('E09–11 E30 E33–34 E37 deterministic nested switches, pending and stale callbacks', () => {
+  let seed = 4391;
+  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0);
+  let s = reduce(book, initial(book, policy, b, randomUUID()), { kind: 'play' }).state;
+  const stale = token(s.cp.focus!.job);
+  for (let i = 2; i < 90; i++) {
+    const q = { ...samples[[0, 2, 4, 5][random() % 4]!]!, revision: i };
+    const when = i % 3 ? 'now' : 'next_cycle';
+    s = reduce(book, s, {
+      kind: 'policy_request',
+      request: {
+        id: randomUUID(),
+        requestSequence: i,
+        policy: q,
+        when,
+        disposition: i % 5 ? 'cancel_pending' : 'preserve_pending',
+      },
+    }).state;
+    expect(!!s.cp.pending).toBe(when === 'next_cycle' || i % 5 === 0);
+    if (s.cp.pending && i % 2) s = reduce(book, s, { kind: 'cancel', id: s.cp.pending.id }).state;
+    s = reduce(book, s, { kind: 'pause' }).state;
+    const stamp = pack(s, b, edition, media);
+    expect(JSON.stringify(stamp).length).toBeLessThan(16000);
+    s = reduce(book, s, { kind: 'play' }).state;
+    expect(s.cp.storyCursor).toBe(0);
+    expect(() =>
+      reduce(book, s, { kind: 'media', event: { kind: 'started', token: stale, sequence: 1, mediaMs: 0 } }),
+    ).toThrow();
+    expect(
+      validatePolicy({
+        ...q,
+        hierarchy: { version: 1, layers: [layer(0, random() % 2 ? 'sentence'.length : 0, 'sentence')] },
+      }).ok,
+    ).toBe(false);
+  }
+});
+test('E12 E31 modes accept only deliberate configuration, not content', () => {
+  const x = {
+    version: 1 as const,
+    items: [{ id: b, name: 'Commute', policy: nested }],
+    hidden: [0],
+    stars: [b],
+  };
+  expect(checkModes(x)).toEqual(x);
+  for (const extra of [
+    { name: 'x'.repeat(41) },
+    { path: 'local' },
+    { policy: { ...policy, title: 'private' } },
+  ])
+    expect(() => checkModes({ ...x, items: [{ ...x.items[0]!, ...extra }] })).toThrow();
+});
+test('E25 step override, half played and paused gap leave distinct estimates', () => {
+  const q: Policy = {
+    ...policy,
+    rates: { default: 1, target: 1, native: 0.5 },
+    steps: [{ ...policy.steps[0]!, rate: 2, count: 2 }],
+    repeatGapMs: 400,
+  };
+  let s = reduce(book, initial(book, q, b, randomUUID()), { kind: 'play' }).state;
+  const j = s.cp.focus!.job,
+    t = token(j),
+    duration = j.slice.endMs - j.slice.startMs;
+  const cost = duration + 400;
+  expect(estimate(book, q, 0, s.cp)?.group).toBe(cost);
+  const fromMs = j.slice.startMs,
+    toMs = fromMs + Math.floor(duration / 2);
+  s = reduce(book, s, {
+    kind: 'media',
+    event: { kind: 'started', token: t, sequence: 1, mediaMs: fromMs },
+  }).state;
+  s = reduce(book, s, {
+    kind: 'media',
+    event: {
+      kind: 'progress',
+      sequence: 2,
+      token: t,
+      fromMs,
+      toMs,
+      effectiveWallMs: Math.round((toMs - fromMs) / 2),
+    },
+  }).state;
+  expect(estimate(book, q, 0, s.cp)?.group).toBe(cost - (toMs - fromMs) / 2);
+  s = reduce(book, s, {
+    kind: 'media',
+    event: {
+      kind: 'progress',
+      sequence: 3,
+      token: t,
+      fromMs: toMs,
+      toMs: j.slice.endMs,
+      effectiveWallMs: Math.round((j.slice.endMs - toMs) / 2),
+    },
+  }).state;
+  s = reduce(book, s, { kind: 'elapsed', revision: s.cp.revision, ms: 200 }).state;
+  s = reduce(book, s, { kind: 'pause' }).state;
+  expect(estimate(book, q, 0, s.cp)?.group).toBe(200 + duration / 2);
+});
+test.each(['target_full', 'native_full', 'explanation'] as const)(
+  'E16 E18 E36 isolated %s has exposure but no story ledger',
+  (role) => {
+    const selector: Selector =
+      role === 'explanation' ? { role: 'native_support', supportKind: role } : { role };
+    const q: Policy = {
+      ...policy,
+      grain: { kind: 'sentence' },
+      steps: [{ id: 's0', selector, count: 1 }],
+      advancement: { kind: 'review_only' },
+    };
+    expect(() => initial(book, q, b, randomUUID(), 2)).toThrow('REVIEW_ONLY');
+    let s = reduce(book, initial(book, q, b, randomUUID(), 2, true), { kind: 'play' }).state;
+    const j = s.cp.focus!.job,
+      t = token(j),
+      { startMs: fromMs, endMs: toMs } = j.slice;
+    expect(j.primary).toBe(false);
+    s = reduce(book, s, {
+      kind: 'media',
+      event: { kind: 'started', token: t, sequence: 1, mediaMs: fromMs },
+    }).state;
+    const r = reduce(book, s, {
+      kind: 'media',
+      event: { kind: 'progress', sequence: 2, token: t, fromMs, toMs, effectiveWallMs: toMs - fromMs },
+    });
+    expect(r.ledger).toEqual([]);
+    expect(r.exposures[0]?.review).toBe(true);
+    expect(r.state.cp.storyCursor).toBe(2);
+    expect(r.state.cp.status).toBe('paused');
+    expect(r.state.cp.cycle).toBeUndefined();
+  },
+);
