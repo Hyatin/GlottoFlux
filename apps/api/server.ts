@@ -4,7 +4,7 @@ import session from 'express-session';
 import { rateLimit } from 'express-rate-limit';
 import { randomUUID, randomBytes, scrypt, timingSafeEqual, createHash } from 'node:crypto';
 import { transaction, migrate, requireValid as check, type DB } from './schema.ts';
-import { only, safePolicy, identity } from '@glottoflux/contracts';
+import { checkModes, only, safePolicy, identity } from '@glottoflux/contracts';
 import { canonical } from '@glottoflux/contracts';
 
 export interface MailPort {
@@ -205,7 +205,7 @@ app.post('/api/:action', (req, res) => {
       });
     case 'setting': {
       check(
-        (identity(x.scope) || ['default', 'language', 'target', 'native'].includes(x.scope)) &&
+        (identity(x.scope) || ['default', 'language', 'target', 'native', 'modes'].includes(x.scope)) &&
           Number.isSafeInteger(x.v) &&
           x.v >= 0,
       );
@@ -216,7 +216,8 @@ app.post('/api/:action', (req, res) => {
             x.value.length <= 35 &&
             Intl.getCanonicalLocales(x.value).length === 1,
         );
-      } else safePolicy(x.value);
+      } else if (x.scope === 'modes') checkModes(x.value);
+      else safePolicy(x.value);
       const text = canonical(x.value);
       check(text.length < 65536);
       return send(

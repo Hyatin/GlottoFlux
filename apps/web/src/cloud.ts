@@ -88,6 +88,7 @@ export async function exit(remove: boolean) {
   }
   if (remove) {
     channel.postMessage(account);
+    localStorage.removeItem('gf-modes-'+account);
     try {
       await erase(account);
     } catch {
