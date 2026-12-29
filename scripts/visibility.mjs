@@ -1,6 +1,7 @@
 // Playwright emulates focus on every page. Use a private Chromium pipe for visibility checks.
 import { spawn } from 'node:child_process';
-import { mkdtemp } from 'node:fs/promises';
+import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 export async function visibility(url, keep = false) {
@@ -86,6 +87,11 @@ export async function visibility(url, keep = false) {
     assert.equal(await run('document.querySelector(".play").ariaLabel'), 'Play');
     console.log('hidden / frozen / active → paused');
   } finally {
-    proc.kill();
+    if (proc.exitCode === null && proc.signalCode === null) {
+      const ended = once(proc, 'exit');
+      proc.kill();
+      await ended;
+    }
+    await rm(profile, { recursive: true, force: true, maxRetries: 3 });
   }
 }

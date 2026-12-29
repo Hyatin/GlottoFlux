@@ -1,8 +1,9 @@
 import { chromium } from '@playwright/test';
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
+let restartProfile;
 const mode = process.argv[2] ?? 'smoke';
 const port =
   mode === 'ux'
@@ -119,7 +120,7 @@ try {
     await (await import('./soak.mjs')).soak(page, { ready, click, set, apply, grain, waitFor });
   if (mode === 'smoke') {
     await page.screenshot({
-      path: 'docs/evidence/idr/regression-desktop.png',
+      path: 'docs/evidence/idr1/regression-desktop.png',
       fullPage: true,
     });
     await click('Play');
@@ -129,7 +130,7 @@ try {
     await waitFor((s) => s.cp.status === 'paused');
     await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({
-      path: 'docs/evidence/idr/regression-mobile.png',
+      path: 'docs/evidence/idr1/regression-mobile.png',
       fullPage: true,
     });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -488,6 +489,7 @@ try {
   if (mode === 'restart') {
     const { mkdtemp } = await import('node:fs/promises');
     const profile = await mkdtemp('/tmp/glotto-profile-');
+    restartProfile = profile;
     const start = () =>
       chromium.launchPersistentContext(profile, {
         executablePath: '/usr/bin/chromium',
@@ -744,4 +746,5 @@ try {
 } finally {
   await browser?.close();
   server.close();
+  if (restartProfile) await rm(restartProfile, { recursive: true, force: true });
 }

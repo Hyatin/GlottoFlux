@@ -58,6 +58,11 @@ async function login(p, action = 'login', user = 'river') {
   await btn(p, 'Username').fill(user);
   await btn(p, 'Password').fill(password);
   await Promise.all([p.waitForEvent('load'), click(p, action)]);
+  if (process.env.GF_CRITICAL) {
+    const take = p.getByText('接管播放', { exact: true });
+    await btn(p, 'Play').or(take).first().waitFor();
+    if (await take.isVisible()) await take.click();
+  }
   await ready(p);
 }
 async function read(p) {
@@ -112,14 +117,7 @@ async function rpc(p, k, x = {}, id) {
     [k, x, id],
   );
 }
-try {
-  await start();
-  db = new DatabaseSync(path);
-  const size = () => statSync(path).size;
-  const baseline = size();
-  assert.equal(db.prepare('pragma user_version').get().user_version, 2);
-  browser = await chromium.launch({ executablePath: '/usr/bin/chromium' });
-  console.log(browser.version(), process.version, process.arch);
+async function regression(baseline, size) {
   const a = await page();
   await apply(a, 'phrase');
   for (let i = 0; i < 50; i++) await a.locator('.autoplay input:not([aria-label])').click();
@@ -231,7 +229,7 @@ try {
   ]) {
     await b.setViewportSize({ width: w, height: h });
     assert(await b.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await b.screenshot({ path: 'docs/evidence/idr/' + file + '.png' });
+    await b.screenshot({ path: 'docs/evidence/idr1/' + file + '.png' });
   }
   await click(b, 'Close');
   await b.setViewportSize({ width: 1280, height: 920 });
@@ -298,13 +296,14 @@ try {
   await ready(c);
   await c.context().setOffline(true);
   await apply(c, 'paragraph');
-  await c.context().setOffline(false);
-  await Promise.all([c.waitForEvent('load'), btn(c, 'Book').selectOption('F-A')]);
-  await ready(c);
-  await c.waitForResponse(
+  const bookConfirmed = c.waitForResponse(
     (r) => r.url().endsWith('/push') && r.request().postDataJSON().b === 'F-B' && r.ok(),
     { timeout: 10000 },
   );
+  await c.context().setOffline(false);
+  await Promise.all([c.waitForEvent('load'), btn(c, 'Book').selectOption('F-A')]);
+  await ready(c);
+  await bookConfirmed;
   console.log('D-R03 retry inactive F-B');
   const d = await c.context().newPage();
   d.on('dialog', (x) => x.accept());
@@ -333,6 +332,40 @@ try {
   broken.stamp.schema = 6;
   assert.equal((await rpc(c, 'push', broken)).status, 400);
   console.log('A19 incompatible version');
+  // Synthetic totals over real HTTP with three separately authenticated installations.
+  const key = randomUUID(),
+    title = randomUUID();
+  const stamp = { ...copy.data.stamp, b: title, edition: randomUUID(), media: randomUUID() };
+  const first = { key, b: title, v: 0, stamp, delta: [10000, 0, 0] };
+  const third = await page();
+  await login(third);
+  const devices = await Promise.all(
+    [b, c, third].map((p) => p.evaluate(() => localStorage.getItem('gf-device'))),
+  );
+  assert.equal(new Set(devices).size, 3);
+  await b.route(
+    '**/api/push',
+    async (route) => {
+      const r = await route.fetch();
+      assert.equal(r.status(), 200);
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await assert.rejects(rpc(b, 'push', first), /fetch/i);
+  assert.equal((await rpc(c, 'push', { ...first, key: randomUUID(), v: 1 })).status, 200);
+  const claim = { key, b: title, v: 0, delta: first.delta };
+  for (const p of [third, b, third]) assert.equal((await rpc(p, 'settle', claim)).status, 200);
+  assert.equal((await rpc(third, 'settle', { ...claim, delta: [10001, 0, 0] })).status, 409);
+  assert.deepEqual((await rpc(third, 'pull', { b: title })).data.counters, [20000, 0, 0]);
+  await third.evaluate(() => localStorage.removeItem('gf-device'));
+  await click(third, 'Account');
+  await Promise.all([third.waitForEvent('load'), click(third, 'Logout')]);
+  await ready(third);
+  await login(third);
+  assert.equal(await third.evaluate(() => localStorage.getItem('gf-device')), devices[2]);
+  await third.close();
+  console.log('R1 HTTP response lost, handoff, third identity, retry and LS repair: 20000ms');
   const profile = (await rpc(c, 'profile')).data;
   const h = (await rpc(b, 'profile')).data.handle;
   await rpc(c, 'revoke', { handle: h });
@@ -375,6 +408,20 @@ try {
   for (let i = 0; i < 13; i++) status = (await rpc(c, 'login', {})).status;
   assert.equal(status, 429);
   console.log('A01 throttling OK');
+}
+try {
+  await start();
+  db = new DatabaseSync(path);
+  const size = () => statSync(path).size;
+  const baseline = size();
+  assert.equal(db.prepare('pragma user_version').get().user_version, 3);
+  browser = await chromium.launch({ executablePath: '/usr/bin/chromium' });
+  console.log(browser.version(), process.version, process.arch);
+  if (process.env.GF_CRITICAL) {
+    await (
+      await import('./critical.mjs')
+    ).critical({ page, login, ready, click, btn, read, until, apply, rpc });
+  } else await regression(baseline, size);
 } finally {
   await browser?.close();
   db?.close();

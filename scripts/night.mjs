@@ -16,9 +16,14 @@ import {
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
 import assert from 'node:assert/strict';
+import { io, idbProbe } from './io-probe.mjs';
+const measure = process.env.GF_MEASURE === '1';
+let sqlWrites = 0,
+  context;
+if (measure) mkdirSync('test-results', { recursive: true });
 const mode = process.argv[2],
   local = mode === 'audio' && process.env.GF_PRIVATE === '1',
-  dir = mkdtempSync('/tmp/gf-endurance-'),
+  dir = mkdtempSync(measure ? resolve('test-results/gf-endurance-') : '/tmp/gf-endurance-'),
   packages = local ? mkdtempSync('/tmp/gf-device-') : undefined,
   file = dir + '/test.sqlite',
   port = local ? '4391' : mode === 'audio' ? '4395' : '4393',
@@ -41,10 +46,21 @@ const button = (k) => p.locator('[aria-label="' + k + '"]'),
   click = (k) => button(k).click(),
   set = (k, v) => button(k).fill(String(v));
 async function start() {
-  server = spawn(process.execPath, ['--experimental-transform-types', resolve('apps/api/server.ts')], {
-    cwd: local ? dir : process.cwd(),
-    env: { ...process.env, GF_PORT: port, GF_DB: file, GF_SECRET: secret },
-    stdio: ['ignore', 'pipe', 'inherit'],
+  server = spawn(
+    process.execPath,
+    [
+      '--experimental-transform-types',
+      ...(measure ? ['--import', resolve('scripts/sql-probe.mjs')] : []),
+      resolve('apps/api/server.ts'),
+    ],
+    {
+      cwd: local ? dir : process.cwd(),
+      env: { ...process.env, GF_PORT: port, GF_DB: file, GF_SECRET: secret },
+      stdio: ['ignore', 'pipe', 'inherit', 'ipc'],
+    },
+  );
+  server.on('message', (m) => {
+    if (m === 'write') sqlWrites++;
   });
   await Promise.race([
     once(server.stdout, 'data'),
@@ -80,6 +96,7 @@ function monitor() {
     swap = Number(vm.match(/pswpout (\d+)/)[1]) + Number(vm.match(/pswpin (\d+)/)[1]),
     now = performance.now() / 1000;
   const info = {
+    ...(measure ? { sqlWrites, ...io(tree, server.pid, file, dir) } : {}),
     chromiumKiB,
     apiKiB,
     nodeRSS: process.memoryUsage().rss,
@@ -94,7 +111,7 @@ function monitor() {
     swapPagesSec: previous ? (swap - previous.swap) / (now - previous.now) : 0,
   };
   previous = { cpu, now, swap };
-  if (info.availableKiB < 1048576 || info.temp > 75 || info.diskGiB < 5 || info.swapPagesSec > 256) {
+  if (info.availableKiB < 1048576 || info.temp >= 75 || info.diskGiB < 5 || info.swapPagesSec > 256) {
     log(info);
     throw Error('resource guard');
   }
@@ -213,6 +230,7 @@ async function open(ctx, action) {
         }
         if (d.kind === 'failed') s.failed++;
         if (d.kind === 'progress') {
+          s.events = (s.events ?? 0) + 1;
           a.getFloatTimeDomainData(buf);
           s.peak = Math.max(...buf, s.peak);
           s.frames += d.frames;
@@ -222,6 +240,7 @@ async function open(ctx, action) {
       return connect.call(this, node, ...args);
     };
   });
+  if (measure) await p.addInitScript(idbProbe);
   await p.goto(url + '/?book=F-B');
   await click('Account');
   await set('Username', 'nightreader');
@@ -305,7 +324,7 @@ const synced = () => until((s) => !s.outbox && s.ack === s.cp.revision);
 async function plan(grain, roles, rate, repeat, cycles, gap, when = 'now') {
   await p.locator('[data-grain="' + grain + '"]').click();
   if (grain === 'count') await set('N', 3);
-  if (grain === 'duration') await set('D', 12000);
+  if (grain === 'duration') await set('D', process.env.GF_SCENARIO ? 30000 : 12000);
   let n = await p.locator('select[aria-label^="Step "]').count();
   while (n > roles.length) await click('Remove ' + n--);
   while (n++ < roles.length) await p.locator('.add button').click();
@@ -381,6 +400,7 @@ async function sample(begin) {
     sessions: db.prepare('select count(*) n from sessions').get().n,
     ...perf,
     ...(await p.evaluate(async () => ({
+      idb: window.idbMeter ? { ...window.idbMeter, j: undefined } : undefined,
       heap: performance.memory.usedJSHeapSize,
       storage: (await navigator.storage.estimate()).usage,
     }))),
@@ -547,8 +567,82 @@ async function lifecycle() {
   log({ opened, closed });
   assert(opened >= 10 && opened - closed <= 2);
 }
+async function workload(scenario) {
+  assert(measure && local && ['B', 'C'].includes(scenario));
+  await open(context, 'register');
+  const begin = performance.now();
+  await plan('sentence', [T, N, T], 1.25, 2, 1, 0);
+  await synced();
+  await click('Play');
+  await until((s) => s.meter.frames > 0);
+  await sample(begin);
+  if (scenario === 'C') {
+    server.kill('SIGKILL');
+    await once(server, 'exit');
+    await plan('paragraph', [T, N], 1.5, 3, 1, 200);
+    const s = await until((x) => x.cp.storyCursor > 0 && x.outbox === 1);
+    assert(s.meter.frames > 0);
+    await paused();
+    await sample(begin);
+    await start();
+    await p.evaluate(() => window.dispatchEvent(new Event('online')));
+  } else {
+    await paused();
+    await synced();
+    const before = await read();
+    const grains = ['phrase', 'sentence', 'paragraph', 'chapter', 'semantic', 'count', 'duration'];
+    for (let i = 0; i < 200; i++) {
+      const n = await p.evaluate((i) => {
+        if (i >= 100)
+          document
+            .querySelector(
+              '[data-grain="' +
+                ['phrase', 'sentence', 'paragraph', 'chapter', 'semantic', 'count', 'duration'][i % 7] +
+                '"]',
+            )
+            .click();
+        const field = document.querySelector('[aria-label="' + (i < 100 ? 'target' : 'Repeat 1') + '"]');
+        const value = i < 100 ? 1 + (i % 2) / 2 : 1 + (i % 2);
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, String(value));
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        return window.idbMeter.revision;
+      }, i);
+      await p.evaluate(() => document.querySelector('aside .apply').click());
+      await p.waitForFunction((n) => window.idbMeter.revision > n, n, { timeout: 3500 });
+      const { cp } = await read();
+      assert.equal(cp.storyCursor, before.cp.storyCursor);
+      assert.equal(cp.status, 'paused');
+      if (i < 100) assert.equal(cp.activePolicy.rates.target, 1 + (i % 2) / 2);
+      else {
+        assert.equal(cp.activePolicy.grain.kind, grains[i % 7]);
+        assert.equal(cp.activePolicy.steps[0].count, 1 + (i % 2));
+      }
+      if (i % 25 === 24) monitor();
+    }
+    await synced();
+    const after = await read(true);
+    assert(after.v - before.v < 20);
+    log({ confirmedEdits: 200, pushesDuringEdits: after.v - before.v });
+    await click('Play');
+    await until((x) => x.meter.frames > before.meter.frames);
+    for (const grain of ['sentence', 'paragraph', 'count', 'duration', 'chapter', 'sentence']) {
+      await plan(grain, grain === 'sentence' ? [T, N, 'summary', T] : [T], 1.25, 1, 1, 0);
+      monitor();
+    }
+    await paused();
+  }
+  await synced();
+  const end = await sample(begin);
+  const remote = db.prepare('select data from stamps').get();
+  assert.equal(JSON.parse(remote.data).cursor, end.cp.storyCursor);
+  assert.equal(JSON.parse(remote.data).active.revision, end.cp.activePolicy.revision);
+  assert(!end.meter.failed && !end.meter.stale && !errors);
+  assert.deepEqual(end.counts.slice(0, 3), [1, 1, 0]);
+  assert(end.localBytes < 65536);
+}
+
 async function endurance() {
-  await open(await browser.newContext(), 'register');
+  await open(context ?? (await browser.newContext()), 'register');
   await plan('chapter', [T], 1.25, 100, 10, 0);
   const duration = Number(process.env.GF_SECONDS ?? 22200);
   assert(duration > 0 && duration <= 25200);
@@ -616,17 +710,23 @@ try {
   await start();
   db = new DatabaseSync(file);
   monitor();
-  browser = await chromium.launch({ executablePath: '/usr/bin/chromium' });
-  if (mode === 'audio') await endurance();
+  if (measure)
+    context = await chromium.launchPersistentContext(dir + '/profile', {
+      executablePath: '/usr/bin/chromium',
+    });
+  else browser = await chromium.launch({ executablePath: '/usr/bin/chromium' });
+  if (process.env.GF_SCENARIO) await workload(process.env.GF_SCENARIO);
+  else if (mode === 'audio') await endurance();
   else if (mode === 'relay') await relay();
   else if (mode === 'scenes') await scenes();
   else if (mode === 'lifecycle') await lifecycle();
   else throw Error('mode');
   log({ pass: mode });
 } finally {
+  await context?.close();
   await browser?.close();
   db?.close();
-  if (server?.exitCode === null) {
+  if (server?.exitCode === null && server.signalCode === null) {
     server.kill();
     await once(server, 'exit');
   }

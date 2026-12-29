@@ -81,12 +81,18 @@ async function upload(p, k) {
 }
 async function open(p) {
   await Promise.all([p.waitForEvent('load'), field(p, 'Open private').first().click()]);
+  const take = p.getByText('接管播放', { exact: true });
+  await field(p, 'Play').or(take).first().waitFor();
+  if (await take.isVisible()) await take.click();
   await field(p, 'Play').waitFor();
 }
 async function state(p) {
   return p.evaluate(async () => {
     const db = await new Promise((ok) => {
-      const r = indexedDB.open('GlottoFlux.sessions.' + sessionStorage.getItem('gf-account'));
+      const r = indexedDB.open(
+        'GlottoFlux.sessions' +
+          (sessionStorage.getItem('gf-account') ? '.' + sessionStorage.getItem('gf-account') : ''),
+      );
       r.onsuccess = () => ok(r.result);
     });
     const cp = await new Promise((ok) => {
@@ -105,6 +111,184 @@ async function wait(p, fn) {
   }
   throw Error('state ' + fn);
 }
+async function localCases() {
+  const p = await page();
+  await library(p);
+  await upload(p, 'F-A');
+  await field(p, 'Open private').waitFor();
+  await click(p, 'Close');
+  await auth(p, 'register', 'localcases');
+  await library(p);
+  await click(p, 'Guest library');
+  await field(p, 'Select guest').check();
+  await p.route('**/api/**', (r) => r.abort());
+  await Promise.all([p.waitForEvent('load'), click(p, 'Copy selected')]);
+  await library(p);
+  await field(p, 'Open private').waitFor();
+  await p.unroute('**/api/**');
+  // An existing guest copy with a different voice must never be replaced.
+  await upload(p, 'voice');
+  await p.waitForFunction(async () => {
+    async function get(owner) {
+      const db = await new Promise((ok) => {
+        const r = indexedDB.open('GlottoFlux.private.' + owner);
+        r.onsuccess = () => ok(r.result);
+      });
+      const media = await new Promise((ok) => {
+        const r = db.transaction('list').objectStore('list').getAll();
+        r.onsuccess = () => ok(r.result[0]?.media);
+      });
+      db.close();
+      return media;
+    }
+    return (await get('guest')) !== (await get(sessionStorage.getItem('gf-account')));
+  });
+  await click(p, 'Delete');
+  await click(p, 'Transfer to guest');
+  await p.getByText(/LOCAL_CONFLICT/).waitFor();
+  await field(p, 'Open private').waitFor();
+  assert.equal(await field(p, 'After export').isDisabled(), true);
+  const [backup] = await Promise.all([p.waitForEvent('download'), click(p, 'Download backup')]);
+  assert(readFileSync(await backup.path()).equals(readFileSync(dir + '/voice.gflux')));
+  await p.route('**/api/delete', (r) => r.fulfill({ status: 503 }), { times: 1 });
+  await click(p, 'After export');
+  await p
+    .getByText(/TEMPORARY_API/)
+    .first()
+    .waitFor();
+  assert.equal(db.prepare("select count(*) n from accounts where name='localcases'").get().n, 1);
+  await p.reload();
+  await library(p);
+  assert.equal(await field(p, 'Open private').count(), 0);
+  await Promise.all([p.waitForEvent('load'), click(p, 'Delete')]);
+  await library(p);
+  await field(p, 'Open private').waitFor();
+  assert.equal(db.prepare("select count(*) n from accounts where name='localcases'").get().n, 0);
+  const [guest] = await Promise.all([p.waitForEvent('download'), click(p, 'Export package')]);
+  assert(readFileSync(await guest.path()).equals(readFileSync(dir + '/F-A.gflux')));
+  await click(p, 'Close');
+  await auth(p, 'register', 'localwipe');
+  await library(p);
+  await upload(p, 'text');
+  await field(p, 'Open private').waitFor();
+  await click(p, 'Delete');
+  await Promise.all([p.waitForEvent('load'), click(p, 'Erase local')]);
+  assert.equal(db.prepare("select count(*) n from accounts where name='localwipe'").get().n, 0);
+  await p.close();
+  console.log(
+    'R4/R5 offline local copy, conflicting guest, export, delete failure and retry, explicit erase',
+  );
+}
+
+async function ownershipTest() {
+  let p = await page();
+  const ctx = p.context();
+  await library(p);
+  await upload(p, 'F-A');
+  await open(p);
+  await p.locator('[data-grain="sentence"]').click();
+  await field(p, 'When').selectOption('now');
+  await field(p, 'Repeat 1').fill('2');
+  await field(p, 'Step 2').selectOption('native_full');
+  await field(p, 'Step 3').selectOption('target_full');
+  await p.locator('aside .apply').click();
+  await wait(p, (c) => c.activePolicy.steps[0].count === 2);
+  await click(p, 'Play');
+  await wait(p, (c) => c.storyCursor > 0);
+  await click(p, 'Pause');
+  const last = await wait(p, (c) => c.status === 'paused');
+  await p.close();
+  p = await page(ctx);
+  await library(p);
+  await open(p);
+  const takeover = p.getByText('接管播放', { exact: true });
+  if (await takeover.isVisible()) await takeover.click();
+  assert.equal((await state(p)).storyCursor, last.storyCursor);
+  await library(p);
+  await upload(p, 'F-B');
+  await field(p, 'Open private').nth(1).waitFor();
+  await click(p, 'Close');
+  await auth(p, 'register', 'guestcopy');
+  await library(p);
+  assert.equal(await field(p, 'Open private').count(), 0);
+  await click(p, 'Guest library');
+  const boxes = field(p, 'Select guest');
+  await boxes.nth(1).waitFor();
+  for (let i = 0; i < 2; i++) await boxes.nth(i).check();
+  await field(p, 'Copy selected').scrollIntoViewIfNeeded();
+  await p.screenshot({ path: 'docs/evidence/idr1/migration.png' });
+  p.removeAllListeners('dialog');
+  p.once('dialog', (d) => d.dismiss());
+  await click(p, 'Copy selected');
+  assert.equal(await field(p, 'Open private').count(), 0);
+  p.on('dialog', (d) => d.accept());
+  const owner = await p.evaluate(() => sessionStorage.getItem('gf-account'));
+  const row = () => db.prepare('select data,counters from stamps where a=?').get(owner);
+  assert(!row());
+  // Inject faults only in this test page's real IDB write path.
+  await p.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    const faults = ['books', 'sessions'];
+    IDBObjectStore.prototype.put = function (...args) {
+      if (this.name === faults[0]) {
+        faults.shift();
+        if (this.name === 'books') throw new DOMException('test quota', 'QuotaExceededError');
+        this.transaction.abort();
+        throw Error('TEST_ABORT');
+      }
+      return put.apply(this, args);
+    };
+  });
+  for (const name of ['QuotaExceededError', 'TEST_ABORT']) {
+    await click(p, 'Copy selected');
+    await p.getByText(new RegExp(name)).first().waitFor();
+    assert(!row());
+  }
+  await Promise.all([p.waitForEvent('load'), click(p, 'Copy selected')]);
+  const first = row();
+  assert(JSON.parse(first.counters)[0] > 0);
+  const stamp = JSON.parse(first.data);
+  assert.equal(stamp.j, last.journeyId);
+  assert.equal(stamp.cursor, last.storyCursor);
+  assert.equal(stamp.active.steps[0].count, 2);
+  assert.deepEqual(
+    stamp.active.steps.map((x) => x.selector.role),
+    ['target_full', 'native_full', 'target_full'],
+  );
+  await library(p);
+  await field(p, 'Open private').nth(1).waitFor();
+  await click(p, 'Guest library');
+  await boxes.nth(0).check();
+  await boxes.nth(1).check();
+  await Promise.all([p.waitForEvent('load'), click(p, 'Copy selected')]);
+  assert.deepEqual(row(), first);
+  const q = await page();
+  await auth(q, 'login', 'guestcopy');
+  await library(q);
+  await q.getByText(/本地缺书/).waitFor();
+  await upload(q, 'F-A');
+  await open(q);
+  const restored = await state(q);
+  assert.equal(restored.storyCursor, last.storyCursor);
+  assert.deepEqual(restored.activePolicy, last.activePolicy);
+  await click(q, 'Play');
+  await delay(1200);
+  await click(q, 'Pause');
+  await field(q, 'Play').waitFor();
+  await q.close();
+  await library(p);
+  await Promise.all([p.waitForEvent('load'), click(p, 'Logout')]);
+  await library(p);
+  await field(p, 'Open private').nth(1).waitFor();
+  await click(p, 'Close');
+  assert.equal((await state(p)).storyCursor, last.storyCursor);
+  await p.close();
+  console.log(
+    'R4 guest pause/reopen, cancel, quota, abort, retry, two books, idempotency, remote resume, guest source intact',
+    last.storyCursor,
+  );
+}
+
 async function accepted(p) {
   const c = await state(p);
   for (let i = 0; i < 90; i++) {
@@ -274,6 +458,8 @@ try {
     requests,
     'including export, inspected SQLite and service output',
   );
+  await ownershipTest();
+  await localCases();
   await b.route('**/api/**', (r) => r.abort());
   await b.reload();
   await field(b, 'Play').waitFor();
@@ -282,6 +468,14 @@ try {
   await click(b, 'Pause');
   assert.equal((await state(b)).status, 'paused');
   console.log('R-S20 offline authorized reload with static shell');
+  await b.evaluate(() => {
+    const x = JSON.parse(sessionStorage.getItem('gf-offline'));
+    x.tab = crypto.randomUUID();
+    sessionStorage.setItem('gf-offline', JSON.stringify(x));
+  });
+  await b.reload();
+  await b.getByText(/恢复中断/).waitFor();
+  assert.equal(await field(b, 'Account').count(), 0);
   await b.evaluate(() => sessionStorage.removeItem('gf-offline'));
   await b.reload();
   await b.getByText(/恢复中断/).waitFor();
