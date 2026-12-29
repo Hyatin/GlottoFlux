@@ -34,6 +34,7 @@ type Head = {
   dirty: boolean;
   sending?: Packet;
   sentRevision?: number;
+  frozenDevice?: string;
   urgent: boolean;
 };
 const empty = (): Head => ({
@@ -105,9 +106,32 @@ async function atomic<T>(
   }
 }
 export function browserDevice() {
-  const d = localStorage.getItem('gf-device') ?? crypto.randomUUID();
+  const cached = localStorage.getItem('gf-device');
+  const d = opaque(cached) ? cached : crypto.randomUUID();
   localStorage.setItem('gf-device', d);
   return d;
+}
+export async function installation() {
+  const db = await open('');
+  try {
+    const id = await atomic(
+      db,
+      'readwrite',
+      async (s) => {
+        const m = s('meta'),
+          old = await get<string>(m, 'device');
+        if (opaque(old)) return old;
+        const id = browserDevice();
+        m.put(id, 'device');
+        return id;
+      },
+      ['meta'],
+    );
+    localStorage.setItem('gf-device', id);
+    return id;
+  } finally {
+    db.close();
+  }
 }
 export async function erase(a: string) {
   assert(a);
@@ -170,10 +194,12 @@ export class Library implements SessionStore {
     const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
     if (!passive && nav?.type === 'reload') lib.reloading = sessionStorage.getItem(lib.slot);
 
+    const stable = account ? await installation() : undefined;
     await atomic(lib.db, 'readwrite', async (s) => {
-      const m = s('meta');
-      lib.device = (await get<string>(m, 'device')) ?? browserDevice();
-      m.put(lib.device, 'device');
+      const m = s('meta'),
+        prior = await get<string>(m, 'device');
+      lib.device = stable ?? prior ?? browserDevice();
+      if (prior !== lib.device) m.put(lib.device, 'device');
     });
     return lib;
   }
@@ -600,6 +626,7 @@ export class Library implements SessionStore {
       };
       h.counters = [0, 0, 0];
       h.urgent = false;
+      h.frozenDevice = this.device;
       h.sentRevision = state.cp.revision;
       this.save(s, state, h);
       return h.sending;
@@ -617,6 +644,7 @@ export class Library implements SessionStore {
       const same = h.sending.stamp.j === state.cp.journeyId;
       h.ack = same ? (h.sentRevision ?? h.ack) : 0;
       h.dirty = !same || h.ack !== state.cp.revision || h.counters.some(Boolean);
+      delete h.frozenDevice;
       delete h.sentRevision;
       delete h.sending;
       this.save(s, state, h);

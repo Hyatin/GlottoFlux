@@ -2,7 +2,7 @@ import { PublicDemoSource, LocalPrivateSource, shelf } from './content.ts';
 import { safePolicy, opaque } from '@glottoflux/contracts';
 import { type Policy } from '@glottoflux/contracts';
 import { type Stamp } from '@glottoflux/contracts';
-import { Library, browserDevice, erase } from './database.ts';
+import { Library, installation, erase } from './database.ts';
 import { compile } from '@glottoflux/core';
 
 type Head = { b: string; edition: string; v: number; cursor: number; counters: string };
@@ -50,7 +50,7 @@ export async function auth(action: string, name: string, password: string) {
   const r = await fetch('/api/' + action, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Tab': key },
-    body: JSON.stringify({ name, password, device: browserDevice(), version: 1 }),
+    body: JSON.stringify({ name, password, device: await installation(), version: 1 }),
   });
   if (!r.ok) throw Error('HTTP ' + r.status);
   const x = await r.json();

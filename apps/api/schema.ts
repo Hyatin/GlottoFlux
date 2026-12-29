@@ -13,11 +13,11 @@ export function migrate(path: string) {
   const db = new DatabaseSync(path);
   db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=3000');
   const v = db.prepare('PRAGMA user_version').get()!.user_version;
-  if (v !== 0 && v !== 1 && v !== 2) {
+  if (v !== 0 && v !== 1 && v !== 2 && v !== 3) {
     db.close();
     throw Error('DATABASE_VERSION');
   }
-  if (v !== 2)
+  if (v === 0 || v === 1)
     try {
       transaction(db, () => {
         if (v === 0)
@@ -122,6 +122,20 @@ export function migrate(path: string) {
             db.exec('ALTER TABLE ' + table + ' RENAME TO legacy_' + table);
         }
         db.exec('PRAGMA user_version=2');
+      });
+    } catch (e) {
+      db.close();
+      throw e;
+    }
+  if (v !== 3)
+    try {
+      transaction(db, () => {
+        db.exec(`ALTER TABLE receipts ADD COLUMN base INTEGER;
+        ALTER TABLE receipts ADD COLUMN amount TEXT;
+        ALTER TABLE stamps ADD COLUMN floor INTEGER NOT NULL DEFAULT 0;
+        UPDATE stamps SET floor=v;
+        CREATE INDEX receipt_token ON receipts(a,b,token);
+        PRAGMA user_version=3`);
       });
     } catch (e) {
       db.close();

@@ -245,3 +245,61 @@ test('R-S15 conflict resolution reconciles an unacknowledged installation exactl
     db.close();
   }
 });
+
+test('R1-05/06/07 changed installation after lost acknowledgement', () => {
+  const db = migrate(':memory:');
+  try {
+    db.exec("insert into accounts values('a','reader','unused','unused')");
+    const key = randomUUID(),
+      device = randomUUID();
+    const q = { version: 2, b, key, v: 0, delta: [10000, 0, 0] as [number, number, number] };
+    const x = { ...q, stamp: project(start()) };
+    exchange(db, 'a', 'push', x, device);
+    exchange(db, 'a', 'push', { ...x, v: 1, key: randomUUID() }, randomUUID());
+    settle(db, 'a', randomUUID(), q);
+    expect(exchange(db, 'a', 'pull', { version: 2, b }).counters).toEqual([20000, 0, 0]);
+  } finally {
+    db.close();
+  }
+});
+test('R1-01..15 receipt replay mismatch, rollback, retirement, restart and isolation', () => {
+  const dir = mkdtempSync('/tmp/gfr1-db-'),
+    path = dir + '/db';
+  let db = migrate(path);
+  try {
+    db.exec("insert into accounts values('a','a','unused','unused'),('b','b','unused','unused')");
+    const d = randomUUID(),
+      key = randomUUID();
+    const q = { version: 2, b, key, v: 0, delta: [10000, 0, 0] as [number, number, number] },
+      x = { ...q, stamp: project(start()) };
+    const count = () => exchange(db, 'a', 'pull', { version: 2, b }).counters[0];
+    exchange(db, 'a', 'push', x, d);
+    db.close();
+    db = migrate(path);
+    exchange(db, 'a', 'push', x, d);
+    exchange(db, 'b', 'push', x, randomUUID());
+    expect(count()).toBe(10000);
+    const other = randomUUID();
+    exchange(db, 'a', 'push', { ...x, v: 1, key: randomUUID() }, other);
+    expect(() => settle(db, 'a', randomUUID(), { ...q, delta: [5, 0, 0] })).toThrow('CONFLICT');
+    expect(() => exchange(db, 'a', 'push', { ...x, v: 2 }, other)).toThrow('CONFLICT');
+    settle(db, 'a', randomUUID(), q);
+    expect(count()).toBe(20000);
+    const missing = { ...q, key: randomUUID() };
+    db.exec("create trigger fail before insert on receipts begin select raise(abort,'abort');end");
+    expect(() => settle(db, 'a', d, missing)).toThrow();
+    expect(count()).toBe(20000);
+    db.exec('drop trigger fail');
+    settle(db, 'a', d, missing);
+    settle(db, 'a', randomUUID(), missing);
+    expect(count()).toBe(30000);
+    expect(() => settle(db, 'a', randomUUID(), q)).toThrow('CONFLICT');
+    for (let v = 2; v < 46; v++) exchange(db, 'a', 'push', { ...x, v, key: randomUUID() }, randomUUID());
+    expect(() => settle(db, 'a', randomUUID(), missing)).toThrow('CONFLICT');
+    expect(count()).toBe(470000);
+    expect(db.prepare("select count(*) n from receipts where a='a'").get()!.n).toBe(32);
+  } finally {
+    db.close();
+    rmSync(dir, { recursive: true });
+  }
+});
