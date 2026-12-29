@@ -10,8 +10,21 @@ import {
   type Totals,
 } from '@glottoflux/contracts';
 import { transaction, requireValid as check, type DB } from './schema.ts';
-export type Push = { version: 2; b: string; v: number; key: string; stamp: Stamp; delta: Totals };
-export function exchange(db: DB, a: string, action: 'pull' | 'push', x: { version: number; b: string }) {
+export type Push = {
+  version: 2;
+  b: string;
+  v: number;
+  key: string;
+  stamp: Stamp;
+  delta: Totals;
+};
+export function exchange(
+  db: DB,
+  a: string,
+  action: 'pull' | 'push',
+  x: { version: number; b: string },
+  device?: string,
+) {
   check(x.version === 2 && identity(x.b));
   return transaction(db, () => {
     const row = db.prepare('select v,data,token,delta,counters from stamps where a=? and b=?').get(a, x.b);
@@ -42,6 +55,53 @@ export function exchange(db: DB, a: string, action: 'pull' | 'push', x: { versio
     db.prepare(
       'insert into stamps values(?,?,?,?,?,?,?,?) on conflict(a,b) do update set v=excluded.v,data=excluded.data,token=excluded.token,delta=excluded.delta,counters=excluded.counters,updated=excluded.updated',
     ).run(a, x.b, q.v + 1, data, q.key, delta, canonical(sum), Date.now());
+    if (device) receipt(db, a, x.b, device, q.key, q.v + 1, 0);
     return { v: q.v + 1, counters: sum };
+  });
+}
+
+// At most 32 installations per title, plus the retirement watermark.
+// Older ambiguous deltas must remain local, never guessed or double counted.
+function receipt(db: DB, a: string, b: string, device: string, key: string, v: number, settled: number) {
+  check(opaque(device));
+  db.prepare(
+    'insert into receipts values(?,?,?,?,?,?) on conflict(a,b,device) do update set token=excluded.token,v=excluded.v,settled=excluded.settled',
+  ).run(a, b, device, key, v, settled);
+  const retired = db
+    .prepare(
+      "select device,v from receipts where a=? and b=? and device!='floor' order by v desc,rowid desc limit 1 offset 32",
+    )
+    .get(a, b);
+  if (retired) {
+    db.prepare(
+      "insert into receipts values(?,?,'floor','',?,0) on conflict(a,b,device) do update set v=max(v,excluded.v)",
+    ).run(a, b, retired.v!);
+    db.prepare('delete from receipts where a=? and b=? and device=?').run(a, b, retired.device!);
+  }
+}
+export function settle(
+  db: DB,
+  a: string,
+  device: string,
+  q: { version: number; b: string; v: number; key: string; delta: Totals },
+) {
+  only(q, 'version b v key delta');
+  check(q.version === 2 && identity(q.b) && opaque(q.key) && opaque(device));
+  totals(q.delta);
+  uint(q.v);
+  return transaction(db, () => {
+    const row = db.prepare('select v,counters from stamps where a=? and b=?').get(a, q.b);
+    check(row && Number(row.v) > q.v, 'CONFLICT');
+    const read = db.prepare('select v,token,settled from receipts where a=? and b=? and device=?');
+    const prior = read.get(a, q.b, device);
+    if (prior?.token === q.key) return true;
+    check(Number(prior?.v ?? read.get(a, q.b, 'floor')?.v ?? 0) <= q.v, 'CONFLICT');
+    const old: Totals = JSON.parse(String(row.counters));
+    totals(old);
+    const sum = old.map((n, i) => n + q.delta[i]!);
+    totals(sum);
+    db.prepare('update stamps set counters=? where a=? and b=?').run(canonical(sum), a, q.b);
+    receipt(db, a, q.b, device, q.key, Number(row.v), 1);
+    return true;
   });
 }

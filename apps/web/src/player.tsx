@@ -8,6 +8,7 @@ import {
   refresh as loadProfile,
   offlineAccess,
   pull,
+  api,
   flushShelf,
   delivery,
   save,
@@ -362,7 +363,9 @@ function Editor({ ctrl, t }: { ctrl: Controller; t: T }) {
         </select>
         <button
           onClick={() =>
-            patch({ steps: [...steps, { id: crypto.randomUUID(), count: 1, selector: selector(add) }] })
+            patch({
+              steps: [...steps, { id: crypto.randomUUID(), count: 1, selector: selector(add) }],
+            })
           }
         >
           <Icon name="plus" size={16} />
@@ -440,7 +443,11 @@ function Editor({ ctrl, t }: { ctrl: Controller; t: T }) {
             onChange={(e) =>
               patch({
                 advancement: e.target.value
-                  ? { kind: 'explicit', stepId: e.target.value, allowReduced: false }
+                  ? {
+                      kind: 'explicit',
+                      stepId: e.target.value,
+                      allowReduced: false,
+                    }
                   : { kind: 'auto' },
               })
             }
@@ -459,7 +466,11 @@ function Editor({ ctrl, t }: { ctrl: Controller; t: T }) {
               <input
                 type="checkbox"
                 checked={advance.allowReduced}
-                onChange={(e) => patch({ advancement: { ...advance, allowReduced: e.target.checked } })}
+                onChange={(e) =>
+                  patch({
+                    advancement: { ...advance, allowReduced: e.target.checked },
+                  })
+                }
               />
               {t('授权简化或概括推进（不计全文）', 'Allow reduced advancement, no full credit')}
             </label>
@@ -531,6 +542,7 @@ function App() {
   const [status, report] = useState('…');
   const [ctrl, attach] = useState<Controller>();
   const [error, warn] = useState('');
+  const [authorized, authorize] = useState(!account);
   const [book, ready] = useState<SpeechBook>();
   const [, refresh] = useState(0);
   const [lib, store] = useState<Library>();
@@ -554,7 +566,11 @@ function App() {
       ctrl?.close();
       const host = new Controller(l.book, state, l.device, l, path, tick);
       if (restore) {
-        const r = await host.dispatch({ kind: 'restore', freshAttempt: true, runId: crypto.randomUUID() });
+        const r = await host.dispatch({
+          kind: 'restore',
+          freshAttempt: true,
+          runId: crypto.randomUUID(),
+        });
         if (!r.ok) {
           host.close();
           throw Error(r.error.code);
@@ -569,11 +585,6 @@ function App() {
   }
   useEffect(() => {
     void (async () => {
-      const data = fc
-        ? { ok: true as const, value: await paged(fc) }
-        : { ok: true as const, value: await path.read() };
-
-      ready(data.value);
       let offline = false;
       if (account)
         try {
@@ -583,6 +594,12 @@ function App() {
           offline = true;
           report('离线 · Offline');
         }
+      authorize(true);
+      const data = fc
+        ? { ok: true as const, value: await paged(fc) }
+        : { ok: true as const, value: await path.read() };
+
+      ready(data.value);
       const l = await Library.connect(
         data.value.manifest,
         account,
@@ -747,7 +764,7 @@ function App() {
   async function toggle() {
     if (!ctrl) return;
     restored(false);
-    if (['playing', 'gap'].includes(ctrl.state.cp.status)) await ctrl.pause();
+    if (ctrl.reviewing || ['playing', 'gap'].includes(ctrl.state.cp.status)) await ctrl.pause();
     else await ctrl.play();
   }
   const header = (
@@ -796,14 +813,19 @@ function App() {
               if (
                 !confirm(
                   t(
-                    '保留本机分支并切换到远端？本机分支将封存，不再上传。',
-                    'Archive local branch and switch to server copy?',
+                    '保留本机分支并切换到远端？替换上次封存，合并可确认的累计时长。',
+                    'Replace prior archive, reconcile listening totals and switch to server copy?',
                   ),
                 )
               )
                 return;
               await ctrl.pause();
               try {
+                const packet = await lib.batch(true);
+                if (packet && packet.delta.some(Boolean)) {
+                  const { b, key, v, delta } = packet;
+                  await api('settle', { b, key, v, delta });
+                }
                 await lib.archiveBranch();
                 ctrl.close();
                 location.reload();
@@ -822,7 +844,17 @@ function App() {
           <a href="/">GlottoFlux</a>
         </div>
       ) : (
-        <Account t={t} status={status} book={book?.manifest} />
+        authorized && (
+          <Account
+            pause={async () => {
+              if (ctrl && (ctrl.reviewing || ['playing', 'gap'].includes(ctrl.state.cp.status)))
+                await ctrl.pause();
+            }}
+            t={t}
+            status={status}
+            book={book?.manifest}
+          />
+        )
       )}{' '}
     </header>
   );
@@ -867,7 +899,8 @@ function App() {
   const chapters = b.structures.filter((z) => z.kind === 'chapter');
   const ch = chapters.findIndex((z) => z.range.start <= at && at < z.range.end);
   const chapter = chapters[ch]!.range;
-  const playing = c.status === 'playing' || c.status === 'gap';
+  const playing = ctrl.reviewing || c.status === 'playing' || c.status === 'gap';
+  const heard = fc ? undefined : b.structures.filter((z) => z.kind === 'sentence' && z.range.end <= f).at(-1);
   const active = p.steps[x?.stepIndex ?? 0]!;
   const current =
     x?.range ??
@@ -1117,11 +1150,28 @@ function App() {
               </div>
               <div className="now">
                 <Icon name="wave" size={16} />
-                <b data-testid="status">{ctrl.mode === 'buffering' ? t('加载中', 'Loading') : mood}</b>{' '}
+                <b data-testid="status">
+                  {ctrl.reviewing
+                    ? t('临时重听 · 目标语', 'Review · target')
+                    : ctrl.mode === 'buffering'
+                      ? t('加载中', 'Loading')
+                      : mood}
+                </b>{' '}
                 {roles[i]} · {t('步骤', 'Step')} {(x?.stepIndex ?? 0) + 1}/{p.steps.length} ·{' '}
                 {t('重复', 'Repeat')} {(x?.repeatIndex ?? 0) + 1}/{active.count} · {t('循环', 'Cycle')}{' '}
                 {(x?.cycleIndex ?? 0) + 1}/{p.cycleCount}
               </div>
+              {heard && (!playing || ctrl.reviewing) && (
+                <button
+                  aria-label="Review sentence"
+                  aria-pressed={ctrl.reviewing}
+                  onClick={() => void ctrl.reviewSentence(heard.range.start)}
+                >
+                  {ctrl.reviewing
+                    ? t('停止临时重听', 'Stop preview')
+                    : t('重听上一完整句 · 目标语，不改进度', 'Replay last sentence · target, keep position')}
+                </button>
+              )}
               <div className="media">
                 {!c.gap && t('当前片段 · ', 'Clip · ')}
                 {c.gap

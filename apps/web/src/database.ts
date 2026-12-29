@@ -1,8 +1,9 @@
-import { pack, totals, uint, type Stamp, type Totals } from '@glottoflux/contracts';
+import { checkStamp, only, opaque, pack, totals, uint, type Stamp, type Totals } from '@glottoflux/contracts';
 import {
   canonical,
   validateSession,
   type SessionStore,
+  type Exposure,
   type SessionTransaction,
   type Session,
   type Book,
@@ -16,7 +17,13 @@ import { initial } from '@glottoflux/core';
 const names = ['meta', 'leases', 'sessions', 'heads', 'outbox'];
 const lifespan = 12000;
 type Lease = { owner: string; until: number; fence: number };
-type Packet = { key: string; v: number; b: string; stamp: Stamp; delta: Totals };
+type Packet = {
+  key: string;
+  v: number;
+  b: string;
+  stamp: Stamp;
+  delta: Totals;
+};
 type Head = {
   media?: string;
   edition?: string;
@@ -26,9 +33,17 @@ type Head = {
   counters: Totals;
   dirty: boolean;
   sending?: Packet;
+  sentRevision?: number;
   urgent: boolean;
 };
-const empty = (): Head => ({ seal: '', v: 0, ack: 0, counters: [0, 0, 0], dirty: false, urgent: false });
+const empty = (): Head => ({
+  seal: '',
+  v: 0,
+  ack: 0,
+  counters: [0, 0, 0],
+  dirty: false,
+  urgent: false,
+});
 function get<T>(s: IDBObjectStore, key: IDBValidKey): Promise<T | undefined> {
   return new Promise((ok, no) => {
     const r = s.get(key);
@@ -43,7 +58,9 @@ const namespace = (a: string) => 'GlottoFlux.sessions' + (a ? '.' + a : '');
 function open(account: string) {
   return new Promise<IDBDatabase>((ok, no) => {
     const r = indexedDB.open(namespace(account), 2);
-    r.onupgradeneeded = () => {
+    r.onupgradeneeded = (e) => {
+      if (e.oldVersion === 1 && r.result.objectStoreNames.contains('outbox'))
+        r.transaction!.objectStore('outbox').name = 'legacyOutbox';
       for (const n of names) {
         if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n);
       }
@@ -63,7 +80,12 @@ async function atomic<T>(
   fn: (s: Stores) => Promise<T>,
   stores = names,
 ) {
-  const tx = db.transaction(stores, mode);
+  const tx = db.transaction(
+    stores === names && db.objectStoreNames.contains('legacyOutbox')
+      ? Array.from(db.objectStoreNames)
+      : stores,
+    mode,
+  );
   const done = new Promise<void>((ok, no) => {
     tx.oncomplete = () => ok();
     tx.onabort = () => no(tx.error ?? Error('ABORTED'));
@@ -179,8 +201,30 @@ export class Library implements SessionStore {
     if (!id) return;
     const state = await get<Session>(s('sessions'), id);
     assert(state && state.cp.journeyId === id, 'INCOMPATIBLE_SESSION');
-    const raw = await get<Head & { state?: Session }>(s('heads'), id);
+    const raw = await get<
+      Head & {
+        state?: Session;
+        operation?: SessionTransaction['operation'];
+        last?: SessionTransaction['ledger'][number];
+      }
+    >(s('heads'), id);
     assert(raw);
+    if (raw.sending) {
+      const q = raw.sending;
+      only(q, 'b v stamp key delta');
+      assert(
+        raw.dirty &&
+          q.b === this.b &&
+          q.v === raw.v &&
+          opaque(q.key) &&
+          checkStamp(q.stamp).b === q.b &&
+          q.stamp.edition === this.edition,
+        'INVALID_PACKET',
+      );
+      totals(q.delta);
+      uint(q.v);
+      if (raw.sentRevision !== undefined) uint(raw.sentRevision);
+    }
     if (raw.edition && raw.edition !== this.edition) throw Error('EDITION_MISMATCH');
     if (raw.media && raw.media !== this.media) {
       assert(!raw.sending && raw.seal === canonical(state), 'UNSYNCED_MEDIA');
@@ -202,7 +246,83 @@ export class Library implements SessionStore {
       const h = empty();
       h.v = (await get<number>(s('meta'), ['server', id])) ?? 0;
       h.ack = (await get<number>(s('meta'), ['ack', id])) ?? 0;
+      uint(h.ack, state.cp.revision);
+      uint(h.v);
       h.dirty = !!this.account && h.ack < state.cp.revision;
+      const c = state.cp;
+      if (c.revision) {
+        const op = raw.operation;
+        assert(
+          op &&
+            op.journeyId === id &&
+            op.localSequence === c.revision &&
+            canonical(await get(s('operations'), [op.deviceId, id, c.revision])) === canonical(op),
+          'LEGACY_OPERATION',
+        );
+        const payload = await get<{
+          data: { storyCursor: number; watermark: number };
+        }>(s('payloads'), op.payloadRef);
+        assert(
+          payload?.data.storyCursor === c.storyCursor && payload.data.watermark === c.eventWatermark,
+          'LEGACY_WATERMARK',
+        );
+      }
+      if (raw.last)
+        assert(
+          raw.last.range.end === c.storyCursor &&
+            canonical(await get(s('stories'), [id, raw.last.id])) === canonical(raw.last),
+          'LEGACY_LEDGER',
+        );
+      else assert(c.storyCursor === c.journeyStart, 'LEGACY_GAP');
+      // Iterate only this producer-independent journey and only unacknowledged exposures.
+      if (h.ack < c.revision) {
+        let after = 0;
+        if (h.ack) {
+          const producer = await get<string>(s('meta'), ['producer', id, h.ack]);
+          assert(producer, 'LEGACY_PRODUCER');
+          const op = await get<{ payloadRef: string }>(s('operations'), [producer, id, h.ack]);
+          assert(op);
+          const fact = await get<{ data: { watermark: number } }>(s('payloads'), op.payloadRef);
+          assert(fact);
+          after = fact.data.watermark;
+          uint(after, c.eventWatermark);
+        }
+        const events = s('events').index('page');
+        await new Promise<void>((ok, no) => {
+          const r = events.openCursor(IDBKeyRange.bound([id, after], [id, c.eventWatermark], true));
+          r.onerror = () => no(r.error);
+          r.onsuccess = async () => {
+            const cursor = r.result;
+            if (!cursor) {
+              ok();
+              return;
+            }
+            try {
+              const event = cursor.value;
+              if (event.kind === 'MEDIA_PROGRESS') {
+                const x = await get<Exposure>(s('exposures'), [id, event.eventId]);
+                assert(
+                  x &&
+                    x.journeyId === id &&
+                    x.effectiveWallMs === event.evidence.effectiveWallMs &&
+                    x.attemptId === event.evidence.token.attemptId &&
+                    ['target_full', 'native_full', 'native_support'].includes(x.role),
+                  'LEGACY_EXPOSURE',
+                );
+                uint(x.effectiveWallMs);
+                h.counters[x.role === 'target_full' ? 0 : x.role === 'native_full' ? 1 : 2] +=
+                  x.effectiveWallMs;
+              }
+              cursor.continue();
+            } catch (e) {
+              no(e);
+            }
+          };
+        });
+      }
+      totals(h.counters);
+      if (s('heads').transaction.mode === 'readwrite')
+        s('meta').put({ state, raw }, ['legacyBackup', this.slot]);
       return { state, h };
     }
     assert(raw.seal === canonical(state), 'INCONSISTENT_STATE');
@@ -253,6 +373,7 @@ export class Library implements SessionStore {
       const old = await this.current(s);
       assert(old);
       s('meta').put(old, ['archive', this.slot]);
+      s('meta').put(old.h.counters, ['carry', this.slot]);
       this.drop(s, old.state.cp.journeyId);
       s('leases').delete(this.slot);
     });
@@ -261,7 +382,11 @@ export class Library implements SessionStore {
     await atomic(this.db, 'readwrite', async (s) => {
       const l = await get<Lease>(s('leases'), this.slot);
       s('leases').put(
-        { owner: this.owner, fence: (l?.fence ?? 0) + 1, until: Date.now() + lifespan },
+        {
+          owner: this.owner,
+          fence: (l?.fence ?? 0) + 1,
+          until: Date.now() + lifespan,
+        },
         this.slot,
       );
     });
@@ -269,6 +394,7 @@ export class Library implements SessionStore {
   async claim(policy: Policy, take = false, start?: number) {
     const result = await atomic(this.db, 'readwrite', async (s) => {
       await this.check(s, !take);
+      assert(!(await get(s('meta'), ['carry', this.slot])), 'REMOTE_REQUIRED');
       const lease = await get<Lease>(s('leases'), this.slot);
       if (start !== undefined)
         assert(
@@ -315,6 +441,36 @@ export class Library implements SessionStore {
   }
   private buffered?: { state: Session; delta: Totals; base: number };
   private savedAt = 0;
+  // Temporary replay shares the lease and the learning clock, never the main cursor.
+  async review(before: Session, tx: SessionTransaction) {
+    await atomic(this.db, 'readwrite', async (s) => {
+      await this.check(s, true);
+      const lease = await get<Lease>(s('leases'), this.slot);
+      const main = await this.current(s);
+      assert(
+        lease?.owner === this.owner &&
+          lease.fence === this.fence &&
+          lease.until > Date.now() &&
+          main &&
+          main.state.cp.journeyId === this.id &&
+          main.state.cp.writerFence === this.fence,
+        'STALE_WRITER',
+      );
+      assert(
+        before.cp.journeyId !== this.id &&
+          canonical(prepareTransaction(this.book, before, tx.input, this.device).row) === canonical(tx),
+        'INVALID_TRANSACTION',
+      );
+      if (!tx.exposures.length) return;
+      for (const exposure of tx.exposures) {
+        assert(exposure.role === 'target_full', 'INVALID_REVIEW');
+        main.h.counters[0] += exposure.effectiveWallMs;
+      }
+      totals(main.h.counters);
+      if (this.account) main.h.dirty = true;
+      this.save(s, main.state, main.h);
+    });
+  }
   async commit(tx: SessionTransaction): Promise<CommitResult> {
     const defer =
       tx.input.kind === 'media' &&
@@ -358,7 +514,11 @@ export class Library implements SessionStore {
             expected += (x.exposure.endMs - x.exposure.startMs) / x.rate;
             wall += x.exposure.effectiveWallMs;
           }
-          state.prefix = { expected, wall, to: state.cp.focus.confirmedMediaMs };
+          state.prefix = {
+            expected,
+            wall,
+            to: state.cp.focus.confirmedMediaMs,
+          };
           state.evidence = [];
           state.proofs = [];
           assert(validateSession(state, this.book));
@@ -402,7 +562,7 @@ export class Library implements SessionStore {
       };
       h.counters = [0, 0, 0];
       h.urgent = false;
-      h.ack = state.cp.revision;
+      h.sentRevision = state.cp.revision;
       this.save(s, state, h);
       return h.sending;
     });
@@ -416,7 +576,10 @@ export class Library implements SessionStore {
       if (!h.sending || h.sending.key !== key) return;
       assert(v === h.v + 1);
       h.v = v;
-      h.dirty = h.ack !== state.cp.revision || h.sending.stamp.j !== state.cp.journeyId;
+      const same = h.sending.stamp.j === state.cp.journeyId;
+      h.ack = same ? (h.sentRevision ?? h.ack) : 0;
+      h.dirty = !same || h.ack !== state.cp.revision || h.counters.some(Boolean);
+      delete h.sentRevision;
       delete h.sending;
       this.save(s, state, h);
     });
@@ -429,7 +592,16 @@ export class Library implements SessionStore {
       const old = await this.current(s);
       if (old?.h.dirty || (old && old.h.v > v)) throw Error('CONFLICT');
       if (old) this.drop(s, old.state.cp.journeyId);
-      this.save(s, state, { ...empty(), v });
+      const carry = (await get<Totals>(s('meta'), ['carry', this.slot])) ?? [0, 0, 0];
+      totals(carry);
+      this.save(s, state, {
+        ...empty(),
+        v,
+        counters: carry,
+        dirty: carry.some(Boolean),
+        urgent: true,
+      });
+      s('meta').delete(['carry', this.slot]);
     });
   }
 }

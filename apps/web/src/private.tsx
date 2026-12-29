@@ -4,7 +4,13 @@ import { account, profile } from './cloud.ts';
 import { shelf, importBook, exportBook, removeBook, removeAudio, type Summary } from './content.ts';
 export const privateKey = 'gf-private-' + account;
 export const selected = sessionStorage.getItem(privateKey);
-export function PrivateShelf({ t }: { t: (z: string, e: string) => string }) {
+export function PrivateShelf({
+  t,
+  pause,
+}: {
+  pause: () => Promise<void>;
+  t: (z: string, e: string) => string;
+}) {
   const [items, set] = useState<Summary[]>([]),
     [message, show] = useState('');
   useEffect(() => {
@@ -21,7 +27,8 @@ export function PrivateShelf({ t }: { t: (z: string, e: string) => string }) {
       show(String(e));
     }
   };
-  const choose = (b: string) => {
+  const choose = async (b: string) => {
+    await pause();
     sessionStorage.setItem(privateKey, b);
     location.href = '/';
   };
@@ -45,6 +52,7 @@ export function PrivateShelf({ t }: { t: (z: string, e: string) => string }) {
             e.target.value = '';
             if (file)
               void run(async () => {
+                await pause();
                 const id = await importBook(account, file);
                 if (selected === id) location.reload();
               });
@@ -55,7 +63,7 @@ export function PrivateShelf({ t }: { t: (z: string, e: string) => string }) {
         <section key={x.b}>
           <b>{x.title}</b> · {x.available}/{x.count}
           <div>
-            <button aria-label="Open private" onClick={() => choose(x.b)}>
+            <button aria-label="Open private" onClick={() => run(() => choose(x.b))}>
               {t('继续收听', 'Resume')}
             </button>
             <button
@@ -81,6 +89,7 @@ export function PrivateShelf({ t }: { t: (z: string, e: string) => string }) {
                     t('仅删除本机资源，确认已有备份？', 'Delete locally? Confirm you have a backup.'),
                   ) &&
                   run(async () => {
+                    if (selected === x.b) await pause();
                     await (k === 'audio' ? removeAudio : removeBook)(account, x.b);
                     if (selected === x.b) {
                       sessionStorage.removeItem(privateKey);

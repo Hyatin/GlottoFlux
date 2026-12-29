@@ -54,7 +54,17 @@ export function Scopes({
     </div>
   );
 }
-export function Account({ t, status, book }: { t: T; status: string; book: Book | undefined }) {
+export function Account({
+  t,
+  status,
+  book,
+  pause,
+}: {
+  pause: () => Promise<void>;
+  t: T;
+  status: string;
+  book: Book | undefined;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [error, warn] = useState('');
   const [, update] = useState(0);
@@ -100,7 +110,7 @@ export function Account({ t, status, book }: { t: T; status: string; book: Book 
           </button>
         </div>
         <fieldset disabled={busy}>
-          <PrivateShelf t={t} />
+          <PrivateShelf pause={pause} t={t} />
           {!account ? (
             <>
               <p>
@@ -122,7 +132,12 @@ export function Account({ t, status, book }: { t: T; status: string; book: Book 
                   key={k}
                   className={k === 'login' ? 'solid' : ''}
                   aria-label={k}
-                  onClick={() => run(() => auth(k, name.current!.value, pw.current!.value))}
+                  onClick={() =>
+                    run(async () => {
+                      await pause();
+                      await auth(k, name.current!.value, pw.current!.value);
+                    })
+                  }
                 >
                   {k === 'login' ? t('登录', 'Sign in') : t('注册', 'Register')}
                 </button>
@@ -135,7 +150,18 @@ export function Account({ t, status, book }: { t: T; status: string; book: Book 
               {['F-A', 'F-B'].map((b, i) => {
                 const h = profile?.books.find((x) => x.b === b);
                 return (
-                  <a key={b} onClick={() => sessionStorage.removeItem(privateKey)} href={'/?book=' + b}>
+                  <a
+                    key={b}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      void run(async () => {
+                        await pause();
+                        sessionStorage.removeItem(privateKey);
+                        location.href = '/?book=' + b;
+                      });
+                    }}
+                    href={'/?book=' + b}
+                  >
                     {i ? t('夜渡', 'The Night Ferry') : t('雨中的信', 'A Letter in the Rain')}
                     <span>
                       {h
@@ -250,7 +276,16 @@ export function Account({ t, status, book }: { t: T; status: string; book: Book 
               >
                 {t('导出服务端数据', 'Export server data')}
               </button>
-              <button aria-label="Logout" className="solid" onClick={() => run(() => exit(false))}>
+              <button
+                aria-label="Logout"
+                className="solid"
+                onClick={() =>
+                  run(async () => {
+                    await pause();
+                    await exit(false);
+                  })
+                }
+              >
                 {t('退出登录', 'Sign out')}
               </button>
               <p>
@@ -268,7 +303,11 @@ export function Account({ t, status, book }: { t: T; status: string; book: Book 
                       '删除账户和同步进度？本机私人文件保留但账户入口将失效，请先导出备份。',
                       'Delete account and progress? Private files remain but lose account access. Export first.',
                     ),
-                  ) && run(() => exit(true))
+                  ) &&
+                  run(async () => {
+                    await pause();
+                    await exit(true);
+                  })
                 }
               >
                 {t('删除账户', 'Delete account')}

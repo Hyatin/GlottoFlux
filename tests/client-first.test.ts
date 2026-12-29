@@ -1,0 +1,223 @@
+import { test, expect } from 'vitest';
+import { readFileSync, mkdtempSync, rmSync, readdirSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { pack, checkStamp, validateSession, type Policy, type Book } from '@glottoflux/contracts';
+import { initial, reduce, token } from '@glottoflux/core';
+import { resumeStamp } from '@glottoflux/application';
+import { migrate } from '../apps/api/schema.ts';
+import { exchange, settle } from '../apps/api/sync.ts';
+import data from '../apps/web/public/F-A/book.json';
+const book = data.manifest as Book;
+const policy: Policy = {
+  schemaVersion: 1,
+  id: 'custom',
+  revision: 1,
+  grain: { kind: 'phrase' },
+  steps: [{ id: 's0', selector: { role: 'target_full' }, count: 1 }],
+  cycleCount: 1,
+  rates: { default: 1, target: 1, native: 1 },
+  repeatGapMs: 0,
+  stepGapMs: 0,
+  cycleGapMs: 0,
+  unitGapMs: 0,
+  advancement: { kind: 'auto' },
+};
+const b = randomUUID(),
+  edition = randomUUID(),
+  media = randomUUID();
+const project = (s: ReturnType<typeof initial>) => pack(s, b, edition, media);
+const start = () => initial(book, policy, randomUUID(), randomUUID());
+test('R-S01 boundary: API has no engine, content, web, fixture or adapter imports', () => {
+  const pkg = JSON.parse(readFileSync('apps/api/package.json', 'utf8'));
+  expect(Object.keys(pkg.dependencies).filter((k) => k.startsWith('@glottoflux/'))).toEqual([
+    '@glottoflux/contracts',
+  ]);
+  for (const f of readdirSync('apps/api').filter((f) => f.endsWith('.ts'))) {
+    const src = readFileSync('apps/api/' + f, 'utf8');
+    expect(src).not.toMatch(
+      /@glottoflux\/(?:adapters|core|application)|\.\.\/web|F-[AB]\b|readFile|book\.json/,
+    );
+  }
+  for (const d of ['contracts', 'core'])
+    for (const f of readdirSync('packages/' + d + '/src').filter((f) => f.endsWith('.ts'))) {
+      expect(
+        readFileSync('packages/' + d + '/src/' + f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''),
+      ).not.toMatch(
+        /from ['"](?:node:|@glottoflux\/(?:application|adapters))|\b(?:fetch|indexedDB|document|Date\.now)\b/,
+      );
+    }
+});
+test('R-S03 strict sync schema rejects private fields, malformed ids, counts and nested text', () => {
+  const x = project(start());
+  for (const obj of [
+    { ...x, manifest: {} },
+    { ...x, media: 'sha256:' + media },
+    { ...x, cursor: Infinity },
+    { ...x, active: { ...x.active, id: 'novel.txt' } },
+    {
+      ...x,
+      active: { ...x.active, steps: [{ ...policy.steps[0], text: 'hidden' }] },
+    },
+    { ...x, group: [] },
+    { ...x, continuous: 1 },
+    { ...x, schema: 2 },
+  ])
+    expect(() => checkStamp(obj as typeof x)).toThrow();
+});
+test('R-S05/06/07 cumulative offset and remaining steps only for a matching version', () => {
+  let s = reduce(book, start(), { kind: 'play' }).state;
+  const t = token(s.cp.focus!.job);
+  s = reduce(book, s, {
+    kind: 'media',
+    event: { kind: 'started', token: t, sequence: 1, mediaMs: 0 },
+  }).state;
+  s = reduce(book, s, {
+    kind: 'media',
+    event: {
+      kind: 'progress',
+      token: t,
+      sequence: 2,
+      fromMs: 0,
+      toMs: 400,
+      effectiveWallMs: 401,
+    },
+  }).state;
+  const x = project(s);
+  const resume = (m: string, e: string = edition) => resumeStamp(book, x, b, e, m, randomUUID());
+  expect(resume(media).cp.focus!.confirmedMediaMs).toBe(400);
+  expect(resume(randomUUID()).cp.focus!.confirmedMediaMs).toBe(0);
+  expect(() => resume(media, randomUUID())).toThrow('EDITION_MISMATCH');
+  const next = resume(media);
+  expect(validateSession(next, book)).toBe(true);
+  expect(() =>
+    reduce(book, next, {
+      kind: 'media',
+      event: {
+        kind: 'progress',
+        token: t,
+        sequence: 3,
+        fromMs: 400,
+        toMs: 800,
+        effectiveWallMs: 400,
+      },
+    }),
+  ).toThrow();
+  next.prefix!.wall = 1;
+  expect(validateSession(next, book)).toBe(false);
+});
+test('R-S14/15 conflicting edits, lost response, repeat and sequential devices accumulate once', () => {
+  const db = migrate(':memory:');
+  try {
+    db.exec("insert into accounts values('a','reader','unused','unused')");
+    const x = {
+      version: 2,
+      b,
+      v: 0,
+      key: randomUUID(),
+      stamp: project(start()),
+      delta: [100, 200, 300],
+    };
+    const commit = () => exchange(db, 'a', 'push', x);
+    const y = { ...x, key: randomUUID(), delta: [200, 0, 50] };
+    expect(commit()).toEqual(commit());
+    expect(() => exchange(db, 'a', 'push', y)).toThrow('CONFLICT');
+    y.v = 1;
+    expect(exchange(db, 'a', 'push', y).counters).toEqual([300, 200, 350]);
+    expect(() => commit()).toThrow('CONFLICT');
+    expect(exchange(db, 'a', 'pull', { version: 2, b }).counters).toEqual([300, 200, 350]);
+    expect(exchange(db, 'other', 'pull', { version: 2, b }).stamp).toBeUndefined();
+  } finally {
+    db.close();
+  }
+});
+test('R-S22 v1 snapshot migration rollback and retry; only reliable counters', () => {
+  const dir = mkdtempSync('/tmp/gf-migrate-'),
+    path = dir + '/old.sqlite';
+  try {
+    const s = start();
+    s.cp.revision = 1;
+    s.cp.eventWatermark = 1;
+    const db = new DatabaseSync(path);
+    db.exec(`create table accounts(a text primary key);insert into accounts values('a');
+ create table settings(a,scope,v,data);insert into settings values('a','language',1,'"en"'),('a','language',2,'"zh"');
+ create table books(a,b,j,v,cursor);create table journeys(a,b,j,state,rev);
+ create table facts(a,j,n,kind,data);create table operations(n);
+ pragma user_version=1`);
+    db.prepare("insert into books values('a','F-A',?,4,1)").run(s.cp.journeyId);
+    db.prepare("insert into journeys values('a','F-A',?,?,1)").run(s.cp.journeyId, JSON.stringify(s));
+    db.prepare("insert into facts values('a',?,1,'exposures',?)").run(
+      s.cp.journeyId,
+      JSON.stringify([
+        {
+          role: 'native_full',
+          journeyId: s.cp.journeyId,
+          effectiveWallMs: 401,
+        },
+      ]),
+    );
+    db.close();
+    expect(() => migrate(path)).toThrow('LEGACY_STATE');
+    const retry = new DatabaseSync(path);
+    expect(retry.prepare('pragma user_version').get()!.user_version).toBe(1);
+    retry.exec('update books set cursor=0');
+    retry.close();
+    const current = migrate(path);
+    expect(current.prepare('select v from settings').all()).toEqual([{ v: 2 }]);
+    expect(current.prepare('select count(*) n from legacy_settings').get()!.n).toBe(2);
+    const r = exchange(current, 'a', 'pull', { version: 2, b: 'F-A' });
+    expect(r.counters).toEqual([0, 401, 0]);
+    expect(r.v).toBe(4);
+    expect(r.stamp!.j).toBe(s.cp.journeyId);
+    expect(current.prepare('select count(*) n from legacy_journeys').get()!.n).toBe(1);
+    current.close();
+    const again = migrate(path);
+    expect(again.prepare('select count(*) n from stamps').get()!.n).toBe(1);
+    again.close();
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+});
+
+test('R-S15 conflict resolution reconciles an unacknowledged installation exactly once', () => {
+  const db = migrate(':memory:');
+  try {
+    db.exec("insert into accounts values('a','reader','unused','unused')");
+    const d = randomUUID(),
+      other = randomUUID(),
+      third = randomUUID();
+    const send = (v: number, device: string, key: string) => {
+      const x = {
+        version: 2,
+        b,
+        v,
+        key,
+        stamp: project(start()),
+        delta: [10, 0, 0],
+      };
+      return exchange(db, 'a', 'push', x, device);
+    };
+    const key = randomUUID();
+    send(0, d, key);
+    send(1, other, randomUUID());
+    const q = {
+      version: 2,
+      b,
+      key,
+      v: 0,
+      delta: [10, 0, 0] as [number, number, number],
+    };
+    settle(db, 'a', d, q);
+    q.key = randomUUID();
+    settle(db, 'a', third, q);
+    settle(db, 'a', third, q);
+    const snapshot = exchange(db, 'a', 'pull', { version: 2, b });
+    expect(snapshot.v).toBe(2);
+    expect(snapshot.counters).toEqual([30, 0, 0]);
+    for (let i = 2; i < 40; i++) send(i, randomUUID(), randomUUID());
+    expect(db.prepare('select count(*) n from receipts').get()!.n).toBeLessThanOrEqual(33);
+    expect(() => settle(db, 'a', third, q)).toThrow('CONFLICT');
+  } finally {
+    db.close();
+  }
+});

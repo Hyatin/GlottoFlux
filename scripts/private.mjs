@@ -230,6 +230,13 @@ try {
   await click(b, 'Pause');
   assert.equal((await state(b)).status, 'paused');
   console.log('R-S20 offline authorized reload with static shell');
+  await b.evaluate(() => sessionStorage.removeItem('gf-offline'));
+  await b.reload();
+  await b.getByText(/恢复中断/).waitFor();
+  assert.equal(await field(b, 'Play').count(), 0);
+  assert.equal(await field(b, 'Account').count(), 0);
+  assert(!(await b.locator('body').innerText()).includes('Private F-A'));
+  console.log('R-S18/20 invalid offline access has no shelf or player');
 } finally {
   await browser?.close();
   db?.close();

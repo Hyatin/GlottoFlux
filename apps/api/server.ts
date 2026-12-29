@@ -1,10 +1,10 @@
-import { exchange } from './sync.ts';
+import { exchange, settle } from './sync.ts';
 import express from 'express';
 import session from 'express-session';
 import { rateLimit } from 'express-rate-limit';
 import { randomUUID, randomBytes, scrypt, timingSafeEqual, createHash } from 'node:crypto';
 import { transaction, migrate, requireValid as check, type DB } from './schema.ts';
-import { safePolicy, identity } from '@glottoflux/contracts';
+import { only, safePolicy, identity } from '@glottoflux/contracts';
 import { canonical } from '@glottoflux/contracts';
 
 export interface MailPort {
@@ -113,6 +113,7 @@ app.use(
 );
 let hashing = false;
 app.post(['/api/login', '/api/register'], rateLimit({ windowMs: 60000, limit: 12 }), async (req, res) => {
+  only(req.body, 'name password device version');
   const { name, password, device, version } = req.body;
   check(
     version === 1 &&
@@ -160,6 +161,7 @@ app.post('/api/:action', (req, res) => {
   if (
     !a ||
     !handle ||
+    !req.session.device ||
     !req.session.until ||
     req.get('X-Account') !== a ||
     req.session.until <= Date.now() ||
@@ -179,7 +181,14 @@ app.post('/api/:action', (req, res) => {
   const x = req.body;
   check(x.version === 2);
   const send = (data: unknown) => res.json({ version: 2, account: a, data });
-  switch (req.params.action) {
+  const action = req.params.action;
+  if (action === 'setting') only(x, 'version scope v value');
+  else if (action === 'revoke') {
+    only(x, 'version handle');
+    check(typeof x.handle === 'string' && uuid.test(x.handle));
+  } else if (action === 'exportPage') only(x, 'version table after');
+  else if (!['push', 'pull', 'settle'].includes(action)) only(x, 'version');
+  switch (action) {
     case 'profile':
       return send({
         name: db.prepare('select name from accounts where a=?').get(a)?.name,
@@ -226,7 +235,9 @@ app.post('/api/:action', (req, res) => {
     }
     case 'pull':
     case 'push':
-      return send(exchange(db, a, req.params.action, x));
+      return send(exchange(db, a, action, x, req.session.device));
+    case 'settle':
+      return send(settle(db, a, req.session.device, x));
     case 'exportPage': {
       const { table, after } = x;
       check(['settings', 'stamps'].includes(table) && Number.isSafeInteger(after) && after >= 0);

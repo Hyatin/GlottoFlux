@@ -1,0 +1,3 @@
+D-R03 cancel retained branch; confirm sealed prior queue and restored server paused
+D-R04 browser export excludes sealed chapter branch and password
+D-R05 account deletion removed both active and archived stores on requesting browser

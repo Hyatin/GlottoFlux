@@ -1,15 +1,16 @@
-import type {ContentSource} from './content.ts'
+import type { ContentSource } from './content.ts';
 import { windowFor } from './paging.ts';
 import {
   canonical,
   type SessionStore,
+  type SessionTransaction,
   type Result,
   type SwitchRequest,
   type Policy,
   type PlaybackSnapshot,
 } from '@glottoflux/contracts';
 import { prepareTransaction, type PlaybackController } from '@glottoflux/application';
-import { preview, token, type Session, type Input, type Book } from '@glottoflux/core';
+import { initial, preview, token, type Session, type Input, type Book } from '@glottoflux/core';
 import { Speech } from './audio.ts';
 
 export class Controller implements PlaybackController {
@@ -39,7 +40,7 @@ export class Controller implements PlaybackController {
     readonly book: Book,
     public state: Session,
     private device: string,
-    private store: SessionStore,
+    private store: SessionStore & { review(before: Session, tx: SessionTransaction): Promise<void> },
     path: ContentSource,
     private notify: () => void,
   ) {
@@ -52,7 +53,7 @@ export class Controller implements PlaybackController {
     });
     this.timer = window.setInterval(() => {
       if (this.dead) return;
-      if (this.state.cp.status === 'playing') this.audio.heartbeat();
+      if (this.reviewing || this.state.cp.status === 'playing') this.audio.heartbeat();
     }, 100);
     document.addEventListener('visibilitychange', this.visibility);
     window.addEventListener('pagehide', this.interrupt);
@@ -191,6 +192,67 @@ export class Controller implements PlaybackController {
       await this.commit({ kind: 'elapsed', revision: c.revision, ms });
     }
   }
+  private reviewState?: Session;
+  get reviewing() {
+    return !!this.reviewState;
+  }
+  private stopReview() {
+    delete this.reviewState;
+    this.generation++;
+    this.audio.stop();
+    this.publish();
+  }
+  reviewSentence(start: number) {
+    return this.serial(async () => {
+      if (this.reviewState) {
+        this.stopReview();
+        return;
+      }
+      const c = this.state.cp;
+      if (
+        ['playing', 'gap'].includes(c.status) ||
+        !this.book.structures.some(
+          (z) => z.kind === 'sentence' && z.range.start === start && z.range.end <= c.storyCursor,
+        )
+      )
+        throw Error('REVIEW_RANGE');
+      await this.audio.unlock();
+      const policy: Policy = {
+        ...c.activePolicy,
+        grain: { kind: 'sentence' },
+        steps: [{ id: 's0', selector: { role: 'target_full' }, count: 1 }],
+        cycleCount: 1,
+        advancement: { kind: 'auto' },
+        unitGapMs: 0,
+      };
+      this.generation++;
+      this.reviewState = initial(this.book, policy, crypto.randomUUID(), crypto.randomUUID(), start);
+      await this.reviewInput({ kind: 'play' });
+    });
+  }
+  private async reviewInput(input: Input) {
+    const before = this.reviewState!;
+    try {
+      const { row, commands } = prepareTransaction(this.book, before, input, this.device);
+      await this.store.review(before, row);
+      if (this.dead) return;
+      this.reviewState = row.state;
+      if (row.state.cp.status === 'error' || row.state.cp.status === 'blocked') throw Error('REVIEW_BLOCKED');
+      if (row.state.cp.status !== 'playing' || row.state.cp.cycle?.range.start !== before.cp.journeyStart) {
+        this.stopReview();
+        return;
+      }
+      for (const command of commands) {
+        if (this.dead) return;
+        const result = await this.audio.execute(command);
+        if (!result.ok) throw Error(result.error.code);
+      }
+      this.publish();
+    } catch (error) {
+      this.stopReview();
+      throw error;
+    }
+  }
   private async commit(input: Input) {
     const before = this.state.cp;
     await windowFor(this.book, before, input).catch(() => {
@@ -251,6 +313,11 @@ export class Controller implements PlaybackController {
     const gen = this.generation;
     return this.serial(async () => {
       if (input.kind === 'media' && gen !== this.generation) return;
+      if (this.reviewState) {
+        if (input.kind === 'media') return this.reviewInput(input);
+        this.stopReview();
+        if (input.kind === 'pause') return;
+      }
       if (input.kind !== 'media' && input.kind !== 'restore') {
         this.error = '';
         await this.settle(input.kind === 'pause');

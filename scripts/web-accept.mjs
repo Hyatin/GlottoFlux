@@ -118,14 +118,20 @@ try {
   if (mode === 'soak')
     await (await import('./soak.mjs')).soak(page, { ready, click, set, apply, grain, waitFor });
   if (mode === 'smoke') {
-    await page.screenshot({ path: 'docs/evidence/idr/regression-desktop.png', fullPage: true });
+    await page.screenshot({
+      path: 'docs/evidence/idr/regression-desktop.png',
+      fullPage: true,
+    });
     await click('Play');
     const s = await waitFor((s) => s.cp.storyCursor > 0);
     console.log('first boundary', s.cp.storyCursor, s.cp.status);
     await click('Pause');
     await waitFor((s) => s.cp.status === 'paused');
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.screenshot({ path: 'docs/evidence/idr/regression-mobile.png', fullPage: true });
+    await page.screenshot({
+      path: 'docs/evidence/idr/regression-mobile.png',
+      fullPage: true,
+    });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.reload();
     await ready();
@@ -317,12 +323,75 @@ try {
     await waitFor((s) => s.cp.cycle?.stepIndex === 2);
     await waitFor((s) => s.cp.status === 'finished');
   }
+  if (mode === 'review') {
+    await pure();
+    await apply();
+    await click('Play');
+    await waitFor((s) => s.cp.storyCursor >= 2);
+    await click('Pause');
+    const before = await waitFor((s) => s.cp.status === 'paused');
+    const time = () =>
+      page.evaluate(async () => {
+        const db = await new Promise((ok) => {
+          const r = indexedDB.open('GlottoFlux.sessions');
+          r.onsuccess = () => ok(r.result);
+        });
+        const result = await new Promise((ok) => {
+          const r = db.transaction('heads').objectStore('heads').getAll();
+          r.onsuccess = () => ok(r.result[0].counters[0]);
+        });
+        db.close();
+        return result;
+      });
+    const t = await time();
+    await click('Review sentence');
+    await field('Pause').waitFor({ timeout: 3000 });
+    await ready();
+    assert.deepEqual(await snapshot(), before);
+    assert((await time()) > t);
+    await click('Review sentence');
+    await click('Pause');
+    await ready();
+    assert.deepEqual(await snapshot(), before);
+    console.log('R-S11 temporary target review finished and cancelled, unchanged main and counted time');
+  }
+  if (mode === 'latest') {
+    const { build } = await import('vite');
+    const result = await build({
+      configFile: false,
+      logLevel: 'error',
+      build: {
+        write: false,
+        lib: { entry: resolve('tests/browser-latest.ts'), formats: ['es'] },
+      },
+    });
+    const body = (Array.isArray(result) ? result[0] : result).output[0].code;
+    await page.route('**/latest.js', (r) => r.fulfill({ contentType: 'text/javascript', body }));
+    page.on('console', (m) => {
+      if (m.text().startsWith('R-S')) console.log(m.text());
+    });
+    const q = await browser.newPage();
+    q.on('console', (m) => {
+      if (m.text().startsWith('R-S')) console.log(m.text());
+    });
+    await q.route('**/latest.js', (r) => r.fulfill({ contentType: 'text/javascript', body }));
+    await q.route('**/blank.html', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
+    await q.goto(url + '/blank.html');
+    await q.evaluate(async () => {
+      const { latest } = await import('/latest.js');
+      await latest();
+    });
+    await q.close();
+  }
   if (mode === 'storage') {
     const { build } = await import('vite');
     const result = await build({
       configFile: false,
       logLevel: 'error',
-      build: { write: false, lib: { entry: resolve('tests/browser-storage.ts'), formats: ['es'] } },
+      build: {
+        write: false,
+        lib: { entry: resolve('tests/browser-storage.ts'), formats: ['es'] },
+      },
     });
     const bundle = (Array.isArray(result) ? result[0] : result).output[0].code;
     await page.route('**/storage-qa.js', (r) => r.fulfill({ contentType: 'text/javascript', body: bundle }));
@@ -420,7 +489,10 @@ try {
     const { mkdtemp } = await import('node:fs/promises');
     const profile = await mkdtemp('/tmp/glotto-profile-');
     const start = () =>
-      chromium.launchPersistentContext(profile, { executablePath: '/usr/bin/chromium', headless: true });
+      chromium.launchPersistentContext(profile, {
+        executablePath: '/usr/bin/chromium',
+        headless: true,
+      });
     await browser.close();
     browser = await start();
     page = browser.pages()[0];
@@ -465,8 +537,8 @@ try {
     await click('Play');
     await page.getByText('加载中', { exact: true }).waitFor();
     const unstarted = await snapshot();
-    assert(!unstarted.started && !unstarted.evidence.length);
-    await waitFor((s) => s.evidence.length > 0);
+    assert(!unstarted.started && !unstarted.evidence.length && !unstarted.prefix);
+    await waitFor((s) => s.prefix?.wall > 0 && s.prefix.to === s.cp.focus?.confirmedMediaMs);
     await page.locator('aside details summary').first().click();
     await field('When').selectOption('now');
     await set('target', 1.25);
@@ -553,7 +625,10 @@ try {
     });
     await click('Play');
     await waitFor((s) => s.cp.status === 'finished', 75000);
-    const data = await page.evaluate(() => ({ ...window.qa, roles: [...new Set(window.qa.roles)].sort() }));
+    const data = await page.evaluate(() => ({
+      ...window.qa,
+      roles: [...new Set(window.qa.roles)].sort(),
+    }));
     console.log(data);
     assert.deepEqual(data, {
       plays: 10,
@@ -576,7 +651,11 @@ try {
       );
     const data = JSON.parse(await readFile('apps/web/public/F-B/book.json', 'utf8'));
     const m = data.manifest;
-    m.assets[0].boundaries[1] = { ordinal: 1, status: 'unavailable', evidenceRef: 'qa-untrusted' };
+    m.assets[0].boundaries[1] = {
+      ordinal: 1,
+      status: 'unavailable',
+      evidenceRef: 'qa-untrusted',
+    };
     m.content.manifestDigest = '';
     m.content.manifestDigest = 'sha256:' + createHash('sha256').update(canonical(m)).digest('hex');
     await page.route('**/F-B/book.json', (r) => r.fulfill({ json: data }));
@@ -626,7 +705,10 @@ try {
         const m = document.querySelector('.media').textContent.match(/^(step|repeat|unit|cycle) · (\d+)/);
         if (m && !current) current = { kind: m[1], initial: +m[2], start: performance.now() };
         if (!m && current) {
-          window.gaps.push({ ...current, elapsed: performance.now() - current.start });
+          window.gaps.push({
+            ...current,
+            elapsed: performance.now() - current.start,
+          });
           current = null;
         }
       };
@@ -637,7 +719,9 @@ try {
       });
     });
     await click('Play');
-    await page.waitForFunction(() => window.gaps.length >= 6, null, { timeout: 35000 });
+    await page.waitForFunction(() => window.gaps.length >= 6, null, {
+      timeout: 35000,
+    });
     const result = await page.evaluate(() => window.gaps);
     console.log(JSON.stringify(result));
     assert.deepEqual(

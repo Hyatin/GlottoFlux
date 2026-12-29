@@ -1,9 +1,19 @@
 import { loadSpeechBook, sha256Text, type SpeechBook } from '@glottoflux/adapters';
 import { canonical, only, opaque, requireField as check, uint } from '@glottoflux/contracts';
 export type Identity = { b: string; edition: string; media: string };
-type Header = Identity & { format: 1; title: string; author: string; book: SpeechBook; lengths: number[] };
+type Header = Identity & {
+  format: 1;
+  title: string;
+  author: string;
+  book: SpeechBook;
+  lengths: number[];
+};
 type Entry = { header: Header; offset: number; file: Blob; semantic: string };
-export type Summary = Identity & { title: string; available: number; count: number };
+export type Summary = Identity & {
+  title: string;
+  available: number;
+  count: number;
+};
 const limit = 256 * 1024 * 1024;
 const root = 'GlottoFlux.private.';
 function request<T>(r: IDBRequest<T>): Promise<T> {
@@ -68,7 +78,9 @@ function encode(h: Header, parts: Blob[]) {
   const text = new TextEncoder().encode(JSON.stringify(h)),
     size = new DataView(new ArrayBuffer(4));
   size.setUint32(0, text.length);
-  return new Blob([size.buffer, text, ...parts], { type: 'application/octet-stream' });
+  return new Blob([size.buffer, text, ...parts], {
+    type: 'application/octet-stream',
+  });
 }
 export async function importBook(owner: string, file: Blob) {
   check(file.size > 4 && file.size <= limit);
@@ -95,7 +107,11 @@ export async function importBook(owner: string, file: Blob) {
   const ids = [m.source.textRef, ...m.representations.map((r) => r.textRef), ...m.assets.map((a) => a.id)];
   for (const id of ids) check(!/[\\/]|\.\./.test(id));
   const semantic = await sha256Text(
-    canonical({ ...m, assets: [], content: { ...m.content, manifestDigest: '' } }),
+    canonical({
+      ...m,
+      assets: [],
+      content: { ...m.content, manifestDigest: '' },
+    }),
   );
   const offset = 4 + n;
   let pos = offset;
@@ -125,7 +141,14 @@ export async function importBook(owner: string, file: Blob) {
     }
     s.put({ header: h, offset, file: file.slice(), semantic }, b);
     l.put(
-      { b, edition, media, title, count: h.lengths.length, available: h.lengths.filter(Boolean).length },
+      {
+        b,
+        edition,
+        media,
+        title,
+        count: h.lengths.length,
+        available: h.lengths.filter(Boolean).length,
+      },
       b,
     );
   });
@@ -160,7 +183,11 @@ export class PublicDemoSource implements ContentSource {
   constructor(readonly path: string) {}
   async read() {
     const data = await loadSpeechBook(
-      await (await fetch(this.path + '/book.json', { signal: AbortSignal.timeout(6000) })).json(),
+      await (
+        await fetch(this.path + '/book.json', {
+          signal: AbortSignal.timeout(6000),
+        })
+      ).json(),
     );
     if (!data.ok) throw Error(data.error.code);
     return data.value;
@@ -176,6 +203,8 @@ export class PublicDemoSource implements ContentSource {
 export class LocalPrivateSource implements ContentSource {
   identity?: Identity;
   title = '';
+  private file?: Blob;
+  private slices = new Map<string, [number, number]>();
   constructor(
     readonly owner: string,
     readonly b: string,
@@ -190,17 +219,26 @@ export class LocalPrivateSource implements ContentSource {
     const result = await loadSpeechBook(book);
     check(result.ok);
     const m = result.value.manifest;
-    return { ...result.value, manifest: { ...m, assets: m.assets.filter((_, i) => lengths[i]) } };
+    this.file = e.file;
+    this.slices.clear();
+    let offset = e.offset;
+    m.assets.forEach((asset, i) => {
+      const n = lengths[i]!;
+      if (n) this.slices.set(asset.id, [offset, offset + n]);
+      offset += n;
+    });
+    return {
+      ...result.value,
+      manifest: { ...m, assets: m.assets.filter((_, i) => lengths[i]) },
+    };
   }
   async audio(id: string, signal: AbortSignal) {
-    const e = await entry(this.owner, this.b);
-    if (!e || e.header.media !== this.identity?.media) throw Error('ASSET_MISSING');
-    const i = e.header.book.manifest.assets.findIndex((a) => a.id === id);
-    const len = e.header.lengths[i];
-    if (!len) throw Error('ASSET_MISSING');
-    const start = e.offset + e.header.lengths.slice(0, i).reduce((a, b) => a + b, 0);
+    const info = await vault(this.owner, 'readonly', async (_, l) => request<Summary>(l.get(this.b)));
+    const slice = this.slices.get(id);
+    if (!info?.available || info.media !== this.identity?.media || !slice || !this.file)
+      throw Error('ASSET_MISSING');
     signal.throwIfAborted();
-    const data = await e.file.slice(start, start + len).arrayBuffer();
+    const data = await this.file.slice(...slice).arrayBuffer();
     signal.throwIfAborted();
     return data;
   }

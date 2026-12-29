@@ -1,5 +1,5 @@
 import { PublicDemoSource, LocalPrivateSource, shelf } from './content.ts';
-import { opaque } from '@glottoflux/contracts';
+import { safePolicy, opaque } from '@glottoflux/contracts';
 import { type Policy } from '@glottoflux/contracts';
 import { type Stamp } from '@glottoflux/contracts';
 import { Library, browserDevice, erase } from './database.ts';
@@ -85,11 +85,13 @@ export function preference(scope: string): Policy | undefined {
   const setting = profile?.settings.find((z) => z.scope === scope);
   if (setting) {
     const p = JSON.parse(setting.data);
+    safePolicy(p);
     compile(p);
     return p;
   }
 }
 export async function save(scope: string, value: Policy | string) {
+  if (typeof value !== 'string') safePolicy(value);
   const v = profile?.settings.find((z) => z.scope === scope)?.v ?? 0;
   await api('setting', { scope, value, v });
   await refresh();
@@ -143,6 +145,8 @@ let tick = 0;
 export async function flushShelf(active: Library, others: Map<string, Library>) {
   const force = tick++ % 6 === 0;
   const ids = (await shelf(account)).map((x) => x.b).filter((x) => x !== active.b);
+  const available = new Set([active.b, 'F-A', 'F-B', ...ids]);
+  for (const id of delivery.keys()) if (!available.has(id)) delivery.delete(id);
   const extra = ids.length ? [ids[(tick - 1) % ids.length]!] : [];
   for (const [id, l] of others)
     if (opaque(id) && !extra.includes(id)) {
@@ -164,7 +168,7 @@ export async function flushShelf(active: Library, others: Map<string, Library>) 
         );
         others.set(b, lib);
       }
-      await upload(lib, force);
+      await upload(lib, force || b !== active.b);
       delivery.set(b, (await lib.info())?.h.dirty ? 'pending' : 'synced');
     } catch (e) {
       delivery.set(b, String(e).includes('CONFLICT') ? 'conflict' : 'retry');

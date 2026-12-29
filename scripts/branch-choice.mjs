@@ -47,8 +47,9 @@ async function state(p) {
           });
         const cp = (await get('sessions'))[0]?.cp;
         const pending = (await get('outbox')).length;
+        const archive = (await get('meta')).find((x) => x?.state?.cp);
         db.close();
-        return { pending, cp };
+        return { pending, cp, archive };
       }),
     );
   });
@@ -85,7 +86,11 @@ try {
   await a.waitForFunction(() =>
     document.querySelector('[aria-label="Account"]').innerText.includes('已同步'),
   );
-  const [old, active] = await state(a);
+  const [active] = await state(a);
+  const old = {
+    cp: active.archive.state.cp,
+    pending: Number(active.archive.h.dirty),
+  };
   assert(old.pending >= before[0].pending && old.cp.activePolicy.grain.kind === 'chapter');
   assert.equal(active.cp.activePolicy.grain.kind, 'sentence');
   assert.equal(active.cp.status, 'paused');
@@ -95,8 +100,8 @@ try {
   await button(a, 'Account').click();
   const [file] = await Promise.all([a.waitForEvent('download'), button(a, 'Export').click()]);
   const payload = JSON.parse(await readFile(await file.path(), 'utf8'));
-  assert(payload.operations.length > 0 && payload.journeys.length === 1);
-  assert.equal(JSON.parse(payload.journeys[0].state).cp.activePolicy.grain.kind, 'sentence');
+  assert(payload.stamps.length === 1 && !payload.operations && !payload.journeys);
+  assert.equal(JSON.parse(payload.stamps[0].data).active.grain.kind, 'sentence');
   assert(!JSON.stringify(payload).includes(password));
   console.log('D-R04 browser export excludes sealed chapter branch and password');
   a.once('dialog', (d) => d.accept());
