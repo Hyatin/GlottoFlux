@@ -1,0 +1,225 @@
+Mode / exit code / elapsed seconds. Selected output, warnings and HTTP traces omitted.
+--- smoke 0 4.5 s ---
+PASS smoke
+--- access 0 6.3 s ---
+PASS access
+--- controls 0 11.2 s ---
+PASS controls
+--- gaps 0 11.5 s ---
+PASS gaps
+--- clock 0 11.4 s ---
+PASS clock
+--- end 0 12.7 s ---
+PASS end
+--- timing 0 7.7 s ---
+PASS timing
+--- meter 0 11.4 s ---
+PASS meter
+--- boundary 0 10.7 s ---
+PASS boundary
+--- fault 0 4.6 s ---
+PASS fault
+--- restart 0 18.2 s ---
+156.0.8078.159 restart
+reopen 1 2
+PASS restart
+--- background 0 6.2 s ---
+PASS background
+--- storage 0 6.6 s ---
+PASS storage
+--- ten 0 41.6 s ---
+156.0.8078.159 ten
+{
+  plays: 10,
+  credit: [ 10, 11, 12 ],
+  roles: [ 'native_full', 'native_support', 'target_full' ],
+  gaps: 9
+}
+PASS ten
+--- long 0 141.8 s ---
+156.0.8078.159 long
+F-B 8 playing 12.405
+F-B 16 playing 23.523
+F-B 24 playing 34.655
+F-B 32 playing 46.766
+F-B 40 playing 58.097
+F-B 48 playing 69.671
+F-B 56 playing 81.119
+F-B 64 playing 91.699
+F-B 72 playing 104.152
+F-B 80 playing 115.971
+F-B 88 playing 127.385
+F-B 96 finished 139.447
+PASS long
+--- gold 0 202.3 s ---
+156.0.8078.159 gold
+bilingual 2 8.92
+bilingual 4 33.899
+bilingual 6 55.866
+bilingual 8 78.313
+bilingual 10 102.208
+bilingual 12 124.477
+bilingual 14 146.615
+bilingual 16 167.4
+bilingual 18 188.914
+switch gold 18
+golden gold 20 200.131
+PASS gold
+--- preserve 0 213.1 s ---
+156.0.8078.159 preserve
+bilingual 2 8.986
+bilingual 4 33.893
+bilingual 6 55.87
+bilingual 8 78.344
+bilingual 10 102.337
+bilingual 12 124.61
+bilingual 14 146.754
+bilingual 16 167.506
+bilingual 18 189.028
+switch preserve 18
+golden preserve 20 210.932
+PASS preserve
+--- hidden 0 8.7 s ---
+156.0.8078.159 hidden
+hidden frontier 8%
+hidden / frozen / active → paused
+PASS hidden
+--- latest 0 18.1 s ---
+156.0.8078.159 latest
+R-S22 v1 guest, account, redirected branch, revision zero rewind abort/retry counters OK
+R-S09 synthetic media {"steps":1000,"ledger":2,"wall":4372000,"rows":{"heads":1,"leases":1,"meta":2,"outbox":1,"sessions":1},"storage":524288,"logical":3911}
+R-S10 {"rows":{"heads":1,"leases":1,"meta":2,"outbox":1,"sessions":1},"storage":524288,"logical":3946}
+R-S11/12/13 {"rows":{"heads":1,"leases":1,"meta":2,"outbox":1,"sessions":1},"storage":524288,"logical":2852,"ms":15365.699999988079}
+R-S17 100k synthetic positions stamp bytes 547/563/568
+PASS latest
+--- review 0 6.8 s ---
+156.0.8078.159 review
+R-S11 temporary target review finished and cancelled, unchanged main and counted time
+PASS review
+--- actions 0 3.0 s ---
+PASS actions
+--- pitch 0 2.4 s ---
+156.0.8078.159 pitch
+{"resample":true,"rate":0.5,"hz":110,"expectedFrames":76800,"last":76799,"peak":0.4000000059604645}
+{"resample":true,"rate":0.75,"hz":165,"expectedFrames":51200,"last":51199,"peak":0.4000000059604645}
+{"resample":true,"rate":1,"hz":220,"expectedFrames":38400,"last":38399,"peak":0.4000000059604645}
+{"resample":true,"rate":1.25,"hz":275,"expectedFrames":30720,"last":30719,"peak":0.4000000059604645}
+{"resample":true,"rate":1.5,"hz":330,"expectedFrames":25600,"last":25599,"peak":0.4000000059604645}
+{"resample":true,"rate":2,"hz":440,"expectedFrames":19200,"last":19199,"peak":0.4000000059604645}
+{"resample":true,"rate":2.5,"hz":550,"expectedFrames":15360,"last":15359,"peak":0.4000000059604645}
+{"resample":false,"rate":0.5,"hz":220.625,"expectedFrames":76800,"last":76799,"peak":0.4000000059604645}
+{"resample":false,"rate":0.75,"hz":220.3125,"expectedFrames":51200,"last":51199,"peak":0.4000000059604645}
+{"resample":false,"rate":1,"hz":220,"expectedFrames":38400,"last":38399,"peak":0.4000000059604645}
+{"resample":false,"rate":1.25,"hz":221.875,"expectedFrames":30720,"last":30719,"peak":0.4000000059604645}
+{"resample":false,"rate":1.5,"hz":221.25,"expectedFrames":25600,"last":25599,"peak":0.4000000059604645}
+{"resample":false,"rate":2,"hz":222.5,"expectedFrames":19200,"last":19199,"peak":0.4000000059604645}
+{"resample":false,"rate":2.5,"hz":221.875,"expectedFrames":15360,"last":15359,"peak":0.399999737739563}
+PASS pitch
+--- pages 0 14.4 s ---
+156.0.8078.159 pages
+{
+  size: 10000,
+  cold: 216.32490400000006,
+  midSeek: 134.22154299999988,
+  lastSeek: 61.698146000000634,
+  heard: '49.77%',
+  before: '99.84%',
+  requests: [
+    '0.json', '1.json',
+    '4.json', '5.json',
+    '0.json', '5.json',
+    '0.json', '0.json',
+    '1.json', '5.json',
+    '0.json'
+  ],
+  heap: 21891623,
+  storage: 155648,
+  flac: 0
+}
+{
+  size: 100000,
+  cold: 146.19791499999974,
+  midSeek: 170.06282699999974,
+  lastSeek: 78.77301599999919,
+  heard: '49.985%',
+  before: '99.984%',
+  requests: [
+    '0.json', '1.json',
+    '3.json', '4.json',
+    '5.json', '2.json',
+    '3.json', '0.json',
+    '1.json', '2.json',
+    '3.json'
+  ],
+  heap: 39322269,
+  storage: 159744,
+  flac: 0
+}
+PASS pages
+--- critical 0 29.7 s ---
+156.0.8078.159 v24.24.0 arm64
+policy {"local":345,"trigger":698.6,"confirmed":711.4}
+pause {"local":2787.5,"trigger":2799.4,"confirmed":2810.9}
+chapter {"local":4336.6,"trigger":4349.2,"confirmed":4367.9}
+reopened after unconfirmed close 7 confirmed offset error 0ms
+reopened after unconfirmed close 0 confirmed offset error 0ms
+delayed push, playback, pending logout and sign-in retry
+finished {"local":7200.4,"trigger":7213.7,"confirmed":7224.6}
+--- private 0 50.0 s ---
+R-S01/02 private FLAC, no server books, seven granularities, paused 1
+R-S04/05/21 missing, renamed, reconnected, new run and resume
+R-S05 handoff back to first browser
+R-S06/07 B rewinds offset and C blocked
+R-S18/19 isolated guest and other user, text, partial and local removal
+R-S19 explicit transfer preserved bytes after cancellation and account deletion
+R-S03 canary matches 0 requests 103 including export, inspected SQLite and service output
+R-S20 offline authorized reload with static shell
+R-S18/20 invalid offline access has no shelf or player
+R4 guest pause/reopen, cancel, quota, abort, retry, two books, idempotency, remote resume, guest source intact 1
+R4/R5 offline local copy, conflicting guest, export, delete failure and retry, explicit erase
+R-S20 guest { tail: 400, frozen: 0 } { tail: 3608, frozen: 0 }
+R-S20 account { tail: 0, frozen: 0 } { tail: 2701, frozen: 0 }
+R-S20 stopped API, guest F-B and authorized F-A rendered locally
+R-S03 final request count 297 matches 0
+--- accounts 0 39.8 s ---
+156.0.8078.159 v24.24.0 arm64
+A04 guest
+A01 credentials and foreign Origin
+A05 import
+A07 A08 A14 1 11
+A12 repeated stamp
+D-R01 stale stamp blocked, single recovery ms 186.609926000001
+A06 A09 A10 A15 A18 restored
+A11 offline retry
+A12 lost committed response and subsequent edit
+A13 transaction retry
+R4 public unsent account branch protected
+A01 A02 A17 logout isolation
+A16 divergent revisions
+D-R04 D-R05 paginated export / denied sessions
+D-R03 retry inactive F-B
+D-R02 same account takeover and reload
+A19 incompatible version
+R1 HTTP response lost, handoff, third identity, retry and LS repair: 20000ms
+SQLite baseline 69632 after journeys + 200 HTTP preference commits 69632 bytes 1332.905780000001 ms
+A03 revoke/expiry
+A20 export delete OK
+A01 throttling OK
+--- branch-choice 0 14.2 s ---
+D-R03 cancel retained branch; confirm sealed prior queue and restored server paused
+R1-13 lost ACK, competing stamp and new listening { credited: 1200, tail: 986, final: 2186 }
+D-R04 browser export excludes sealed chapter branch and password
+D-R05 account deletion removed both active and archived stores on requesting browser
+--- ux 0 4.6 s ---
+156.0.8078.159 ux
+30 grain edits to second animation frame ms 33.30000001192093 34.80000001192093 38.60000002384186
+keyboard focus and six viewport widths OK
+PASS ux
+--- sqlite 0 1.4 s ---
+{"changes":10000,"pushes":200,"records":1,"bytes":538,"sqlite":65536,"receipts":1,"sidecars":[0,0,0],"freePages":0,"ms":147.83140300000002,"percentiles":[0.5617919999999685,1.0350099999999998,2.873219000000006],"rss":106496000}
+{"changes":50000,"pushes":1000,"records":1,"bytes":538,"sqlite":65536,"receipts":1,"sidecars":[0,0,0],"freePages":0,"ms":546.06714,"percentiles":[0.4161820000000489,0.8671600000000126,1.623655000000042],"rss":107544576}
+{"changes":100000,"pushes":2000,"records":1,"bytes":540,"sqlite":65536,"receipts":1,"sidecars":[0,0,0],"freePages":0,"ms":1068.4532749999998,"percentiles":[0.3984970000000203,0.9400669999999991,1.6157470000000558],"rss":108068864}
+--- direct 0 33.8 s ---
+{"changes":10000,"pushes":10000,"records":1,"bytes":538,"sqlite":null,"receipts":1,"sidecars":[0,0,0],"freePages":0,"ms":3415.962478,"percentiles":[0.2980159999999614,0.4214780000002065,1.3853789999998298],"rss":101318656}
+{"changes":50000,"pushes":50000,"records":1,"bytes":538,"sqlite":null,"receipts":1,"sidecars":[0,0,0],"freePages":0,"ms":16839.537964,"percentiles":[0.29229399999985617,0.3861639999995532,1.4089340000000448],"rss":114950144}
+{"changes":100000,"pushes":100000,"records":1,"bytes":540,"sqlite":null,"receipts":1,"sidecars":[0,0,0],"freePages":0,"ms":33610.00677,"percentiles":[0.2909799999979441,0.37986799999998766,0.9715289999985544],"rss":129712128}

@@ -1,0 +1,71 @@
+Baseline bc3fa18
+RUN  v4.1.12 .
+
+
+ Test Files  10 passed (10)
+      Tests  105 passed (105)
+   Start at  16:25:04
+   Duration  3.84s (transform 310ms, setup 0ms, import 688ms, tests 1.53s, environment 1ms)
+
+Clean install before interruption
+npm ci
+
+added 239 packages in 3s
+npm run lint
+npm run typecheck
+npm test -- --maxWorkers=1
+
+ RUN  v4.1.12 .
+
+
+ Test Files  10 passed (10)
+      Tests  108 passed (108)
+   Start at  17:09:51
+   Duration  3.86s (transform 318ms, setup 0ms, import 693ms, tests 1.57s, environment 1ms)
+
+npm run build
+vite v8.4.6 building client environment for production...
+transforming...
+✓ 46 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                    0.32 kB │ gzip:  0.26 kB
+dist/assets/probe-C0TM6Umx.css     0.69 kB │ gzip:  0.41 kB
+dist/assets/player-CE6NdnZ1.css   10.75 kB │ gzip:  3.42 kB
+dist/assets/probe-CCjiNZAe.js      2.68 kB │ gzip:  1.32 kB
+dist/assets/index-CUxTLlOV.js      2.71 kB │ gzip:  1.32 kB
+dist/assets/player-CDIt7lgY.js   126.46 kB │ gzip: 43.70 kB
+dist/assets/client-BH2HwTgv.js   188.33 kB │ gzip: 59.13 kB
+
+✓ built in 880ms
+git diff --check
+
+Resumed ff8e826, same install, exit 0
+npm run lint
+npm run typecheck
+npm test -- --maxWorkers=1
+
+ RUN  v4.1.12 .
+
+
+ Test Files  10 passed (10)
+      Tests  108 passed (108)
+   Start at  21:37:58
+   Duration  3.92s (transform 319ms, setup 0ms, import 701ms, tests 1.58s, environment 1ms)
+
+npm run build
+vite v8.4.6 building client environment for production...
+transforming...
+✓ 46 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                    0.32 kB │ gzip:  0.26 kB
+dist/assets/probe-C0TM6Umx.css     0.69 kB │ gzip:  0.41 kB
+dist/assets/player-CE6NdnZ1.css   10.75 kB │ gzip:  3.42 kB
+dist/assets/probe-CCjiNZAe.js      2.68 kB │ gzip:  1.32 kB
+dist/assets/index-CUxTLlOV.js      2.71 kB │ gzip:  1.32 kB
+dist/assets/player-CDIt7lgY.js   126.46 kB │ gzip: 43.70 kB
+dist/assets/client-BH2HwTgv.js   188.33 kB │ gzip: 59.13 kB
+
+✓ built in 1.85s
+git diff --check
