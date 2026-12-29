@@ -88,3 +88,7 @@ printf '%s\n' "$dir"
 ```
 
 [现行架构](docs/adr/0019-client-first.md) · [确认与迁移](docs/adr/0020-bounded-recovery.md) · [手册](docs/OWNER_VALIDATION_I_D_R.md) · [证据](docs/evidence/PHASE_I_D_R.md)
+
+### 本机私人书籍与账户
+
+打开账户面板的「本机私人书库」导入或导出 .gflux。登录不会备份小说。登录后选择「查看本机游客私人书籍」，核对两边进度，再勾选并确认。离线只复制书籍，请联网重试迁入后再打开。游客原件对本浏览器用户可见。更换设备前先确认同步，再自行传输书籍包。删除账户前在每台设备另存并确认备份，其他设备不会被远程擦除。详见 [所有权与离线矩阵](docs/adr/0021-practical-ownership.md)。

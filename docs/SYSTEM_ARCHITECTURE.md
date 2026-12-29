@@ -111,3 +111,7 @@ erDiagram
 ```
 
 SQLite 以 a 为账户外键，settings 按 a、scope 唯一，stamps 按 a、b 唯一，receipts 按 a、b、device 唯一。回执与书位使用事务关联。v1 迁移副本仅供离线核验。
+
+## I-D-R.1 边界
+
+客户端 ContentSource → 语义引擎与播放宿主 → 本地事务 → 合并同步 → 账户 API → SQLite v3。反向恢复只返回轻量状态。本地迁入仅在两个本源命名空间之间传递包。详见 [ADR-021](adr/0021-practical-ownership.md) 和 [生命周期](DATA_CONTRACTS.md#i-d-r1-最终数据生命周期)。安装身份、认证主体、逻辑账户书位、操作 key、媒体所有权各自独立。
