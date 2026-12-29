@@ -134,7 +134,7 @@ export async function migrateGuest(book: Library['book']) {
 }
 export const delivery = new Map<string, string>();
 const activeUploads = new Map<string, Promise<void>>();
-function upload(lib: Library, force: boolean) {
+export function upload(lib: Library, force: boolean) {
   const active = activeUploads.get(lib.b);
   if (active) return active;
   const send = sendOne(lib, force).finally(() => activeUploads.delete(lib.b));
@@ -172,7 +172,7 @@ export async function flushShelf(active: Library, others: Map<string, Library>, 
   const demos = ['F-A', 'F-B'].filter((b) => !pending || pending.has(b));
   const available = new Set([active.b, ...demos, ...ids]);
   for (const id of delivery.keys()) if (!available.has(id)) delivery.delete(id);
-  const extra = ids.length ? [ids[(tick - 1) % ids.length]!] : [];
+  const extra = ids.length ? [ids[(tick + ids.length - 1) % ids.length]!] : [];
   for (const [id, l] of others)
     if (!available.has(id) || (opaque(id) && !extra.includes(id))) {
       l.close();

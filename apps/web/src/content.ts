@@ -60,7 +60,10 @@ async function vault<T>(
 export const shelf = (owner: string) => vault(owner, 'readonly', (_, l) => request<Summary[]>(l.getAll()));
 const entry = (owner: string, b: string) =>
   vault(owner, 'readonly', (s) => request<Entry | undefined>(s.get(b)));
-export async function removeBook(owner: string, b: string) {
+export function removeBook(owner: string, b: string) {
+  return ownership(() => removeBookLocked(owner, b));
+}
+async function removeBookLocked(owner: string, b: string) {
   await vault(owner, 'readwrite', async (s, l) => {
     s.delete(b);
     l.delete(b);
@@ -82,7 +85,13 @@ function encode(h: Header, parts: Blob[]) {
     type: 'application/octet-stream',
   });
 }
-export async function importBook(owner: string, file: Blob) {
+export function ownership<T>(f: () => Promise<T>) {
+  return navigator.locks.request('gf-local-ownership', f);
+}
+export function importBook(owner: string, file: Blob) {
+  return ownership(() => storeBook(owner, file));
+}
+async function storeBook(owner: string, file: Blob, exclusive = false) {
   check(file.size > 4 && file.size <= limit);
   const n = new DataView(await file.slice(0, 4).arrayBuffer()).getUint32(0);
   check(n <= 16 * 1024 * 1024 && n + 4 <= file.size);
@@ -137,6 +146,10 @@ export async function importBook(owner: string, file: Blob) {
         prior.header.book.manifest.content.manifestDigest !== m.content.manifestDigest
       )
         throw Error('MEDIA_VERSION');
+      if (exclusive) {
+        if (canonical(prior.header) !== canonical(h)) throw Error('LOCAL_CONFLICT');
+        return;
+      }
       if (prior.header.lengths.some((v, i) => v && !h.lengths[i])) throw Error('BACKUP_FIRST');
     }
     s.put({ header: h, offset, file: file.slice(), semantic }, b);
@@ -160,7 +173,10 @@ export async function exportBook(owner: string, b: string, textOnly = false) {
   if (!textOnly) return e.file;
   return encode({ ...e.header, lengths: e.header.lengths.map(() => 0) }, []);
 }
-export async function removeAudio(owner: string, b: string) {
+export function removeAudio(owner: string, b: string) {
+  return ownership(() => removeAudioLocked(owner, b));
+}
+async function removeAudioLocked(owner: string, b: string) {
   const e = await entry(owner, b);
   check(e);
   const file = encode({ ...e.header, lengths: e.header.lengths.map(() => 0) }, []);
@@ -242,4 +258,24 @@ export class LocalPrivateSource implements ContentSource {
     signal.throwIfAborted();
     return data;
   }
+}
+
+// Caller holds the origin-wide mutation lock. Blobs stay file-backed.
+export async function copyLocked(from: string, to: string, b: string) {
+  const file = await exportBook(from, b);
+  check((await storeBook(to, file, true)) === b);
+  const target = await exportBook(to, b);
+  check(target.size === file.size);
+  // Verify the actual destination, including previously existing copies.
+  await storeBook(to, target, true);
+}
+export async function clearLocked(owner: string, expected: Summary[]) {
+  check(!!owner);
+  await vault(owner, 'readwrite', async (s, l) => {
+    const current = await request<Summary[]>(l.getAll());
+    if (canonical(current) !== canonical(expected) || (await request(s.count())) !== current.length)
+      throw Error('LIBRARY_CHANGED');
+    s.clear();
+    l.clear();
+  });
 }

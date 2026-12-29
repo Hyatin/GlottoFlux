@@ -1,3 +1,4 @@
+import { GuestImport } from './ownership.tsx';
 import { PrivateShelf, privateKey, selected } from './private.tsx';
 import { useRef, useState } from 'react';
 import { account, api, auth, exit, migrateGuest, profile, refresh, save, preference } from './cloud.ts';
@@ -111,6 +112,7 @@ export function Account({
         </div>
         <fieldset disabled={busy}>
           <PrivateShelf pause={pause} t={t} />
+          {account && <GuestImport t={t} run={run} pause={pause} />}
           {!account ? (
             <>
               <p>
@@ -205,6 +207,7 @@ export function Account({
               <br />
               <button
                 aria-label="Import"
+                hidden={!!selected}
                 disabled={!!selected}
                 onClick={() =>
                   !selected &&

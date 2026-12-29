@@ -658,6 +658,17 @@ export class Library implements SessionStore {
       this.save(s, state, h);
     });
   }
+  async adopt(stamp: Stamp, counters: Totals) {
+    totals(counters);
+    const state = resumeStamp(this.book, stamp, this.b, this.edition, this.media, crypto.randomUUID());
+    await atomic(this.db, 'readwrite', async (s) => {
+      await this.check(s, true);
+      const old = await this.current(s);
+      if (old?.state.cp.journeyId === stamp.j) return;
+      assert(!old && !(await get(s('meta'), ['carry', this.slot])), 'CONFLICT');
+      this.save(s, state, { ...empty(), counters, dirty: true, urgent: true });
+    });
+  }
   async install(stamp: Stamp, v: number) {
     uint(v);
     const state = resumeStamp(this.book, stamp, this.b, this.edition, this.media, crypto.randomUUID());
