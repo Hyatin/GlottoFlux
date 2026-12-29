@@ -2,7 +2,18 @@ import { Deletion } from './deletion.tsx';
 import { GuestImport } from './ownership.tsx';
 import { PrivateShelf, privateKey, selected } from './private.tsx';
 import { useRef, useState } from 'react';
-import { account, api, auth, exit, migrateGuest, profile, refresh, save, preference } from './cloud.ts';
+import {
+  beforeLeave,
+  account,
+  api,
+  auth,
+  exit,
+  migrateGuest,
+  profile,
+  refresh,
+  save,
+  preference,
+} from './cloud.ts';
 import type { Book, Policy } from '@glottoflux/contracts';
 type T = (z: string, e: string) => string;
 export function Scopes({
@@ -81,7 +92,18 @@ export function Account({
       if ((await task()) === 'IMPORTED') warn(t('已迁入，无需重复操作', 'Already imported'));
       update((x) => x + 1);
     } catch (e) {
-      warn(String(e));
+      const code = String(e);
+      const hint = code.includes('QuotaExceededError')
+        ? t('空间不足，请备份后释放空间再试。', 'Storage full. Back up files and free space before retrying.')
+        : code.includes('LOCAL_CONFLICT')
+          ? t(
+              '目标已有不同资源。原件未清除，请先分别导出。',
+              'Different destination copy. Originals retained. Export both first.',
+            )
+          : code.includes('EDITION_MISMATCH')
+            ? t('版本不同，无法套用进度。', 'Different edition. Progress cannot be applied.')
+            : '';
+      warn(code + ' ' + hint);
     } finally {
       wait(false);
     }
@@ -161,6 +183,7 @@ export function Account({
                       e.preventDefault();
                       void run(async () => {
                         await pause();
+                        await beforeLeave();
                         sessionStorage.removeItem(privateKey);
                         location.href = '/?book=' + b;
                       });

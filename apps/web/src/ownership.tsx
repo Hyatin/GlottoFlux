@@ -22,12 +22,15 @@ async function library(owner: string, b: string) {
   const data = await src.read();
   return Library.connect(data.manifest, owner, true, src.identity);
 }
+function srcIdentity({ b, edition, media }: Summary) {
+  return { b, edition, media };
+}
 async function inspect(row: Summary) {
   const src = await library('', row.b);
   try {
     const info = await src.info();
     const remote = profile?.books.find((x) => x.b === row.b);
-    const dst = await Library.connect(src.book, account, true, row);
+    const dst = await Library.connect(src.book, account, true, srcIdentity(row));
     try {
       const local = await dst.info();
       return {

@@ -18,7 +18,7 @@ export type Push = {
   stamp: Stamp;
   delta: Totals;
 };
-export function exchange<T extends {version:number;b:string}>(
+export function exchange<T extends { version: number; b: string }>(
   db: DB,
   a: string,
   action: 'pull' | 'push',

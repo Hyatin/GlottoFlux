@@ -303,3 +303,43 @@ test('R1-01..15 receipt replay mismatch, rollback, retirement, restart and isola
     rmSync(dir, { recursive: true });
   }
 });
+
+test('R1-08/12/14 v2 migration rollback, retry and ambiguous receipts after upgrade', () => {
+  const dir = mkdtempSync('/tmp/gfr1-upgrade-'),
+    path = dir + '/old.sqlite';
+  let db = migrate(path);
+  try {
+    db.exec("insert into accounts values('a','reader','unused','unused')");
+    const q = { version: 2, b, key: randomUUID(), v: 0, delta: [10, 0, 0] as [number, number, number] };
+    const stamp = project(start());
+    exchange(db, 'a', 'push', { ...q, stamp }, randomUUID());
+    const last = { ...q, v: 1, key: randomUUID() };
+    exchange(db, 'a', 'push', { ...last, stamp }, randomUUID());
+    // Isolated fixture: reconstruct the prior table layout and force a late DDL failure.
+    db.exec(`ALTER TABLE receipts DROP COLUMN base;
+     ALTER TABLE receipts DROP COLUMN amount;
+     ALTER TABLE stamps DROP COLUMN floor;
+     PRAGMA user_version=2`);
+    db.close();
+    expect(() => migrate(path)).toThrow(/receipt_token/);
+    db = new DatabaseSync(path);
+    expect(db.prepare('pragma user_version').get()!.user_version).toBe(2);
+    expect(
+      db
+        .prepare("pragma table_info('stamps')")
+        .all()
+        .some((x) => x.name === 'floor'),
+    ).toBe(false);
+    db.exec('DROP INDEX receipt_token');
+    db.close();
+    db = migrate(path);
+    expect(db.prepare('pragma user_version').get()!.user_version).toBe(3);
+    expect(() => settle(db, 'a', randomUUID(), q)).toThrow('CONFLICT');
+    expect(() => settle(db, 'a', randomUUID(), { ...q, key: randomUUID() })).toThrow('CONFLICT');
+    settle(db, 'a', randomUUID(), last);
+    expect(exchange(db, 'a', 'pull', { version: 2, b })).toEqual({ stamp, v: 2, counters: [20, 0, 0] });
+  } finally {
+    if (db.isOpen) db.close();
+    rmSync(dir, { recursive: true });
+  }
+});

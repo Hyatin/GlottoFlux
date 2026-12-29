@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { opaque } from '@glottoflux/contracts';
-import { account, profile } from './cloud.ts';
+import { account, profile, beforeLeave } from './cloud.ts';
 import { shelf, importBook, exportBook, removeBook, removeAudio, type Summary } from './content.ts';
 export const privateKey = 'gf-private-' + account;
 export const selected = sessionStorage.getItem(privateKey);
@@ -29,6 +29,7 @@ export function PrivateShelf({
   };
   const choose = async (b: string) => {
     await pause();
+    await beforeLeave();
     sessionStorage.setItem(privateKey, b);
     location.href = '/';
   };

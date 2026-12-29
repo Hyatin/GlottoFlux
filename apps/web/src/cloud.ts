@@ -58,7 +58,11 @@ export async function auth(action: string, name: string, password: string) {
   if (!r.ok) throw Error('HTTP ' + r.status);
   const x = await r.json();
   if (x.version !== 1 || !/^[a-f0-9-]{36}$/.test(x.account)) throw Error('IDENTITY');
-  sessionStorage.setItem('gf-offline', JSON.stringify({ a: x.account, until: Date.now() + 86300000 }));
+  const issued = Date.now();
+  sessionStorage.setItem(
+    'gf-offline',
+    JSON.stringify({ a: x.account, tab: key, issued, until: issued + offlineWindow }),
+  );
   localStorage.removeItem('gf-removing-' + x.account);
   sessionStorage.setItem('gf-account', x.account);
   sessionStorage.setItem('gf-tab', key);
@@ -94,12 +98,44 @@ export async function exit(remove: boolean) {
   }
   leave();
 }
+const offlineWindow = 86300000;
+function remaining() {
+  try {
+    const grant = JSON.parse(sessionStorage.getItem('gf-offline') ?? 'null');
+    const now = Date.now();
+    if (
+      !account ||
+      grant?.a !== account ||
+      sessionStorage.getItem('gf-account') !== account ||
+      !Number.isSafeInteger(grant.until) ||
+      grant.until - now > offlineWindow ||
+      localStorage.getItem('gf-removing-' + account)
+    )
+      return 0;
+    // Older, unbound grants are never extended. Accept only their original remaining time.
+    if (
+      ('tab' in grant || 'issued' in grant) &&
+      (grant.tab !== tab ||
+        !Number.isSafeInteger(grant.issued) ||
+        grant.issued > now ||
+        grant.until - grant.issued !== offlineWindow)
+    )
+      return 0;
+    return Math.max(0, grant.until - now);
+  } catch {
+    return 0;
+  }
+}
+if (account && remaining()) {
+  const expire = () => {
+    if (!remaining() && sessionStorage.getItem('gf-account') === account) leave();
+  };
+  window.setTimeout(expire, remaining() + 100);
+  document.addEventListener('visibilitychange', expire);
+}
 export function offlineAccess(e: unknown) {
-  const auth = JSON.parse(sessionStorage.getItem('gf-offline') ?? 'null');
   return (
-    account &&
-    auth?.a === account &&
-    auth.until > Date.now() &&
+    remaining() > 0 &&
     (e instanceof TypeError ||
       (e instanceof Error && e.message === 'TEMPORARY_API') ||
       (e instanceof DOMException && e.name === 'TimeoutError'))
