@@ -1,0 +1,16 @@
+F-B real-time speech 1.25x 2026-12-28T22:41:12.294Z 7200
+status PASS
+samples 244 max interval s 30.409 rendered s 7225.831 elapsed s 7299.618 frames 346839865 starts 2529 worklet failures 0
+RSS MiB sum (includes shared memory), CPU % of one core (live process tree), JS heap MiB, origin storage MiB
+minute rss cpu heap storage
+0.087 1294.063 76.702 13.394 0.195
+15.103 1371 10.815 25.528 19.605
+30.111 1433.953 10.351 21.578 38.914
+45.119 1472.906 10.158 19.678 57.059
+60.126 1523.875 10.09 24.718 75.445
+75.134 1568.516 10.004 25.446 94.125
+90.143 1601.313 10.058 23.915 112.906
+105.152 1614.875 10.097 21.037 131.621
+120.16 1572.219 10.098 24.035 150.82
+121.66 1578.703 10.096 18.057 152.82
+max sampled RSS MiB 1645.391 max sampled heap MiB 41.266 origin storage delta B 160038912

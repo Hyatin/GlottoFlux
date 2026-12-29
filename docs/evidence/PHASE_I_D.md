@@ -43,3 +43,11 @@ D-L02 [大历史](id/history.txt) 运行 node --experimental-transform-types scr
 ## 变更索引
 
 起点 dfe78619ca79322fb56683ecc6bddbb3d1ae2077，推送前已核对 origin/main。457ebbd 账户与恢复，e33b944 渲染，beabd5e 后台，a630f2d 分页。架构图见 [系统架构](../SYSTEM_ARCHITECTURE.md)，验收对应见[追踪补充](../ACCEPTANCE_CRITERIA.md)。可用 git diff --name-status dfe7861 HEAD 核查本轮完整路径。仅作为内部评审候选，未部署。
+
+## I-D.3 实时耐久 · 原独立运行 PASS
+
+[原始采样](id/soak.txt) · [单次运行分析](id/soak-summary.txt)。2026-12-28 22:41:12.294 UTC 启动，使用 I-D.1 提交前开发构建的 WSOLA，保持同一页面和进程，跨 Codex 中断持续运行。并非后续界面及账户连接修复的整包验证。无头 Chromium 156 F-B 首章目标语、1.25×、100 遍、3 周期、repeatGap 0，达到有效时长即暂停。循环既有真实 FLAC，不是两小时独立文本。
+
+244 个单调增长样本，最大间隔 30.409 s。实耗 7299.618 s，48 kHz 渲染 346839865 帧即 7225.831 s，2529 次 started，Worklet failed 0。帧统计不包括片段间空档，采样不能排除短促卡顿，未验证物理输出。Node 加 Chromium 存活进程树 RSS 合计 1294 → 1524（60 分）→ 1579 MiB，峰值 1645 MiB，含共享页重复计算。累计 CPU 约单核 10.1%，JS heap 峰值 41.27 MiB，origin 存储估计增长 160038912 B，包含本地历史，不能独立归因缓存。没有足够证据判定内存泄漏或排除泄漏。
+
+06400f8 为 I-D.4 交互和回归记录。后续账户连接修复、独立新运行及其余补充门禁见[夜间验证](PHASE_I_D_OVERNIGHT.md)。两次运行不合并。
