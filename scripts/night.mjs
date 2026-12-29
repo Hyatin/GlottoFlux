@@ -258,7 +258,12 @@ async function plan(grain, roles, rate, repeat, cycles, gap, when = 'now') {
   await set('repeatGapMs', gap);
   await button('When').selectOption(when);
   const before = (await read()).cp.activePolicy.revision;
-  await p.locator('aside .apply').click();
+  const approve = p.getByText(/^授权重听前缀/);
+  if (mode === 'scenes' && (await approve.isVisible())) {
+    log({ approval: await approve.innerText() });
+    p.once('dialog', (d) => d.accept());
+    await approve.click();
+  } else await p.locator('aside .apply').click();
   const s = await until(({ cp }) => (when === 'now' ? cp.activePolicy.revision > before : cp.pending));
   const policy = s.cp.pending?.policy ?? s.cp.activePolicy;
   assert.equal(policy.grain.kind, grain);
@@ -406,7 +411,7 @@ async function scenes() {
     for (const [i, args] of list.entries()) {
       const old = await read(true);
       await plan(...args);
-      if (!i) await click('Play');
+      if (!i || (await read()).cp.status === 'paused') await click('Play');
       const active = await until((s) => s.started && s.meter.starts > old.meter.starts);
       assert(active.cp.storyCursor >= old.cp.storyCursor);
       const dwell = Math.round(2300 + rand() * 2000);

@@ -80,7 +80,7 @@ try {
     times.push(performance.now() - start);
     assert.equal(result.n, state.cp.revision);
     v = result.v;
-    if (v % 25 === 0)
+    if (v % 25 === 0 || result.n === total)
       console.log('operations', result.n, 'bytes', statSync(file).size, 'rss', process.memoryUsage().rss);
   }
   console.log(
@@ -94,7 +94,12 @@ try {
       peak: times.at(-1),
     }),
   );
-  if (live) {
+  if (live && process.argv.includes('--stop-after-seed')) {
+    const exited = once(server, 'exit');
+    server.kill('SIGTERM');
+    await exited;
+    assert.equal(server.signalCode, 'SIGTERM');
+  } else if (live) {
     browser = await chromium.launch({ executablePath: '/usr/bin/chromium' });
     const pg = await browser.newPage();
     const offsets = [];
@@ -193,10 +198,12 @@ try {
   }
 } finally {
   await browser?.close();
-  if (server && server.exitCode === null) {
+  if (server && server.exitCode === null && server.signalCode === null) {
+    const exited = once(server, 'exit');
     server.kill();
-    await once(server, 'exit');
+    await exited;
   }
   db.close();
   rmSync(dir, { recursive: true });
+  console.log('temporary database removed');
 }
