@@ -1,0 +1,41 @@
+npm ci
+
+added 239 packages in 3s
+npm run lint
+npm notice run glottoflux@0.0.0 lint
+npm notice run eslint packages apps tests scripts
+npm run typecheck
+npm notice run glottoflux@0.0.0 typecheck
+npm notice run tsc --noEmit
+npm test -- --maxWorkers=1
+npm notice run glottoflux@0.0.0 test
+npm notice run vitest run --maxWorkers=1
+
+ RUN  v4.1.12 <workspace>
+
+
+ Test Files  10 passed (10)
+      Tests  105 passed (105)
+   Start at  11:56:30
+   Duration  3.85s (transform 324ms, setup 0ms, import 699ms, tests 1.52s, environment 1ms)
+
+npm run build
+npm notice run glottoflux@0.0.0 build
+npm notice run npm run build --workspace @glottoflux/web
+npm notice run @glottoflux/web@0.0.0 build
+npm notice run vite build
+vite v8.4.6 building client environment for production...
+transforming...
+✓ 44 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                    0.32 kB │ gzip:  0.26 kB
+dist/assets/probe-C0TM6Umx.css     0.69 kB │ gzip:  0.41 kB
+dist/assets/player-EudVMYxN.css   10.47 kB │ gzip:  3.36 kB
+dist/assets/probe-CCjiNZAe.js      2.68 kB │ gzip:  1.32 kB
+dist/assets/index-BEVKI6qS.js      2.71 kB │ gzip:  1.33 kB
+dist/assets/player-DXO2LkKs.js   116.26 kB │ gzip: 40.29 kB
+dist/assets/client-BH2HwTgv.js   188.33 kB │ gzip: 59.13 kB
+
+✓ built in 939ms
+git diff --check
