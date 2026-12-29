@@ -275,6 +275,17 @@ async function ownershipTest() {
   await delay(1200);
   await click(q, 'Pause');
   await field(q, 'Play').waitFor();
+  await click(q, 'Account');
+  await Promise.all([q.waitForEvent('load'), click(q, 'Logout')]);
+  await library(q);
+  await upload(q, 'edition');
+  await field(q, 'Open private').waitFor();
+  await click(q, 'Close');
+  await auth(q, 'login', 'guestcopy');
+  await library(q);
+  await click(q, 'Guest library');
+  await field(q, 'Select guest').waitFor();
+  assert(await field(q, 'Select guest').isDisabled());
   await q.close();
   await library(p);
   await Promise.all([p.waitForEvent('load'), click(p, 'Logout')]);
@@ -496,6 +507,26 @@ try {
     await field(p, 'Play').waitFor();
   }
   await delay(3500);
+  const meter = (p) =>
+    p.evaluate(async () => {
+      const a = sessionStorage.getItem('gf-account');
+      const db = await new Promise((ok) => {
+        const r = indexedDB.open('GlottoFlux.sessions' + (a ? '.' + a : ''));
+        r.onsuccess = () => ok(r.result);
+      });
+      const amount = await new Promise((ok) => {
+        const r = db.transaction('heads').objectStore('heads').getAll();
+        r.onsuccess = () =>
+          ok({
+            tail: r.result[0].counters.reduce((t, n) => t + n, 0),
+            frozen: r.result[0].sending?.delta.reduce((t, n) => t + n, 0) ?? 0,
+          });
+      });
+      db.close();
+      return amount;
+    });
+  const before = new Map();
+  for (const p of [guest, c]) before.set(p, await meter(p));
   const ended = once(server, 'exit');
   server.kill();
   await ended;
@@ -505,20 +536,10 @@ try {
     await delay(3500);
     await click(p, 'Pause');
     await p.getByTestId('status').filter({ hasText: '已暂停' }).waitFor();
-    const meter = await p.evaluate(async () => {
-      const a = sessionStorage.getItem('gf-account');
-      const db = await new Promise((ok) => {
-        const r = indexedDB.open('GlottoFlux.sessions' + (a ? '.' + a : ''));
-        r.onsuccess = () => ok(r.result);
-      });
-      const amount = await new Promise((ok) => {
-        const r = db.transaction('heads').objectStore('heads').getAll();
-        r.onsuccess = () => ok(r.result[0].counters.reduce((t, n) => t + n, 0));
-      });
-      db.close();
-      return amount;
-    });
-    assert(meter > 0);
+    const after = await meter(p);
+    const old = before.get(p);
+    console.log('R-S20', p === guest ? 'guest' : 'account', old, after);
+    assert(after.tail + after.frozen > old.tail + old.frozen);
   }
   clean(logs);
   const bytes = readFileSync(cwd + '/state.sqlite');

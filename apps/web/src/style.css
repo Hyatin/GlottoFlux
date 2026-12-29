@@ -708,3 +708,6 @@ details[open] summary svg:last-child {
 .private-shelf input { display:block; max-width:100%; margin:.6rem 0 }
 .private-shelf section { margin-block:.8rem }
 .private-shelf button { min-height:44px; margin-right:.6rem }
+.identity .guest-choice { display:flex; align-items:center; gap:12px; min-height:44px; margin:4px 0; overflow-wrap:anywhere; cursor:pointer }
+.identity .guest-choice input { width:20px; height:20px; margin:0; flex:none; accent-color:var(--green) }
+.identity dialog section { overflow-wrap:anywhere }

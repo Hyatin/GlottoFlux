@@ -340,7 +340,7 @@ async function plan(grain, roles, rate, repeat, cycles, gap, when = 'now') {
   await button('When').selectOption(when);
   const before = (await read()).cp.activePolicy.revision;
   const approve = p.getByText(/^授权重听前缀/);
-  if (mode === 'scenes' && (await approve.isVisible())) {
+  if ((mode === 'scenes' || process.env.GF_SCENARIO === 'B') && (await approve.isVisible())) {
     log({ approval: await approve.innerText() });
     p.once('dialog', (d) => d.accept());
     await approve.click();
@@ -592,15 +592,12 @@ async function workload(scenario) {
     const before = await read();
     const grains = ['phrase', 'sentence', 'paragraph', 'chapter', 'semantic', 'count', 'duration'];
     for (let i = 0; i < 200; i++) {
+      if (i >= 100) {
+        const grain = p.locator('[data-grain="' + grains[i % 7] + '"]');
+        await grain.click();
+        assert.equal(await grain.getAttribute('aria-pressed'), 'true');
+      }
       const n = await p.evaluate((i) => {
-        if (i >= 100)
-          document
-            .querySelector(
-              '[data-grain="' +
-                ['phrase', 'sentence', 'paragraph', 'chapter', 'semantic', 'count', 'duration'][i % 7] +
-                '"]',
-            )
-            .click();
         const field = document.querySelector('[aria-label="' + (i < 100 ? 'target' : 'Repeat 1') + '"]');
         const value = i < 100 ? 1 + (i % 2) / 2 : 1 + (i % 2);
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, String(value));
@@ -625,8 +622,19 @@ async function workload(scenario) {
     log({ confirmedEdits: 200, pushesDuringEdits: after.v - before.v });
     await click('Play');
     await until((x) => x.meter.frames > before.meter.frames);
-    for (const grain of ['sentence', 'paragraph', 'count', 'duration', 'chapter', 'sentence']) {
-      await plan(grain, grain === 'sentence' ? [T, N, 'summary', T] : [T], 1.25, 1, 1, 0);
+    for (const [grain, roles] of [
+      ['sentence', [T, N, T]],
+      ['paragraph', [T, N]],
+      ['count', [T]],
+      ['duration', [T]],
+      ['chapter', [T]],
+      ['paragraph', [T, N, 'summary', T]],
+    ]) {
+      const old = await read();
+      await plan(grain, roles, 1.25, 1, 1, 0);
+      const next = await until((x) => x.started && x.meter.starts > old.meter.starts);
+      assert(next.cp.storyCursor >= old.cp.storyCursor);
+      assert.equal(next.meter.stale, 0);
       monitor();
     }
     await paused();

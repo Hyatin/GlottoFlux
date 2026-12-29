@@ -128,10 +128,17 @@ function remaining() {
 }
 if (account && remaining()) {
   const expire = () => {
-    if (!remaining() && sessionStorage.getItem('gf-account') === account) leave();
+    if (!remaining() && sessionStorage.getItem('gf-account') === account) {
+      // Keep the account partition selected. Online refresh must authenticate again,
+      // and an unavailable API must show a blocked recovery, never a guest session.
+      sessionStorage.removeItem('gf-offline');
+      location.reload();
+    }
   };
   window.setTimeout(expire, remaining() + 100);
-  document.addEventListener('visibilitychange', expire);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) expire();
+  });
 }
 export function offlineAccess(e: unknown) {
   return (
@@ -169,14 +176,24 @@ export async function migrateGuest(book: Library['book']) {
     const remote = await api<{ stamp?: Stamp }>('pull', { b });
     if (remote.stamp && remote.stamp.j !== info.state.cp.journeyId) throw Error('CONFLICT');
     if (remote.stamp) return 'IMPORTED';
-    if (!remote.stamp)
-      await api('push', {
-        b,
-        key: crypto.randomUUID(),
-        v: 0,
-        stamp: guest.stamp(info.state),
-        delta: info.h.counters,
-      });
+    const target = await Library.connect(book, account, true);
+    try {
+      const local = await target.info();
+      if (
+        local &&
+        (local.h.dirty || local.h.v || local.state.cp.storyCursor || local.h.counters.some(Boolean))
+      )
+        throw Error('CONFLICT');
+    } finally {
+      target.close();
+    }
+    await api('push', {
+      b,
+      key: crypto.randomUUID(),
+      v: 0,
+      stamp: guest.stamp(info.state),
+      delta: info.h.counters,
+    });
     location.reload();
   } finally {
     guest.close();

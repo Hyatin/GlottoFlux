@@ -244,7 +244,10 @@ export function Account({
                       'Import this guest journey? Existing progress blocks import.',
                     ),
                   ) &&
-                  run(() => migrateGuest(book))
+                  run(async () => {
+                    await pause();
+                    return migrateGuest(book);
+                  })
                 }
               >
                 {t('迁入本书游客记录', 'Import guest journey')}

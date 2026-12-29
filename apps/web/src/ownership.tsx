@@ -39,6 +39,9 @@ async function inspect(row: Summary) {
         current: local?.state.cp.storyCursor ?? remote?.cursor,
         mismatch: remote && remote.edition !== row.edition,
       };
+    } catch (e) {
+      if (!String(e).includes('EDITION_MISMATCH')) throw e;
+      return { ...row, guest: info?.state.cp.storyCursor, current: remote?.cursor, mismatch: true };
     } finally {
       dst.close();
     }
@@ -116,9 +119,10 @@ export function GuestImport({ t, run, pause }: Actions) {
             )}
           </p>
           {rows.map((x) => (
-            <label key={x.b}>
+            <label key={x.b} className="guest-choice" id={'choice-' + x.b}>
               <input
                 aria-label="Select guest"
+                aria-labelledby={'choice-' + x.b}
                 type="checkbox"
                 disabled={!!x.mismatch}
                 checked={ids.includes(x.b)}

@@ -34,6 +34,11 @@ async function stop() {
 const btn = (p, k) => p.locator('[aria-label="' + k + '"]');
 const click = (p, k) => btn(p, k).click();
 const ready = async (p) => {
+  if (process.env.GF_CRITICAL) {
+    const take = p.getByText('接管播放', { exact: true });
+    await btn(p, 'Play').or(take).first().waitFor();
+    if (await take.isVisible()) await take.click();
+  }
   await btn(p, 'Play')
     .waitFor({ timeout: 8000 })
     .catch(async (e) => {
@@ -58,11 +63,6 @@ async function login(p, action = 'login', user = 'river') {
   await btn(p, 'Username').fill(user);
   await btn(p, 'Password').fill(password);
   await Promise.all([p.waitForEvent('load'), click(p, action)]);
-  if (process.env.GF_CRITICAL) {
-    const take = p.getByText('接管播放', { exact: true });
-    await btn(p, 'Play').or(take).first().waitFor();
-    if (await take.isVisible()) await take.click();
-  }
   await ready(p);
 }
 async function read(p) {
@@ -268,12 +268,24 @@ async function regression(baseline, size) {
   await until(b, (r) => !r.count);
   console.log('A13 transaction retry');
   const other = await page(b.context());
+  await apply(other, 'phrase');
   await login(other, 'register', 'other');
   assert.equal((await rpc(other, 'profile', {}, id)).status, 401);
   assert.equal((await rpc(other, 'profile')).data.books.length, 0);
   assert.equal((await read(other)).cp.storyCursor, 0);
   assert.equal((await read(b)).a, id);
+  await other.route('**/api/push', (r) => r.abort());
+  await apply(other, 'chapter');
   await click(other, 'Account');
+  await click(other, 'Import');
+  await other
+    .getByText(/CONFLICT/)
+    .first()
+    .waitFor();
+  assert.equal((await read(other)).cp.activePolicy.grain.kind, 'chapter');
+  assert((await read(other)).count > 0);
+  assert.equal((await rpc(other, 'profile')).data.books.length, 0);
+  console.log('R4 public unsent account branch protected');
   await Promise.all([other.waitForEvent('load'), click(other, 'Logout')]);
   await ready(other);
   assert(!(await read(other)).a);
