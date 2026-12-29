@@ -180,7 +180,7 @@ try {
   await upload(b, 'renamed');
   await field(b, 'Open private').waitFor();
   await b.setViewportSize({ width: 390, height: 844 });
-  await b.screenshot({ path: 'docs/evidence/idr/private-mobile.png' });
+  await b.screenshot({ path: 'docs/evidence/idr1/private-mobile.png' });
   await open(b);
   await b.waitForFunction(() =>
     document.querySelector('[aria-label="Account"]').innerText.includes('已同步'),
@@ -194,7 +194,7 @@ try {
         ),
     ),
   );
-  await b.screenshot({ path: 'docs/evidence/idr/private-phone-player.png' });
+  await b.screenshot({ path: 'docs/evidence/idr1/private-phone-player.png' });
   await b.setViewportSize({ width: 1366, height: 900 });
   const old = await state(b);
   assert.equal(old.storyCursor, last.storyCursor);
@@ -202,7 +202,7 @@ try {
   assert.notEqual(old.runId, last.runId);
   assert.deepEqual(old.activePolicy, last.activePolicy);
   assert.equal(old.focus.confirmedMediaMs, last.focus.confirmedMediaMs);
-  await b.screenshot({ path: 'docs/evidence/idr/private-desktop.png' });
+  await b.screenshot({ path: 'docs/evidence/idr1/private-desktop.png' });
   await click(b, 'Play');
   await delay(2500);
   await click(b, 'Pause');
@@ -238,7 +238,13 @@ try {
   await upload(other, 'renamed');
   await field(other, 'Open private').waitFor();
   const oldAccount = await other.evaluate(() => sessionStorage.getItem('gf-account'));
-  await Promise.all([other.waitForEvent('load'), click(other, 'Delete')]);
+  await click(other, 'Delete');
+  await click(other, 'Cancel deletion');
+  assert.equal(await field(other, 'Open private').count(), 1);
+  await click(other, 'Delete');
+  await field(other, 'Transfer to guest').scrollIntoViewIfNeeded();
+  await other.screenshot({ path: 'docs/evidence/idr1/deletion.png' });
+  await Promise.all([other.waitForEvent('load'), click(other, 'Transfer to guest')]);
   const entries = await other.evaluate(async (a) => {
     const db = await new Promise((ok) => {
       const r = indexedDB.open('GlottoFlux.private.' + a);
@@ -251,10 +257,13 @@ try {
     db.close();
     return files.map((x) => x.file.size);
   }, oldAccount);
-  assert.deepEqual(entries, [readFileSync(dir + '/renamed.gflux').length]);
+  assert.deepEqual(entries, []);
+  assert.equal(db.prepare('select count(*) n from stamps where a=?').get(oldAccount).n, 0);
   await library(other);
-  assert.equal(await field(other, 'Open private').count(), 0);
-  console.log('R-S19 separate account deletion leaves only the isolated private copy');
+  await field(other, 'Open private').waitFor();
+  const [backup] = await Promise.all([other.waitForEvent('download'), click(other, 'Export package')]);
+  assert(readFileSync(await backup.path()).equals(readFileSync(dir + '/renamed.gflux')));
+  console.log('R-S19 explicit transfer preserved bytes after cancellation and account deletion');
   clean(logs);
   clean(readFileSync(cwd + '/state.sqlite').toString('latin1'));
   assert.equal(leaks, 0);

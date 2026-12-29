@@ -1,3 +1,4 @@
+import { Deletion } from './deletion.tsx';
 import { GuestImport } from './ownership.tsx';
 import { PrivateShelf, privateKey, selected } from './private.tsx';
 import { useRef, useState } from 'react';
@@ -67,6 +68,7 @@ export function Account({
   book: Book | undefined;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [epoch, reset] = useState(0);
   const [error, warn] = useState('');
   const [, update] = useState(0);
   const [busy, wait] = useState(false);
@@ -101,6 +103,7 @@ export function Account({
       <dialog
         ref={dialog}
         onClose={() => {
+          reset((i) => i + 1);
           if (pw.current) pw.current.value = '';
         }}
       >
@@ -297,24 +300,7 @@ export function Account({
                   'Exports exclude unsent changes. They stay here until you sign back in.',
                 )}
               </p>
-              <button
-                className="danger"
-                aria-label="Delete"
-                onClick={() =>
-                  confirm(
-                    t(
-                      '删除账户和同步进度？本机私人文件保留但账户入口将失效，请先导出备份。',
-                      'Delete account and progress? Private files remain but lose account access. Export first.',
-                    ),
-                  ) &&
-                  run(async () => {
-                    await pause();
-                    await exit(true);
-                  })
-                }
-              >
-                {t('删除账户', 'Delete account')}
-              </button>
+              <Deletion key={epoch} pause={pause} run={run} t={t} />
             </>
           )}
           {error && (

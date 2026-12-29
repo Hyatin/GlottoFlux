@@ -89,7 +89,14 @@ export function ownership<T>(f: () => Promise<T>) {
   return navigator.locks.request('gf-local-ownership', f);
 }
 export function importBook(owner: string, file: Blob) {
-  return ownership(() => storeBook(owner, file));
+  return ownership(() => {
+    if (
+      owner &&
+      (sessionStorage.getItem('gf-account') !== owner || localStorage.getItem('gf-removing-' + owner))
+    )
+      throw Error('IDENTITY');
+    return storeBook(owner, file);
+  });
 }
 async function storeBook(owner: string, file: Blob, exclusive = false) {
   check(file.size > 4 && file.size <= limit);

@@ -59,6 +59,7 @@ export async function auth(action: string, name: string, password: string) {
   const x = await r.json();
   if (x.version !== 1 || !/^[a-f0-9-]{36}$/.test(x.account)) throw Error('IDENTITY');
   sessionStorage.setItem('gf-offline', JSON.stringify({ a: x.account, until: Date.now() + 86300000 }));
+  localStorage.removeItem('gf-removing-' + x.account);
   sessionStorage.setItem('gf-account', x.account);
   sessionStorage.setItem('gf-tab', key);
   location.reload();
@@ -73,10 +74,23 @@ export async function beforeLeave() {
 }
 export async function exit(remove: boolean) {
   if (!remove) await beforeLeave();
-  await api(remove ? 'delete' : 'logout');
+  try {
+    await api(remove ? 'delete' : 'logout');
+  } catch (e) {
+    if (remove) throw e;
+    alert(
+      '本标签将退出。服务端会话未确认撤销，联网后请检查登录设备。 / Signing this tab out locally. Check server sessions when online.',
+    );
+  }
   if (remove) {
     channel.postMessage(account);
-    await erase(account);
+    try {
+      await erase(account);
+    } catch {
+      alert(
+        '账户已删除。关闭其他标签后清除本站状态缓存。请先备份游客书籍。 / Account deleted. Close other tabs and back up guest books before clearing site storage.',
+      );
+    }
   }
   leave();
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { account, profile, upload } from './cloud.ts';
+import { account, profile, upload, offlineAccess, api } from './cloud.ts';
 import { LocalPrivateSource, copyLocked, ownership, shelf, type Summary } from './content.ts';
 import { Library } from './database.ts';
 
@@ -9,7 +9,12 @@ export type Actions = {
   pause: () => Promise<void>;
 };
 export function checkOwner() {
-  if (!account || sessionStorage.getItem('gf-account') !== account) throw Error('IDENTITY');
+  if (
+    !account ||
+    localStorage.getItem('gf-removing-' + account) ||
+    sessionStorage.getItem('gf-account') !== account
+  )
+    throw Error('IDENTITY');
 }
 
 async function library(owner: string, b: string) {
@@ -40,12 +45,22 @@ async function inspect(row: Summary) {
 }
 
 async function migrate(row: Awaited<ReturnType<typeof inspect>>) {
+  let copyOnly = row.current !== undefined;
+  if (!copyOnly)
+    try {
+      const remote = await api<{ stamp?: { edition: string } }>('pull', { b: row.b });
+      if (remote.stamp && remote.stamp.edition !== row.edition) throw Error('EDITION_MISMATCH');
+      copyOnly = !!remote.stamp;
+    } catch (e) {
+      if (!offlineAccess(e)) throw e;
+      copyOnly = true;
+    }
   const dst = await ownership(async () => {
     checkOwner();
     const current = await inspect(row);
     if (current.mismatch) throw Error('EDITION_MISMATCH');
     await copyLocked('', account, row.b);
-    if (row.current !== undefined || current.current !== undefined) return;
+    if (copyOnly || current.current !== undefined) return;
     const guest = await library('', row.b);
     try {
       const info = await guest.info();
@@ -93,8 +108,8 @@ export function GuestImport({ t, run, pause }: Actions) {
         <>
           <p>
             {t(
-              '仅在本机复制，保留游客原件。无账户记录时迁入进度、策略和时长并尝试同步。已有记录只补齐相同内容。离线时账户状态未知，冲突将暂停同步。',
-              'Copies stay on this device. Guest originals remain. Import and sync position, policy and time only for new journeys. Existing progress wins. Offline conflicts pause sync.',
+              '仅在本机复制，保留游客原件。无账户记录时迁入进度、策略和时长并尝试同步。已有记录只补齐相同内容。离线仅复制书，联网后请先重试迁入再打开。',
+              'Copies stay on this device. Guest originals remain. Import and sync position, policy and time only for new journeys. Existing progress wins. Offline copies books only. Retry online before opening.',
             )}
           </p>
           {rows.map((x) => (
