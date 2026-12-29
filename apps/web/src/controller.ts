@@ -70,6 +70,7 @@ export class Controller implements PlaybackController {
     void this.pause();
   };
   close() {
+    clearTimeout(this.reviewTimer);
     this.dead = true;
     this.generation++;
     clearInterval(this.timer);
@@ -196,7 +197,56 @@ export class Controller implements PlaybackController {
   get reviewing() {
     return !!this.reviewState;
   }
+  private reviewTimer?: number;
+  private resumeMain = false;
+  private queuedMode?: SwitchRequest;
+  looping = false;
+  get focused() {
+    return this.reviewState?.cp;
+  }
+  onReturn(r: SwitchRequest) {
+    this.queuedMode = r;
+    this.publish();
+  }
+  get returning() {
+    return this.queuedMode;
+  }
+  focus(start: number, policy: Policy, loop = false, resume = false) {
+    return this.serial(async () => {
+      if (preview(this.book, policy, start).failures.length) throw Error('REVIEW_RANGE');
+      const temp = initial(this.book, policy, crypto.randomUUID(), crypto.randomUUID(), start);
+      const playing = ['playing', 'gap'].includes(this.state.cp.status);
+      if (this.reviewState) this.stopReview();
+      if (playing) {
+        await this.settle(true);
+        await this.commit({ kind: 'pause' });
+      }
+      this.resumeMain = playing && resume;
+      this.looping = loop;
+      await this.audio.unlock();
+      this.generation++;
+      this.reviewState = temp;
+      await this.reviewInput({ kind: 'play' });
+    });
+  }
+  endFocus(resume = false) {
+    return this.serial(async () => {
+      if (this.reviewState) await this.finishReview(resume);
+    });
+  }
+  private async finishReview(resume: boolean) {
+    const queued = this.queuedMode,
+      play = resume && this.resumeMain;
+    this.stopReview();
+    if (queued) await this.commit({ kind: 'policy_request', request: queued });
+    if (play && this.state.cp.status === 'paused') await this.commit({ kind: 'play' });
+  }
   private stopReview() {
+    this.looping = false;
+    this.resumeMain = false;
+    delete this.queuedMode;
+    clearTimeout(this.reviewTimer);
+
     delete this.reviewState;
     this.generation++;
     this.audio.stop();
@@ -225,22 +275,52 @@ export class Controller implements PlaybackController {
         advancement: { kind: 'auto' },
         unitGapMs: 0,
       };
+      delete (policy as { hierarchy?: unknown }).hierarchy;
       this.generation++;
       this.reviewState = initial(this.book, policy, crypto.randomUUID(), crypto.randomUUID(), start);
       await this.reviewInput({ kind: 'play' });
     });
   }
-  private async reviewInput(input: Input) {
+  private async reviewInput(input: Input): Promise<void> {
     const before = this.reviewState!;
     try {
       const { row, commands } = prepareTransaction(this.book, before, input, this.device);
       await this.store.review(before, row);
       if (this.dead) return;
       this.reviewState = row.state;
-      if (row.state.cp.status === 'error' || row.state.cp.status === 'blocked') throw Error('REVIEW_BLOCKED');
-      if (row.state.cp.status !== 'playing' || row.state.cp.cycle?.range.start !== before.cp.journeyStart) {
-        this.stopReview();
+      const c = row.state.cp;
+      clearTimeout(this.reviewTimer);
+      if (c.status === 'finished' || (c.cycle && c.cycle.range.start !== before.cp.journeyStart)) {
+        if (this.looping) {
+          this.generation++;
+          this.audio.stop();
+          this.reviewState = initial(
+            this.book,
+            c.activePolicy,
+            crypto.randomUUID(),
+            crypto.randomUUID(),
+            before.cp.journeyStart,
+          );
+          return await this.reviewInput({ kind: 'play' });
+        }
+        await this.finishReview(true);
         return;
+      }
+      if (c.status === 'error' || c.status === 'blocked') throw Error('REVIEW_BLOCKED');
+      if (c.status === 'gap') {
+        const since = performance.now();
+        this.reviewTimer = window.setTimeout(
+          () =>
+            void this.serial(async () => {
+              if (this.reviewState === row.state)
+                await this.reviewInput({
+                  kind: 'elapsed',
+                  revision: c.revision,
+                  ms: Math.max(1, Math.floor(performance.now() - since)),
+                });
+            }),
+          c.gap!.remainingMs,
+        );
       }
       for (const command of commands) {
         if (this.dead) return;
@@ -314,9 +394,15 @@ export class Controller implements PlaybackController {
     return this.serial(async () => {
       if (input.kind === 'media' && gen !== this.generation) return;
       if (this.reviewState) {
-        if (input.kind === 'media') return this.reviewInput(input);
+        if (input.kind === 'media') {
+          if (input.event.token.runId !== this.reviewState.cp.runId) return;
+          return this.reviewInput(input);
+        }
+        if (input.kind === 'pause') {
+          await this.finishReview(false);
+          return;
+        }
         this.stopReview();
-        if (input.kind === 'pause') return;
       }
       if (input.kind !== 'media' && input.kind !== 'restore') {
         this.error = '';

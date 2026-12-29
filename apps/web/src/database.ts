@@ -529,8 +529,8 @@ export class Library implements SessionStore {
       );
       if (!tx.exposures.length) return;
       for (const exposure of tx.exposures) {
-        assert(exposure.role === 'target_full', 'INVALID_REVIEW');
-        main.h.counters[0] += exposure.effectiveWallMs;
+        main.h.counters[exposure.role === 'target_full' ? 0 : exposure.role === 'native_full' ? 1 : 2] +=
+          exposure.effectiveWallMs;
       }
       totals(main.h.counters);
       if (this.account) main.h.dirty = true;
