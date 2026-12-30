@@ -1,0 +1,257 @@
+--- base ---
+ Test Files  10 passed (10)
+      Tests  108 passed (108)
+   Duration  3.93s (transform 328ms, setup 0ms, import 706ms, tests 1.63s, environment 1ms)
+
+--- check ---
+ Test Files  11 passed (11)
+      Tests  122 passed (122)
+   Duration  4.94s (transform 346ms, setup 0ms, import 817ms, tests 2.28s, environment 2ms)
+✓ built in 969ms
+
+--- smoke ---
+PASS smoke
+
+--- access ---
+PASS access
+
+--- controls ---
+PASS controls
+
+--- gaps ---
+PASS gaps
+
+--- clock ---
+PASS clock
+
+--- end ---
+PASS end
+
+--- timing ---
+PASS timing
+
+--- meter ---
+PASS meter
+
+--- boundary ---
+PASS boundary
+
+--- fault ---
+PASS fault
+
+--- restart ---
+PASS restart
+
+--- background ---
+hidden / frozen / active → paused
+PASS background
+
+--- storage ---
+PASS storage
+
+--- hidden ---
+hidden frontier 8%
+hidden / frozen / active → paused
+PASS hidden
+
+--- latest ---
+R-S22 v1 guest, account, redirected branch, revision zero rewind abort/retry counters OK
+R-S09 synthetic media {"steps":1000,"ledger":2,"wall":4372000,"rows":{"heads":1,"leases":1,"meta":2,"outbox":1,"sessions":1},"storage":524288,"logical":3911}
+R-S10 {"rows":{"heads":1,"leases":1,"meta":2,"outbox":1,"sessions":1},"storage":524288,"logical":3946}
+R-S11/12/13 {"rows":{"heads":1,"leases":1,"meta":2,"outbox":1,"sessions":1},"storage":524288,"logical":2852,"ms":15822.699999988079}
+R-S17 100k synthetic positions stamp bytes 547/563/568
+PASS latest
+
+--- review ---
+156.0.8078.159 review
+R-S11 temporary target review finished and cancelled, unchanged main and counted time
+PASS review
+
+--- actions ---
+PASS actions
+
+--- pitch ---
+PASS pitch
+
+--- pages ---
+PASS pages
+
+--- ux ---
+30 grain edits to second animation frame ms 33.30000001192093 35.40000003576279 35.89999997615814
+keyboard focus and six viewport widths OK
+PASS ux
+
+--- accounts ---
+156.0.8078.159 v24.24.0 arm64
+A04 guest
+A01 credentials and foreign Origin
+A05 import
+A07 A08 A14 1 11
+A12 repeated stamp
+D-R01 stale stamp blocked, single recovery ms 288.2941170000013
+A06 A09 A10 A15 A18 restored
+E15 E35 remote library survives restart, stale resurrection rejected
+A11 offline retry
+A12 lost committed response and subsequent edit
+A13 transaction retry
+R4 public unsent account branch protected
+A01 A02 A17 logout isolation
+A16 divergent revisions
+D-R04 D-R05 paginated export / denied sessions
+D-R03 retry inactive F-B
+D-R02 same account takeover and reload
+A19 incompatible version
+R1 HTTP response lost, handoff, third identity, retry and LS repair: 20000ms
+SQLite baseline 69632 after journeys + 200 HTTP preference commits 69632 bytes 1357.8114980000028 ms
+A03 revoke/expiry
+A20 export delete OK
+A01 throttling OK
+
+--- branch-choice ---
+D-R03 cancel retained branch; confirm sealed prior queue and restored server paused
+R1-13 lost ACK, competing stamp and new listening { credited: 1600, tail: 986, final: 2586 }
+D-R05 account deletion removed both active and archived stores on requesting browser
+
+--- critical ---
+156.0.8078.159 v24.24.0 arm64
+policy {"local":386.1,"trigger":740.3,"confirmed":753.2}
+pause {"local":2864.4,"trigger":2875.4,"confirmed":2886.8}
+chapter {"local":4606.7,"trigger":4638.9,"confirmed":4649.8}
+reopened after unconfirmed close 7 confirmed offset error 0ms
+reopened after unconfirmed close 0 confirmed offset error 0ms
+delayed push, playback, pending logout and sign-in retry
+finished {"local":7120.6,"trigger":7138,"confirmed":7148.2}
+
+--- private ---
+R-S01/02 private FLAC, no server books, seven granularities, paused 1
+E23 E31 nested private handoff
+R-S04/05/21 missing, renamed, reconnected, new run and resume
+R-S05 handoff back to first browser
+R-S06/07 B rewinds offset and C blocked
+R-S18/19 isolated guest and other user, text, partial and local removal
+R-S19 explicit transfer preserved bytes after cancellation and account deletion
+R-S03 canary matches 0 requests 103 including export, inspected SQLite and service output
+R-S20 offline authorized reload with static shell
+R-S18/20 invalid offline access has no shelf or player
+R4 guest pause/reopen, cancel, quota, abort, retry, two books, idempotency, remote resume, guest source intact 1
+R4/R5 offline local copy, conflicting guest, export, delete failure and retry, explicit erase
+R-S20 guest { tail: 400, frozen: 0 } { tail: 3608, frozen: 0 }
+R-S20 account { tail: 0, frozen: 0 } { tail: 3272, frozen: 0 }
+R-S20 stopped API, guest F-B and authorized F-A rendered locally
+R-S03 final request count 295 matches 0
+
+--- ten ---
+156.0.8078.159 ten
+{
+  plays: 10,
+  credit: [ 10, 11, 12 ],
+  roles: [ 'native_full', 'native_support', 'target_full' ],
+  gaps: 9
+}
+PASS ten
+
+--- long ---
+156.0.8078.159 long
+F-B 8 playing 12.367
+F-B 16 playing 23.401
+F-B 24 playing 34.756
+F-B 32 playing 46.846
+F-B 40 playing 58.216
+F-B 48 playing 69.853
+F-B 56 playing 81.302
+F-B 64 playing 91.88
+F-B 72 playing 104.258
+F-B 80 playing 116.085
+F-B 88 playing 127.54
+F-B 96 finished 139.623
+PASS long
+
+--- gold ---
+156.0.8078.159 gold
+bilingual 2 8.953
+bilingual 4 33.998
+bilingual 6 56.057
+bilingual 8 78.66
+bilingual 10 102.554
+bilingual 12 124.896
+bilingual 14 147.009
+bilingual 16 167.951
+bilingual 18 189.461
+switch gold 18
+golden gold 20 200.78
+PASS gold
+
+--- preserve ---
+156.0.8078.159 preserve
+bilingual 2 8.948
+bilingual 4 33.967
+bilingual 6 56.014
+bilingual 8 78.54
+bilingual 10 102.423
+bilingual 12 124.691
+bilingual 14 146.958
+bilingual 16 167.838
+bilingual 18 189.304
+switch preserve 18
+golden preserve 20 211.298
+PASS preserve
+
+--- library ---
+{"utc":"2026-12-30T03:20:24.626Z","privateSource":true,"contentBytes":21625385,"serverBooks":0}
+{"utc":"2026-12-30T03:20:32.040Z","modes":"E12–14 edited, copied, sorted, starred, deleted while playing, templates restored"}
+{"utc":"2026-12-30T03:20:32.041Z","pass":"audio"}
+
+--- final/practical ---
+156.0.8078.159 practical
+E26 E27 32 layout combinations, invalid draft blocked, layer add/remove, explicit primary, cycles and gap
+Failed to load resource: the server responded with a status of 404 (Not Found)
+E16 E20 E28 resume intent, offline focus, reload, failed native audio retained main
+E25 theory step, group and chapter 0:01 / 0:01 / 0:07
+E40 句末 2 play to paused ms 1943
+E40 组末 3 play to paused ms 1413
+E40 章末 7 play to paused ms 4912
+E40 cancelled, paused expiry, CDP freeze/thaw, reload without autoplay
+PASS practical
+
+--- final/hidden ---
+156.0.8078.159 hidden
+hidden frontier 8%
+hidden / frozen / active → paused
+E40 background timer stopped playback
+PASS hidden
+
+--- final/library ---
+{"utc":"2026-12-30T03:31:49.904Z","privateSource":true,"contentBytes":21625385,"serverBooks":0}
+{"utc":"2026-12-30T03:31:53.922Z","levels":"independent default, book, draft, current"}
+{"utc":"2026-12-30T03:31:57.974Z","modeBytes":618,"modeRows":1}
+{"utc":"2026-12-30T03:31:57.974Z","modes":"E12–14 edited, copied, sorted, starred, deleted while playing, templates restored"}
+{"utc":"2026-12-30T03:31:57.974Z","pass":"audio"}
+
+--- final/private ---
+R-S01/02 private FLAC, no server books, seven granularities, paused 1
+E23 E31 nested private handoff
+R-S04/05/21 missing, renamed, reconnected, new run and resume
+R-S05 handoff back to first browser
+R-S06/07 B rewinds offset and C blocked
+R-S18/19 isolated guest and other user, text, partial and local removal
+R-S19 explicit transfer preserved bytes after cancellation and account deletion
+R-S03 canary matches 0 requests 103 including export, inspected SQLite and service output
+R-S20 offline authorized reload with static shell
+R-S18/20 invalid offline access has no shelf or player
+R4 guest pause/reopen, cancel, quota, abort, retry, two books, idempotency, remote resume, guest source intact 1
+R4/R5 offline local copy, conflicting guest, export, delete failure and retry, explicit erase
+R-S20 guest { tail: 400, frozen: 0 } { tail: 3608, frozen: 0 }
+R-S20 account { tail: 0, frozen: 0 } { tail: 3272, frozen: 0 }
+R-S20 stopped API, guest F-B and authorized F-A rendered locally
+R-S03 final request count 295 matches 0
+
+--- final/conflict ---
+{"utc":"2026-12-30T03:35:13.079Z","cas":"E35 A offline edit retained, B deletion preserved, conflict visible"}
+{"utc":"2026-12-30T03:35:28.999Z","loop":"E22","starts":3,"frames":359424,"cursor":0,"outbox":0}
+{"utc":"2026-12-30T03:35:28.999Z","pass":"audio"}
+
+--- final/check ---
+ Test Files  11 passed (11)
+      Tests  125 passed (125)
+   Duration  5.20s (transform 386ms, setup 0ms, import 880ms, tests 2.35s, environment 2ms)
+✓ built in 1.82s
