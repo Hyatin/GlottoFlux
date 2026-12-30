@@ -1,103 +1,502 @@
-.studio[data-reduce=true] *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
-.studio .transportRow{display:flex;align-items:center;justify-content:center;grid-area:1/2;gap:8px}
-.studio .transportRow .controls{display:contents}
-.studio .transportRow .minus{order:-2}
-.studio .transportRow .plus{order:1}
-.studio .transportRow .speed{order:2}
-.studio .transportRow button.skip{position:relative;width:44px;height:44px;display:grid;place-items:center;padding:0}
-.skip b{position:absolute;font-size:11px;top:16px}
-.studio .clipTime{gap:9px;font-variant-numeric:tabular-nums;position:relative;width:100%}
-.axis{position:relative;flex:1;display:grid;align-items:center;min-width:45px}
-.axis i{position:absolute;pointer-events:none;width:2px;height:14px;background:var(--green);transform:translateX(-1px)}
-.studio .axis input{margin:0;width:100%;height:32px;padding:0;cursor:pointer;appearance:none;background:linear-gradient(to right,var(--blue) var(--played),var(--line) var(--played)) center/100% 5px no-repeat;border:none;touch-action:none;accent-color:var(--blue)}
-.axis input::-webkit-slider-thumb{appearance:none;height:14px;width:14px;background:var(--blue);border-radius:50%;box-shadow:0 0 0 4px #2589ff22}
-.axis output,.studio .edge{position:absolute;bottom:calc(100% + 63px);left:50%;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:16px;min-width:185px;max-width:85vw;text-align:center;z-index:5;pointer-events:none;box-shadow:0 6px 25px #132f561a}
-.axis output b,.axis output small{display:block;overflow-wrap:anywhere}
-.studio .edge{pointer-events:auto}
-.studio .experience>button,.studio .experience .ribbon button{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--light);border-radius:14px;padding:10px 13px;margin:3px 5px 3px 0;font-weight:550;font-size:14px;min-height:44px}
-.studio .experience button:hover,.studio .branchRow:hover{background:var(--sky)}
-.studio .experience .modeChip{background:var(--paper);font-size:16px;color:var(--ink)}
-.studio .experience .modeChip{display:inline-flex}
-.studio .remaining{display:inline-block;font-size:14px;color:var(--muted);max-width:100%}
-.studio .remaining summary{cursor:pointer}
-.studio .modeChip{max-width:100%;overflow-wrap:anywhere}
-.studio .experience .drawer button{min-height:38px}
-.studio .prefSheet{display:grid;gap:16px;padding:20px 0}
-.studio .prefSheet label,.branchEdit label{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.prefSheet input[type=number],.branchEdit input{max-width:90px}
-.studio .readerTools{flex-wrap:wrap;gap:8px}
-.readerTools label{display:inline-flex;align-items:center;flex-wrap:wrap}
-.studio .pageText small{line-height:inherit}
-.studio .layers .twig{padding:0 0 0 9px;margin:3px 0;background:transparent;border-radius:0;border-left:2px solid var(--sky)}
-.studio .layers .branchTools,.studio .layers .children{padding:0;margin:0;border:0;background:none}
-.studio .layers .branchRow{width:100%;min-height:44px;display:flex;justify-content:space-between;align-items:center;gap:4px;padding:7px 10px;background:var(--light);border-radius:12px;color:var(--ink);font-size:15px}
-.studio .branchRow[aria-expanded=true]{background:var(--sky);color:var(--green)}
-.branchRow span{color:var(--green);font-variant-numeric:tabular-nums}
-.studio .layers .branchEdit{padding:12px;display:flex;align-items:center;flex-wrap:wrap;gap:10px}
-.branchEdit .actions{display:flex;flex-wrap:wrap}
-.studio .layers .children>summary,.studio .layers .children>button{padding:4px;font-size:13px;color:var(--green)}
-.studio .layers .fold{display:flex;gap:10px;justify-content:end}
-.studio .dock button:active{transform:scale(.96)}
-.studio .transportRow [aria-label=Replay]{display:none}
-.studio:not(:is([data-view=player],[data-view=wide])) .experience>button:not(.drawer *){display:none}
-.studio .media{display:block;font-size:13px;cursor:pointer}
-@media(max-width:820px){
-.studio:not(:is([data-view=player],[data-view=wide])) .transportRow .skip{display:none}
-.studio:is([data-view=player],[data-view=wide]) .dock{height:124px;gap:2px;padding:4px 2vw 9px}
-.studio:is([data-view=player],[data-view=wide]) .transportRow{width:100%;gap:clamp(0px,1vw,8px)}
-.studio:is([data-view=player],[data-view=wide]) .transportRow .controls button[aria-label=Replay]{display:none}
-.studio:is([data-view=player],[data-view=wide]) .transportRow .controls .play{width:60px;height:60px}
-.studio:is([data-view=player],[data-view=wide]) .axis input{height:44px}
-.studio:is([data-view=player],[data-view=wide]) .clipTime{font-size:12px;gap:7px}
-.studio:is([data-view=player],[data-view=wide]) .clipTime output{bottom:100%}
-.studio:is([data-view=player],[data-view=wide]) .hero>.art{width:min(52vw,clamp(135px,calc(100dvh - 625px),300px));margin:0 auto}
-.studio:is([data-view=player],[data-view=wide]) .layout{gap:6px;padding-bottom:calc(204px + env(safe-area-inset-bottom))}
-.studio:is([data-view=player],[data-view=wide]) .excerpt h2{font-size:clamp(17px,4.7vw,22px);line-height:1.32;margin:4px auto;max-height:14dvh;overflow:auto}
-.studio .excerpt p{max-height:9dvh;overflow:auto;margin:5px auto}
-.studio .heroText h1{font-size:22px;margin:3px 0}
-.studio .experience{order:4}
-.studio .media,.studio .moreNav{order:6}
-.studio .layers .twig{padding-left:5px}
-.studio .layers .branchRow{font-size:14px}
-.studio .experience .ribbon:first-child{display:block;margin:4px 0}
-.studio .experience>button,.studio .experience .ribbon button{font-size:13px;padding:8px}
-.studio .experience .remaining{font-size:12px}
-.studio .dock .controls .speed{padding:0;min-width:40px}
-.studio .pageText{max-height:42dvh}
+.studio[data-reduce='true'] * {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
 }
-.studio .media{grid-column:1;grid-row:7;justify-self:center;align-self:start;margin:0;color:var(--muted);border:0}
-.studio .media summary{padding:0}
-.studio .experience button:not(.drawer *) svg{width:18px;height:18px}
-.studio .experience .ribbon button.modeChip{color:var(--ink);background:var(--paper);font-size:16px}
-.studio .experience .ribbon button.modeChip:hover{background:var(--sky)}
-.studio .experience .ribbon button.modeChip:after{content:"";width:6px;height:6px;transform:rotate(45deg);border-right:1.6px solid;border-bottom:1.6px solid;margin:0 3px 4px}
-.studio .layers .branchEdit select{max-width:100%}
-.studio .layers .branchEdit input{max-width:96px}
-.studio .layers .children{border-radius:8px}
-.studio .layers .children:not([open])>summary{color:var(--green)}
-@media(max-width:820px){
-.studio:is([data-view=player],[data-view=wide]) .layout{display:flex;flex-direction:column;align-items:stretch}
-.studio:is([data-view=player],[data-view=wide]) .hero>.art{width:min(50vw,clamp(125px,calc(100dvh - 661px),265px))}
-.studio:is([data-view=player],[data-view=wide]) .layout>.left{display:contents}
-.studio .excerpt{margin:0 auto}
-.studio .excerpt h2{margin-top:0}
-.studio .media{margin:10px auto;order:5}
-.studio .moreNav{order:6}
-.studio .experience .ribbon button.modeChip{font-size:14px}
-.studio .now{justify-content:center;min-height:0;padding:0}
-.studio .heroText h1{line-height:1.15}
-.studio .experience button:not(.drawer *){min-height:44px}
-.studio .experience .drawer{max-height:80dvh}
+.studio .transportRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  grid-area: 1/2;
+  gap: 8px;
 }
-@media(max-width:820px){
-.studio .heroText{align-self:stretch}
-.studio .heroText h1{margin:2px auto}
-.studio:is([data-view=player],[data-view=wide]) .layout{gap:3px}
-.studio .excerpt p{margin:4px auto}
-.studio .experience .ribbon:first-child{margin:0 auto}
-.studio .now{margin:2px auto}
-.studio .experience .remaining{max-width:49%;vertical-align:middle}
-.studio .experience .modeChip{max-width:47%}
-.studio .heroText select{max-width:calc(100% - 92px)}
-.studio .clipTime .edge{bottom:100%;font-size:13px}
+.studio .transportRow .controls {
+  display: contents;
+}
+.studio .transportRow .minus {
+  order: -2;
+}
+.studio .transportRow .plus {
+  order: 1;
+}
+.studio .transportRow .speed {
+  order: 2;
+}
+.studio .transportRow button.skip {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.skip b {
+  position: absolute;
+  font-size: 11px;
+  top: 16px;
+}
+.studio .clipTime {
+  gap: 9px;
+  font-variant-numeric: tabular-nums;
+  position: relative;
+  width: 100%;
+}
+.axis {
+  position: relative;
+  flex: 1;
+  display: grid;
+  align-items: center;
+  min-width: 45px;
+}
+.axis i {
+  position: absolute;
+  pointer-events: none;
+  width: 2px;
+  height: 14px;
+  background: var(--green);
+  transform: translateX(-1px);
+}
+.studio .axis input {
+  margin: 0;
+  width: 100%;
+  height: 32px;
+  padding: 0;
+  cursor: pointer;
+  appearance: none;
+  background: linear-gradient(to right, var(--blue) var(--played), var(--line) var(--played)) center/100% 5px
+    no-repeat;
+  border: none;
+  touch-action: none;
+  accent-color: var(--blue);
+}
+.axis input::-webkit-slider-thumb {
+  appearance: none;
+  height: 14px;
+  width: 14px;
+  background: var(--blue);
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px #2589ff22;
+}
+.axis output,
+.studio .edge {
+  position: absolute;
+  bottom: calc(100% + 63px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--ink);
+  color: var(--paper);
+  padding: 10px 16px;
+  border-radius: 16px;
+  min-width: 185px;
+  max-width: 85vw;
+  text-align: center;
+  z-index: 5;
+  pointer-events: none;
+  box-shadow: 0 6px 25px #132f561a;
+}
+.axis output b,
+.axis output small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.studio .edge {
+  pointer-events: auto;
+}
+.studio .experience > button,
+.studio .experience .ribbon button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--light);
+  border-radius: 14px;
+  padding: 10px 13px;
+  margin: 3px 5px 3px 0;
+  font-weight: 550;
+  font-size: 14px;
+  min-height: 44px;
+}
+.studio .experience button:hover,
+.studio .branchRow:hover {
+  background: var(--sky);
+}
+.studio .experience .modeChip {
+  background: var(--paper);
+  font-size: 16px;
+  color: var(--ink);
+}
+.studio .experience .modeChip {
+  display: inline-flex;
+}
+.studio .remaining {
+  display: inline-block;
+  font-size: 14px;
+  color: var(--muted);
+  max-width: 100%;
+}
+.studio .remaining summary {
+  cursor: pointer;
+}
+.studio .modeChip {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.studio .experience .drawer button {
+  min-height: 38px;
+}
+.studio .prefSheet {
+  display: grid;
+  gap: 16px;
+  padding: 20px 0;
+}
+.studio .prefSheet label,
+.branchEdit label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.prefSheet input[type='number'],
+.branchEdit input {
+  max-width: 90px;
+}
+.studio .readerTools {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.readerTools label {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.studio .pageText small {
+  line-height: inherit;
+}
+.studio .layers .twig {
+  padding: 0 0 0 9px;
+  margin: 3px 0;
+  background: transparent;
+  border-radius: 0;
+  border-left: 2px solid var(--sky);
+}
+.studio .layers .branchTools,
+.studio .layers .children {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+}
+.studio .layers .branchRow {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 10px;
+  background: var(--light);
+  border-radius: 12px;
+  color: var(--ink);
+  font-size: 15px;
+}
+.studio .branchRow[aria-expanded='true'] {
+  background: var(--sky);
+  color: var(--green);
+}
+.branchRow span {
+  color: var(--green);
+  font-variant-numeric: tabular-nums;
+}
+.studio .layers .branchEdit {
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.branchEdit .actions {
+  display: flex;
+  flex-wrap: wrap;
+}
+.studio .layers .children > summary,
+.studio .layers .children > button {
+  padding: 4px;
+  font-size: 13px;
+  color: var(--green);
+}
+.studio .layers .fold {
+  display: flex;
+  gap: 10px;
+  justify-content: end;
+}
+.studio .dock button:active {
+  transform: scale(0.96);
+}
+.studio .transportRow [aria-label='Replay'] {
+  display: none;
+}
+.studio:not(:is([data-view='player'], [data-view='wide'])) .experience > button:not(.drawer *) {
+  display: none;
+}
+.studio .media {
+  display: block;
+  font-size: 13px;
+  cursor: pointer;
+}
+@media (max-width: 820px) {
+  .studio:not(:is([data-view='player'], [data-view='wide'])) .transportRow .skip {
+    display: none;
+  }
+  .studio:is([data-view='player'], [data-view='wide']) .dock {
+    height: 124px;
+    gap: 2px;
+    padding: 4px 2vw 9px;
+  }
+  .studio:is([data-view='player'], [data-view='wide']) .transportRow {
+    width: 100%;
+    gap: clamp(0px, 1vw, 8px);
+  }
+  .studio:is([data-view='player'], [data-view='wide']) .transportRow .controls button[aria-label='Replay'] {
+    display: none;
+  }
+  .studio:is([data-view='player'], [data-view='wide']) .transportRow .controls .play {
+    width: 60px;
+    height: 60px;
+  }
+  .studio:is([data-view='player'], [data-view='wide']) .axis input {
+    height: 44px;
+  }
+  .studio:is([data-view='player'], [data-view='wide']) .clipTime {
+    font-size: 12px;
+    gap: 7px;
+  }
+  .studio:is([data-view='player'], [data-view='wide']) .clipTime output {
+    bottom: 100%;
+  }
+  .studio:is([data-view='player'], [data-view='wide']) .hero > .art {
+    width: min(52vw, clamp(135px, calc(100dvh - 625px), 300px));
+    margin: 0 auto;
+  }
+  .studio:is([data-view='player'], [data-view='wide']) .layout {
+    gap: 6px;
+    padding-bottom: calc(204px + env(safe-area-inset-bottom));
+  }
+  .studio:is([data-view='player'], [data-view='wide']) .excerpt h2 {
+    font-size: clamp(17px, 4.7vw, 22px);
+    line-height: 1.32;
+    margin: 4px auto;
+    max-height: 14dvh;
+    overflow: auto;
+  }
+  .studio .excerpt p {
+    max-height: 9dvh;
+    overflow: auto;
+    margin: 5px auto;
+  }
+  .studio .heroText h1 {
+    font-size: 22px;
+    margin: 3px 0;
+  }
+  .studio .experience {
+    order: 4;
+  }
+  .studio .media,
+  .studio .moreNav {
+    order: 6;
+  }
+  .studio .layers .twig {
+    padding-left: 5px;
+  }
+  .studio .layers .branchRow {
+    font-size: 14px;
+  }
+  .studio .experience .ribbon:first-child {
+    display: block;
+    margin: 4px 0;
+  }
+  .studio .experience > button,
+  .studio .experience .ribbon button {
+    font-size: 13px;
+    padding: 8px;
+  }
+  .studio .experience .remaining {
+    font-size: 12px;
+  }
+  .studio .dock .controls .speed {
+    padding: 0;
+    min-width: 40px;
+  }
+  .studio .pageText {
+    max-height: 42dvh;
+  }
+}
+.studio .media {
+  grid-column: 1;
+  grid-row: 7;
+  justify-self: center;
+  align-self: start;
+  margin: 0;
+  color: var(--muted);
+  border: 0;
+}
+.studio .media summary {
+  padding: 0;
+}
+.studio .experience button:not(.drawer *) svg {
+  width: 18px;
+  height: 18px;
+}
+.studio .experience .ribbon button.modeChip {
+  color: var(--ink);
+  background: var(--paper);
+  font-size: 16px;
+}
+.studio .experience .ribbon button.modeChip:hover {
+  background: var(--sky);
+}
+.studio .experience .ribbon button.modeChip:after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  transform: rotate(45deg);
+  border-right: 1.6px solid;
+  border-bottom: 1.6px solid;
+  margin: 0 3px 4px;
+}
+.studio .layers .branchEdit select {
+  max-width: 100%;
+}
+.studio .layers .branchEdit input {
+  max-width: 96px;
+}
+.studio .layers .children {
+  border-radius: 8px;
+}
+.studio .layers .children:not([open]) > summary {
+  color: var(--green);
+}
+@media (max-width: 820px) {
+  .studio:is([data-view='player'], [data-view='wide']) .layout {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .studio:is([data-view='player'], [data-view='wide']) .hero > .art {
+    width: min(50vw, clamp(125px, calc(100dvh - 661px), 265px));
+  }
+  .studio:is([data-view='player'], [data-view='wide']) .layout > .left {
+    display: contents;
+  }
+  .studio .excerpt {
+    margin: 0 auto;
+  }
+  .studio .excerpt h2 {
+    margin-top: 0;
+  }
+  .studio .media {
+    margin: 10px auto;
+    order: 5;
+  }
+  .studio .moreNav {
+    order: 6;
+  }
+  .studio .experience .ribbon button.modeChip {
+    font-size: 14px;
+  }
+  .studio .now {
+    justify-content: center;
+    min-height: 0;
+    padding: 0;
+  }
+  .studio .heroText h1 {
+    line-height: 1.15;
+  }
+  .studio .experience button:not(.drawer *) {
+    min-height: 44px;
+  }
+  .studio .experience .drawer {
+    max-height: 80dvh;
+  }
+}
+@media (max-width: 820px) {
+  .studio .heroText {
+    align-self: stretch;
+  }
+  .studio .heroText h1 {
+    margin: 2px auto;
+  }
+  .studio:is([data-view='player'], [data-view='wide']) .layout {
+    gap: 3px;
+  }
+  .studio .excerpt p {
+    margin: 4px auto;
+  }
+  .studio .experience .ribbon:first-child {
+    margin: 0 auto;
+  }
+  .studio .now {
+    margin: 2px auto;
+  }
+  .studio .experience .remaining {
+    max-width: 49%;
+    vertical-align: middle;
+  }
+  .studio .experience .modeChip {
+    max-width: 47%;
+  }
+  .studio .heroText select {
+    max-width: calc(100% - 92px);
+  }
+  .studio .clipTime .edge {
+    bottom: 100%;
+    font-size: 13px;
+  }
+}
+.studio .reader mark {
+  color: var(--green);
+  background: var(--sky);
+  border-radius: 0.2em;
+}
+.studio .excerpt .assist {
+  display: none;
+}
+@media (max-width: 820px) {
+  .studio .excerpt .assist {
+    display: inline-flex;
+  }
+  .studio .excerpt button,
+  .studio .excerpt a {
+    min-height: 44px;
+  }
+  .studio .excerpt :is(a, button) {
+    padding-inline: 7px;
+    gap: 3px;
+  }
+  .studio .excerpt svg {
+    width: 15px;
+  }
+  .studio .excerpt .reveal {
+    display: block;
+    margin: auto;
+  }
+  .studio .transportRow button.skip {
+    min-width: 40px;
+  }
+}
+@media (max-width: 420px) {
+  .studio .excerpt :is(button, a) {
+    font-size: 12px;
+    padding-inline: 5px;
+  }
+}
+/* A short landscape window still needs access to every navigation link. */
+@media (min-width: 821px) and (max-height: 660px) {
+  .studio .rail {
+    top: 74px;
+    bottom: 106px;
+    overflow-y: auto;
+    padding-block: 4px;
+    gap: 2px;
+  }
+  .studio .rail a { min-height: 44px !important; }
 }

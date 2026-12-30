@@ -1,5 +1,5 @@
-import {Timeline,Preferences,useOptions,Seconds} from './refine.tsx'
-import {display,clock} from './reference.ts'
+import { Timeline, Preferences, useOptions, Seconds } from './refine.tsx';
+import { display, clock, cues } from './reference.ts';
 import { Cover, Favorite, Navigation, Theme, Reader, Glyph, useView, sentences, starKey } from './blue.tsx';
 import { PrivateShelf } from './private.tsx';
 import { flatten, toTree } from './tree.ts';
@@ -25,9 +25,9 @@ import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { type SpeechBook } from '@glottoflux/adapters';
 import type { Policy, Step, Selector, SwitchRequest, Range } from '@glottoflux/contracts';
-import { preview, navigation, effective, compile } from '@glottoflux/core';
+import { preview, effective, compile } from '@glottoflux/core';
 import { Library } from './database.ts';
-import { countHost,Controller } from './controller.ts';
+import { countHost, Controller } from './controller.ts';
 import { Icon } from './art.tsx';
 import './style.css';
 import { Listening, Layers } from './listening.tsx';
@@ -99,7 +99,13 @@ function Num({
   step?: number;
   optional?: boolean;
 }) {
- if(max===60000&&min===0)return <Seconds {...{label,v,set,optional}} t={(z,e)=>document.documentElement.lang==='en'?e:z}/>
+  if (max === 60000 && min === 0)
+    return (
+      <Seconds
+        {...{ label, v, set, optional }}
+        t={(z, e) => (document.documentElement.lang === 'en' ? e : z)}
+      />
+    );
   return (
     <input
       aria-label={label}
@@ -282,7 +288,8 @@ function Editor({ ctrl, t, jump }: { ctrl: Controller; t: T; jump: (i: number) =
           />
         </label>
       )}
-      <Layers {...{ p, set, t }} /><div className="row">
+      <Layers {...{ p, set, t, primary }} />
+      <div className="row">
         <h3>{t('批量调整', 'Batch controls')}</h3>
         <span className="muted">{t('次数含首遍', 'Counts include first play')}</span>
       </div>
@@ -364,7 +371,7 @@ function Editor({ ctrl, t, jump }: { ctrl: Controller; t: T; jump: (i: number) =
                     />
                   </label>
                   <label>
-                    {t('重复间隔', 'Repeat gap')} {t("秒","s")}
+                    {t('重复间隔', 'Repeat gap')} {t('秒', 's')}
                     <Num
                       label="Repeat override"
                       optional
@@ -373,7 +380,7 @@ function Editor({ ctrl, t, jump }: { ctrl: Controller; t: T; jump: (i: number) =
                     />
                   </label>
                   <label>
-                    {t('步骤后间隔', 'Step gap')} {t("秒","s")}
+                    {t('步骤后间隔', 'Step gap')} {t('秒', 's')}
                     <Num
                       label="Step override"
                       optional
@@ -453,7 +460,8 @@ function Editor({ ctrl, t, jump }: { ctrl: Controller; t: T; jump: (i: number) =
           ))}
           {(['repeatGapMs', 'stepGapMs', 'cycleGapMs', 'unitGapMs'] as const).map((k, i) => (
             <label key={k}>
-              {[t('重复', 'Repeat'), t('步骤', 'Step'), t('循环', 'Cycle'), t('单元', 'Unit')][i]} {t("秒","s")}
+              {[t('重复', 'Repeat'), t('步骤', 'Step'), t('循环', 'Cycle'), t('单元', 'Unit')][i]}{' '}
+              {t('秒', 's')}
               <Num label={k} v={p[k]} set={(x) => patch({ [k]: x })} />
             </label>
           ))}
@@ -580,7 +588,10 @@ function Editor({ ctrl, t, jump }: { ctrl: Controller; t: T; jump: (i: number) =
   );
 }
 function App() {
- useEffect(()=>{countHost("mounts");return ()=>countHost("unmounts")},[])
+  useEffect(() => {
+    countHost('mounts');
+    return () => countHost('unmounts');
+  }, []);
   const page = useView();
   const [online, network] = useState(navigator.onLine);
   useEffect(() => {
@@ -609,11 +620,16 @@ function App() {
   const [ctrl, attach] = useState<Controller>();
   const [error, warn] = useState('');
   const [authorized, authorize] = useState(!account);
-  const o=useOptions(authorized&&!!ctrl)
- const [revealed,reveal]=useState('')
- useEffect(()=>{ctrl?.audio.setVolume(o.local.volume)},[ctrl,o.local.volume])
- const shownAt=ctrl?.focused?.focus?.job.slice.range.start??ctrl?.state.cp.focus?.job.slice.range.start??ctrl?.state.cp.storyCursor
- useEffect(()=>reveal(''),[shownAt,o.study.rule])
+  const o = useOptions(authorized && !!ctrl);
+  const [revealed, reveal] = useState('');
+  useEffect(() => {
+    ctrl?.audio.setVolume(o.local.volume);
+  }, [ctrl, o.local.volume]);
+  const shownAt =
+    ctrl?.focused?.focus?.job.slice.range.start ??
+    ctrl?.state.cp.focus?.job.slice.range.start ??
+    ctrl?.state.cp.storyCursor;
+  useEffect(() => reveal(''), [shownAt, o.study.rule]);
   const [book, ready] = useState<SpeechBook>();
   const [, refresh] = useState(0);
   const [lib, store] = useState<Library>();
@@ -650,7 +666,8 @@ function App() {
       }
       restored(restore);
       warn('');
-      attach(host);return host;
+      attach(host);
+      return host;
     } catch (e) {
       warn(String(e));
     }
@@ -869,12 +886,14 @@ function App() {
   useEffect(() => {
     if (ctrl) ctrl.background = background && capable;
   }, [ctrl, background, capable]);
-  const readingStep = ctrl?.state.cp.focus?.job.stepId;
+  const readingStep = (ctrl?.focused ?? ctrl?.state.cp)?.focus?.job.stepId;
   useEffect(() => {
     if (!readingStep || !ctrl) return;
-    const role = ctrl.state.cp.activePolicy.steps.find((z) => z.id === readingStep)?.selector;
+    const role = (ctrl.focused ?? ctrl.state.cp).activePolicy.steps.find(
+      (z) => z.id === readingStep,
+    )?.selector;
     choose(role?.role === 'native_support' ? role.supportKind : 'full');
-  }, [readingStep, ctrl, ctrl?.state.cp.activePolicy.revision]);
+  }, [readingStep, ctrl, ctrl?.focused?.runId, ctrl?.state.cp.activePolicy.revision]);
   async function toggle() {
     if (!ctrl) return;
     restored(false);
@@ -1016,17 +1035,18 @@ function App() {
   const b = book.manifest,
     N = b.content.anchorCount,
     at = j?.slice.range.start ?? Math.min(f, N - 1);
-  const chapters = b.structures.filter((z) => z.kind === 'chapter');
-  const ch = chapters.findIndex((z) => z.range.start <= (ctrl.focused?.focus?.job.slice.range.start??at) && (ctrl.focused?.focus?.job.slice.range.start??at) < z.range.end);
+  const index = cues(b.structures);
+  const chapters = index.chapter.list;
+  const ch = index.chapter.index(ctrl.focused?.focus?.job.slice.range.start ?? at);
   const chapter = chapters[ch]!.range;
   const playing = ctrl.focused
     ? ctrl.focused.status === 'playing' || ctrl.focused.status === 'gap'
     : c.status === 'playing' || c.status === 'gap';
-  const heard = fc ? undefined : b.structures.filter((z) => z.kind === 'sentence' && z.range.end <= f).at(-1);
+  const heard = fc ? undefined : index.sentence.previous(f);
   const active = p.steps[x?.stepIndex ?? 0]!;
   const current =
     (ctrl.focused?.cycle ? leaf(ctrl.focused.cycle) : x ? leaf(x) : undefined) ??
-    b.structures.find((z) => z.kind === 'sentence' && z.range.start <= at && at < z.range.end)!.range;
+    index.sentence.at(at)!.range;
   const pct = fc ? Math.floor((f * 100000) / N) / 1000 : Math.round((f * 100) / N);
 
   const mood = {
@@ -1038,11 +1058,17 @@ function App() {
     blocked: t('资源阻塞', 'Blocked'),
     error: t('播放失败', 'Failed'),
   }[c.status];
-  async function jump(to: number, back = false, retain=false) {
+  async function jump(to: number, back = false, retain = false) {
     if (!ctrl || !lib) return;
-    if(retain&&to<N){
- try{if(preview(b,p,to).failures.length)throw Error()}catch{window.alert(t('目标位置资源缺失或无法安全切分','Missing media or unsafe boundary'));return}
- }
+    if (retain && to === ctrl.state.cp.storyCursor && !ctrl.state.cp.cycle) return;
+    if (retain && to < N) {
+      try {
+        if (preview(b, p, to).failures.length) throw Error();
+      } catch {
+        window.alert(t('目标位置资源缺失或无法安全切分', 'Missing media or unsafe boundary'));
+        return;
+      }
+    }
     if (!back && to === ctrl.state.cp.storyCursor && ctrl.state.cp.cycle) {
       if (
         !confirm(
@@ -1050,7 +1076,8 @@ function App() {
         )
       )
         return;
-      if(ctrl.reviewing)await ctrl.endFocus();await ctrl.pause();
+      if (ctrl.reviewing) await ctrl.endFocus();
+      if (!(await ctrl.pause()).ok) return;
       await ctrl.requestPolicy({
         id: crypto.randomUUID(),
         requestSequence: ctrl.nextIntent(),
@@ -1058,6 +1085,7 @@ function App() {
         disposition: 'cancel_pending',
         policy: ctrl.state.cp.activePolicy,
       });
+      if (retain && playing) await ctrl.play();
       return;
     }
     const fork = back || to <= ctrl.state.cp.storyCursor;
@@ -1072,20 +1100,22 @@ function App() {
       )
     )
       return;
-    if(ctrl.reviewing)await ctrl.endFocus()
- await ctrl.pause()
- const host=fork?await connect(lib,false,to):(await ctrl.seekExplicit(to,'navigation')).ok?ctrl:undefined
- if(!host){window.alert(t('定位失败','Seek failed'));return}
- if(retain&&playing&&to<N)await host.play()
+    if (ctrl.reviewing) await ctrl.endFocus();
+    if (!(await ctrl.pause()).ok) return;
+    const host = fork
+      ? await connect(lib, false, to)
+      : (await ctrl.seekExplicit(to, 'navigation')).ok
+        ? ctrl
+        : undefined;
+    if (!host) {
+      window.alert(t('定位失败', 'Seek failed'));
+      return;
+    }
+    if (retain && playing && to < N) await host.play();
   }
   const shown = ctrl.focused?.focus?.job.slice.range.start ?? at;
   const allowed = ctrl.focused?.cycle ? leaf(ctrl.focused.cycle) : current;
-  const range =
-    tab === 'summary'
-      ? b.structures.find((z) => z.kind === 'paragraph' && z.range.start <= shown && shown < z.range.end)!
-          .range
-      : (b.structures.find((z) => z.kind === 'paragraph' && z.range.start <= shown && z.range.end > shown)
-          ?.range ?? allowed);
+  const range = index.paragraph.at(shown)?.range ?? allowed;
   const lines =
     page !== 'lyrics'
       ? []
@@ -1136,15 +1166,25 @@ function App() {
     clip = live.focus,
     source = clip?.job.slice,
     pos = source?.range.start ?? at;
-  const sentence =
-    b.structures.find((z) => z.kind === 'sentence' && z.range.start <= pos && pos < z.range.end)?.range ??
-    current;
-  const currentStep=live.activePolicy.steps[live.cycle?.stepIndex??0]!
- const revealKey=pos+'-'+(source?.range.end??sentence.end)
- const visible=display(currentStep,live.cycle?.repeatIndex??0,o.study.rule,o.study.after,revealed===revealKey)
- const canRead=visible.native&&!hide
- const toggleNative=visible.tap&&!hide?<button className="reveal" onClick={()=>reveal(visible.native?'':revealKey)}>{visible.native?t('收起母语','Hide native'):t('揭示母语','Reveal native')}</button>:null
- const seek=(n:number)=>void jump(n,false,true)
+  const sentence = index.sentence.at(pos)?.range ?? current;
+  const spoken = source && source.range.end > sentence.end ? source.range : sentence;
+  const currentStep = live.activePolicy.steps[live.cycle?.stepIndex ?? 0]!;
+  const revealKey = pos + '-' + (source?.range.end ?? sentence.end);
+  const visible = display(
+    currentStep,
+    live.cycle?.repeatIndex ?? 0,
+    o.study.rule,
+    o.study.after,
+    revealed === revealKey,
+  );
+  const canRead = visible.native && !hide && o.local.language !== 'target';
+  const toggleNative =
+    visible.tap && !hide && o.local.language !== 'target' ? (
+      <button className="reveal" onClick={() => reveal(visible.native ? '' : revealKey)}>
+        {visible.native ? t('收起母语', 'Hide native') : t('揭示母语', 'Reveal native')}
+      </button>
+    ) : null;
+  const seek = (n: number) => void jump(n, false, true);
   const entries = [
     ['F-A', t('雨中的信', 'A Letter in the Rain')],
     ['F-B', t('夜渡', 'The Night Ferry')],
@@ -1162,7 +1202,11 @@ function App() {
     document.querySelector<HTMLButtonElement>('[data-panel="' + key + '"]')?.click();
   return (
     <div className="studio" data-reduce={o.local.reduced} data-view={page}>
- <datalist id="gaps">{[0,.25,.5,1,1.5,2,3,5].map(x=><option key={x} value={x}/>)}</datalist>
+      <datalist id="gaps">
+        {[0, 0.25, 0.5, 1, 1.5, 2, 3, 5].map((x) => (
+          <option key={x} value={x} />
+        ))}
+      </datalist>
       {header}
       {!online && (
         <p role="status" className="offline">
@@ -1244,7 +1288,9 @@ function App() {
               />
             </section>
           )}
-          {page === 'lyrics' && <Reader {...{ book, ctrl, t, at: pos, jump:seek,o,canRead,visible,toggleNative }} />}
+          {page === 'lyrics' && (
+            <Reader {...{ book, ctrl, t, at: pos, jump: seek, o, canRead, visible, toggleNative }} />
+          )}
           <section className="card listen">
             <div className="hero">
               <Cover id={bookId} />
@@ -1303,8 +1349,17 @@ function App() {
             </div>
             <div className="transport">
               <div className="excerpt">
-                {visible.target&&<h2>{sentences(book, sentence.start, sentence.end, 'target_full')}</h2>}{toggleNative}
-                {canRead && <p>{sentences(book, sentence.start, sentence.end, 'native_full')||t('暂无母语内容','Native text unavailable')}</p>}
+                {spoken !== sentence && (
+                  <small>{t('当前音频覆盖多句', 'Audio spans several sentences')}</small>
+                )}
+                {visible.target && <h2>{sentences(book, spoken.start, spoken.end, 'target_full')}</h2>}
+                {toggleNative}
+                {canRead && (
+                  <p>
+                    {sentences(book, spoken.start, spoken.end, 'native_full') ||
+                      t('暂无母语内容', 'Native text unavailable')}
+                  </p>
+                )}
                 <a href="#lyrics">
                   <Glyph k="lyrics" />
                   {t('同步阅读', 'Read along')}
@@ -1312,6 +1367,13 @@ function App() {
                 <button onClick={() => panel('focus')}>
                   <Glyph k="focus" />
                   {t('精听', 'Focus')}
+                </button>
+                <button
+                  className="assist"
+                  onClick={() => document.querySelector<HTMLButtonElement>('[data-native]')?.click()}
+                >
+                  <Glyph k="lyrics" />
+                  {t('母语', 'Native')}
                 </button>
                 <button
                   aria-label="Immersive"
@@ -1374,88 +1436,109 @@ function App() {
                     min="0"
                     max="1"
                     step=".01"
-                    value={o.local.volume} onChange={e=>o.update({volume:+e.target.value})}
+                    value={o.local.volume}
+                    onChange={(e) => o.update({ volume: +e.target.value })}
                   />
                 </div>
-                <Timeline key={ch} {...{book,ctrl,t,o,r:chapter,ch,step:currentStep,pos,seek,showNative:canRead,showTarget:visible.target}}>
- <div className="controls">
-                  <button
-                    aria-label="Replay"
-                    title={t('临时重听当前单元', 'Replay unit')}
-                    onClick={() => document.querySelector<HTMLButtonElement>('[data-again]')?.click()}
-                  >
-                    <Icon name="again" size={21} />
-                  </button>
-                  <button
-                    aria-label="Previous"
-                    disabled={!current.start}
-                    onClick={() => {
-                      try {
-                        void jump(navigation(b, p, current.start).previous!.start, true);
-                      } catch (e) {
-                        warn(String(e));
-                      }
-                    }}
-                  >
-                    <Icon name="back" size={24} />
-                  </button>
-                  <button
-                    title={playing ? t('暂停', 'Pause') : t('播放', 'Play')}
-                    className="play"
-                    aria-label={playing ? 'Pause' : 'Play'}
-                    onClick={toggle}
-                  >
-                    <Icon name={playing ? 'pause' : 'play'} size={29} />
-                  </button>
-                  <button aria-label="Next" disabled={f === N && !x} onClick={() => jump(current.end)}>
-                    <Icon name="next" size={24} />
-                  </button>
-                  <button
-                    className="speed"
-                    aria-label="Step speed"
-                    title={t('立即调整当前步骤语速', 'Change step speed now')}
-                    onClick={() => {
-                      if (ctrl.reviewing) {
-                        panel('focus');
-                        return;
-                      }
-                      const rate = Number(
-                        prompt(t('当前步骤语速 0.5–2.5', 'Step rate 0.5–2.5'), String(j?.rate ?? 1)),
-                      );
-                      if (
-                        c.pending &&
-                        rate &&
-                        !confirm(
-                          t(
-                            '变更将替换待生效策略，继续？',
-                            'Replace the pending plan with this speed change?',
-                          ),
+                <Timeline
+                  key={ch}
+                  {...{
+                    book,
+                    ctrl,
+                    t,
+                    o,
+                    r: chapter,
+                    ch,
+                    step: currentStep,
+                    pos,
+                    seek,
+                    showNative: canRead,
+                    showTarget: visible.target,
+                  }}
+                >
+                  <div className="controls">
+                    <button
+                      aria-label="Replay"
+                      title={t('临时重听当前单元', 'Replay unit')}
+                      onClick={() => document.querySelector<HTMLButtonElement>('[data-again]')?.click()}
+                    >
+                      <Icon name="again" size={21} />
+                    </button>
+                    <button
+                      aria-label="Previous"
+                      disabled={sentence.start === 0}
+                      title={t('上一句', 'Previous sentence')}
+                      onClick={() => {
+                        const prev = index.sentence.previous(sentence.start);
+                        if (prev) seek(prev.range.start);
+                        else alert(t('上一句不在当前窗口', 'Previous sentence unavailable'));
+                      }}
+                    >
+                      <Icon name="back" size={24} />
+                    </button>
+                    <button
+                      title={playing ? t('暂停', 'Pause') : t('播放', 'Play')}
+                      className="play"
+                      aria-label={playing ? 'Pause' : 'Play'}
+                      onClick={toggle}
+                    >
+                      <Icon name={playing ? 'pause' : 'play'} size={29} />
+                    </button>
+                    <button
+                      aria-label="Next"
+                      title={t('下一句', 'Next sentence')}
+                      disabled={sentence.end >= N}
+                      onClick={() => seek(sentence.end)}
+                    >
+                      <Icon name="next" size={24} />
+                    </button>
+                    <button
+                      className="speed"
+                      aria-label="Step speed"
+                      title={t('立即调整当前步骤语速', 'Change step speed now')}
+                      onClick={() => {
+                        if (ctrl.reviewing) {
+                          panel('focus');
+                          return;
+                        }
+                        const rate = Number(
+                          prompt(t('当前步骤语速 0.5–2.5', 'Step rate 0.5–2.5'), String(j?.rate ?? 1)),
+                        );
+                        if (
+                          c.pending &&
+                          rate &&
+                          !confirm(
+                            t(
+                              '变更将替换待生效策略，继续？',
+                              'Replace the pending plan with this speed change?',
+                            ),
+                          )
                         )
-                      )
-                        return;
-                      const revision = ctrl.nextIntent();
-                      if (rate && (!Number.isFinite(rate) || rate < 0.5 || rate > 2.5)) {
-                        warn(t('请选择 0.5–2.5 倍速', 'Choose between 0.5 and 2.5'));
-                        return;
-                      }
-                      if (rate)
-                        void ctrl.requestPolicy({
-                          id: crypto.randomUUID(),
-                          requestSequence: revision,
-                          when: 'now',
-                          disposition: 'cancel_pending',
-                          policy: {
-                            ...p,
-                            revision,
-                            steps: p.steps.map((z) => (z.id === active.id ? { ...z, rate } : z)),
-                          },
-                        });
-                    }}
-                  >
-                    {live.focus?.job.rate ?? active.rate ?? (i === 0 ? p.rates.target : p.rates.native)}×
-                  </button>
-                </div>
-              </Timeline></footer>
+                          return;
+                        const revision = ctrl.nextIntent();
+                        if (rate && (!Number.isFinite(rate) || rate < 0.5 || rate > 2.5)) {
+                          warn(t('请选择 0.5–2.5 倍速', 'Choose between 0.5 and 2.5'));
+                          return;
+                        }
+                        if (rate)
+                          void ctrl.requestPolicy({
+                            id: crypto.randomUUID(),
+                            requestSequence: revision,
+                            when: 'now',
+                            disposition: 'cancel_pending',
+                            policy: {
+                              ...p,
+                              revision,
+                              steps: p.steps.map((z) => (z.id === active.id ? { ...z, rate } : z)),
+                            },
+                          });
+                      }}
+                    >
+                      {live.focus?.job.rate ?? active.rate ?? (i === 0 ? p.rates.target : p.rates.native)}×
+                    </button>
+                  </div>
+                </Timeline>
+              </footer>
               <div className="now">
                 <Icon name="wave" size={16} />
                 <b data-testid="status">
@@ -1470,9 +1553,13 @@ function App() {
                       choices.indexOf(value(live.activePolicy.steps[live.cycle?.stepIndex ?? 0]!.selector))
                     ]
                   : roles[i]}{' '}
-                {currentStep.count>1&&t(' · 第 '+((live.cycle?.repeatIndex??0)+1)+' 遍，共 '+currentStep.count+' 遍',' · Pass '+((live.cycle?.repeatIndex??0)+1)+' of '+currentStep.count)}
- {ctrl.reviewing&&t(' · 原书进度已保留',' · Story position saved')}
- </div>
+                {currentStep.count > 1 &&
+                  t(
+                    ' · 第 ' + ((live.cycle?.repeatIndex ?? 0) + 1) + ' 遍，共 ' + currentStep.count + ' 遍',
+                    ' · Pass ' + ((live.cycle?.repeatIndex ?? 0) + 1) + ' of ' + currentStep.count,
+                  )}
+                {ctrl.reviewing && t(' · 原书进度已保留', ' · Story position saved')}
+              </div>
               {heard && (!playing || ctrl.reviewing) && (
                 <button
                   aria-label="Review sentence"
@@ -1484,17 +1571,30 @@ function App() {
                     : t('重听上一完整句 · 目标语，不改进度', 'Replay last sentence · target, keep position')}
                 </button>
               )}
-              <details className="media" data-gap={live.gap?live.gap.kind+' · '+live.gap.remainingMs:''}><summary>{t('收听详情','Listening details')}</summary>
- {live.gap?t('间隔','Gap')+' '+live.gap.remainingMs/1000+' s':clip&&source?t('当前片段 ','Clip ')+clock(clip.confirmedMediaMs-source.startMs)+' / '+clock(source.endMs-source.startMs):'—'}
- {saved&&t(' · 已恢复',' · Restored')}</details>
- <details className="moreNav">
+              <details
+                className="media"
+                data-gap={live.gap ? live.gap.kind + ' · ' + live.gap.remainingMs : ''}
+              >
+                <summary>{t('收听详情', 'Listening details')}</summary>
+                {live.gap
+                  ? t('间隔', 'Gap') + ' ' + live.gap.remainingMs / 1000 + ' s'
+                  : clip && source
+                    ? t('当前片段 ', 'Clip ') +
+                      clock(clip.confirmedMediaMs - source.startMs) +
+                      ' / ' +
+                      clock(source.endMs - source.startMs)
+                    : '—'}
+                {saved && t(' · 已恢复', ' · Restored')}
+              </details>
+              <details className="moreNav">
                 <summary>{t('章节与跳转', 'Chapter navigation')}</summary>
+                <button aria-label="Next unit" onClick={() => jump(current.end)}>
+                  {t('下一学习组', 'Next study group')}
+                </button>
                 <button
-                  disabled={!b.structures.some((z) => z.kind === 'sentence' && z.range.end <= pos)}
+                  disabled={!index.sentence.previous(pos)}
                   onClick={() => {
-                    const prev = b.structures
-                      .filter((z) => z.kind === 'sentence' && z.range.end <= pos)
-                      .at(-1);
+                    const prev = index.sentence.previous(pos);
                     if (prev) void jump(prev.range.start, true);
                   }}
                 >
@@ -1593,51 +1693,70 @@ function App() {
                     .join('')}
                 </p>
               ) : lines.length ? (
-                lines.filter(r=>r.role==='target_full'?visible.target:canRead&&(!visible.tap||r.range.start<=pos&&pos<r.range.end)).map((r) => {
-                  const playingRole =
-                    r.role === active.selector.role &&
-                    (r.role !== 'native_support' || r.kind === value(active.selector));
-                  const text = book.texts[r.textRef]!;
-                  return (
-                    <article key={r.id} className={r.role + ' ' + (playingRole ? 'lit' : '')}>
-                      <small>
-                        {r.role === 'target_full'
-                          ? roles[0]
-                          : r.role === 'native_full'
-                            ? roles[1]
-                            : roles[choices.indexOf(r.kind as (typeof choices)[number])]}{' '}
-                        · {r.language} {r.role === 'native_support' && span(r.range)}
-                      </small>
-                      <p>
-                        {r.spans
-                          .filter(
-                            (z) =>
-                              (!visible.tap||z.range.start<=pos&&pos<z.range.end)&&z.range.start < range.end &&
-                              range.start < z.range.end &&
-                              (r.role !== 'native_support' ||
-                                (z.range.start >= allowed.start && z.range.end <= allowed.end)),
-                          )
-                          .map((z) => (
-                            <span
-                              key={z.id}
-                              className={
-                                playingRole && z.range.start <= shown && shown < z.range.end ? 'hit' : ''
-                              }
-                            >
-                              {[...text].slice(z.start, z.end).join('')}{' '}
-                            </span>
-                          ))}
-                      </p>
-                    </article>
-                  );
-                })
+                lines
+                  .filter((r) =>
+                    r.role === 'target_full'
+                      ? visible.target
+                      : canRead && (!visible.tap || (r.range.start <= pos && pos < r.range.end)),
+                  )
+                  .map((r) => {
+                    const playingRole =
+                      r.role === currentStep.selector.role &&
+                      (r.role !== 'native_support' || r.kind === value(currentStep.selector));
+                    const text = book.texts[r.textRef]!;
+                    return (
+                      <article key={r.id} className={r.role + ' ' + (playingRole ? 'lit' : '')}>
+                        <small>
+                          {r.role === 'target_full'
+                            ? roles[0]
+                            : r.role === 'native_full'
+                              ? roles[1]
+                              : roles[choices.indexOf(r.kind as (typeof choices)[number])]}{' '}
+                          · {r.language} {r.role === 'native_support' && span(r.range)}
+                        </small>
+                        <p>
+                          {r.spans
+                            .filter(
+                              (z) =>
+                                (!visible.tap || (z.range.start <= pos && pos < z.range.end)) &&
+                                z.range.start < range.end &&
+                                range.start < z.range.end &&
+                                (r.role !== 'native_support' ||
+                                  (z.range.start >= allowed.start && z.range.end <= allowed.end)),
+                            )
+                            .map((z) => (
+                              <span
+                                key={z.id}
+                                className={
+                                  playingRole && z.range.start <= shown && shown < z.range.end ? 'hit' : ''
+                                }
+                              >
+                                {[...text].slice(z.start, z.end).join('')}{' '}
+                              </span>
+                            ))}
+                        </p>
+                      </article>
+                    );
+                  })
               ) : (
                 <p>{t('当前单元无可安全展示的对应内容', 'No safely aligned content for this unit')}</p>
               )}
             </section>
           )}
-          <section className="prefs"><Preferences {...{o,t}}/>
+          <section className="prefs">
+            <Preferences {...{ o, t }} />
             <h2>{t('播放设置', 'Playback settings')}</h2>
+            <label>
+              {t('本机音量', 'Device volume')}
+              <input
+                type="range"
+                min="0"
+                max="1"
+                step=".01"
+                value={o.local.volume}
+                onChange={(e) => o.update({ volume: +e.target.value })}
+              />
+            </label>
             <p>{t('当前设备 · 播放与显示', 'On this device · playback and display')}</p>
             <div className="row">
               <span>{t('外观', 'Appearance')}</span>

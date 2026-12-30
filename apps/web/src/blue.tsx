@@ -1,4 +1,5 @@
-import {Rule,type Options} from './refine.tsx'
+import { cues, floorIndex } from './reference.ts';
+import { Rule, type Options } from './refine.tsx';
 import { useState, useEffect, useRef } from 'react';
 import type { SpeechBook } from '@glottoflux/adapters';
 import type { Controller } from './controller.ts';
@@ -6,7 +7,8 @@ import { builtin } from './modes.ts';
 import { account } from './cloud.ts';
 type T = (z: string, e: string) => string;
 const paths = {
- timer:'M21 13a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M10 1h4 M12 13l3-4',again:'M3 10a9 9 0 1 1 1 8 M3 4v6h6',
+  timer: 'M21 13a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M10 1h4 M12 13l3-4',
+  again: 'M3 10a9 9 0 1 1 1 8 M3 4v6h6',
   home: 'M3 10l9-8 9 8v11h-7v-7h-4v7H3z',
   player: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M10 8l6 4-6 4z',
   library: 'M4 4v16M9 4v16m5-15 6 14',
@@ -150,34 +152,90 @@ export function Favorite({ id, t }: { id: string; t: T }) {
     </button>
   );
 }
-export function sentences(book: SpeechBook, start: number, end: number, role: string) {
-  return book.manifest.representations
-    .filter((r) => r.role === role && r.range.start < end && r.range.end > start)
-    .flatMap((r) =>
-      r.spans
-        .filter(
-          (s) => s.range.start < end && s.range.end > start && s.range.start >= start && s.range.end <= end,
-        )
-        .map((s) => [...book.texts[r.textRef]!].slice(s.start, s.end).join('')),
-    )
-    .join(' ');
+type Reps = SpeechBook['manifest']['representations'];
+function subtitles(rows: Reps) {
+  const list = rows
+    .filter((r) => r.quality === 'reviewed' && r.role !== 'native_support')
+    .sort((a, b) => a.range.start - b.range.start);
+  let hi = 0;
+  const ends = list.map((r) => (hi = Math.max(hi, r.range.end)));
+  return { list, ends };
 }
-type Props = {o:Options;canRead:boolean;visible:{target:boolean;tap:boolean};toggleNative:React.ReactNode; ctrl: Controller; book: SpeechBook; t: T; at: number; jump: (n: number) => void };
-export function Reader({o,canRead,visible,toggleNative, ctrl, book, t, at, jump }: Props) {
- const {local:{view,size,language,spacing:lh,center},update}=o
- const single=view==='focus', continuous=view==='continuous'
- const running=ctrl.focused??ctrl.state.cp
- const slice=running.focus?.job.slice.range
- const [free, scroll] = useState(false),
+const cueText = new WeakMap<Reps, ReturnType<typeof subtitles>>();
+export function sentences(book: SpeechBook, start: number, end: number, role: string) {
+  const rows = book.manifest.representations;
+  let cached = cueText.get(rows);
+  if (!cached) {
+    cached = subtitles(rows);
+    cueText.set(rows, cached);
+  }
+  const out: string[] = [];
+  const { list, ends } = cached;
+  for (let j = start < ends[0]! ? 0 : floorIndex(ends, start) + 1; j < list.length; j++) {
+    const r = list[j]!;
+    if (r.range.start >= end) break;
+    if (r.role !== role || r.range.end <= start) continue;
+    const chars = [...book.texts[r.textRef]!];
+    for (const s of r.spans)
+      if (s.range.start >= start && s.range.end <= end) out.push(chars.slice(s.start, s.end).join(''));
+  }
+  return out.join(' ');
+}
+type Props = {
+  o: Options;
+  canRead: boolean;
+  visible: { target: boolean; tap: boolean };
+  toggleNative: React.ReactNode;
+  ctrl: Controller;
+  book: SpeechBook;
+  t: T;
+  at: number;
+  jump: (n: number) => void;
+};
+export function Reader({ o, canRead, visible, toggleNative, ctrl, book, t, at, jump }: Props) {
+  const {
+    local: { view, size, language, spacing: lh, center },
+    update,
+  } = o;
+  const single = view === 'focus',
+    continuous = view === 'continuous';
+  const running = ctrl.focused ?? ctrl.state.cp;
+  const slice = running.focus?.job.slice.range;
+  const [free, scroll] = useState(false),
     [anchor, pin] = useState(at),
     [choice, choose] = useState<number>();
   const ref = useRef<HTMLDivElement>(null);
-  const ranges = book.manifest.structures.filter((s) => s.kind === 'sentence');
-  const i = ranges.findIndex(
-    (s) => s.range.start <= (free ? anchor : at) && s.range.end > (free ? anchor : at),
-  );
+  const index = cues(book.manifest.structures),
+    ranges = index.sentence.list;
+  const [support, assist] = useState('full');
+  const explain =
+    single && support !== 'full'
+      ? book.manifest.representations.find(
+          (x) =>
+            x.kind === support &&
+            x.role === 'native_support' &&
+            x.quality === 'reviewed' &&
+            x.range.start <= at &&
+            at < x.range.end,
+        )
+      : undefined;
+  const trusted =
+    running.cycle?.frames?.at(-1) ?? running.cycle?.range ?? slice ?? index.sentence.at(at)?.range;
+  const snippet = explain?.spans
+    .filter(
+      (x) =>
+        trusted &&
+        x.range.start >= trusted.start &&
+        x.range.end <= trusted.end &&
+        x.range.start <= at &&
+        at < x.range.end,
+    )
+    .map((x) => [...book.texts[explain.textRef]!].slice(x.start, x.end).join(''))
+    .join(' ');
+
+  const i = Math.max(0, index.sentence.index(free && !single ? anchor : at));
   useEffect(() => {
-    if (!free&&o.local.follow) centerLine();
+    if (!free && (single || o.local.follow)) centerLine();
   }, [free, i, view, size, lh, language]);
   function centerLine() {
     const el = ref.current,
@@ -185,10 +243,12 @@ export function Reader({o,canRead,visible,toggleNative, ctrl, book, t, at, jump 
     if (el && line)
       el.scrollTo({
         top: line.offsetTop - (el.clientHeight - line.offsetHeight) / 2,
-        behavior: o.local.reduced||matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+        behavior:
+          o.local.reduced || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
       });
   }
-  const hold = () => {if(single)return;
+  const hold = () => {
+    if (single) return;
     if (!free) {
       pin(at);
       scroll(true);
@@ -197,20 +257,47 @@ export function Reader({o,canRead,visible,toggleNative, ctrl, book, t, at, jump 
   return (
     <section className="reader">
       <div className="readerTools">
-        <button onClick={() => update({view:continuous?'lyrics':'continuous'})}>
+        <button onClick={() => update({ view: continuous ? 'lyrics' : 'continuous' })}>
           {continuous ? t('沉浸跟读', 'Lyrics') : t('连续阅读', 'Read continuously')}
         </button>
-        <button aria-pressed={single} onClick={()=>{scroll(false);choose(undefined);update({view:single?'lyrics':'focus'})}}>{single?t('沉浸跟读','Lyrics'):t('单句专注','Focus view')}</button>
- <Rule {...{o,t}}/>{toggleNative}
- <select aria-label="Languages"  value={language} onChange={(e) => update({language:e.target.value})}>
+        <button
+          aria-pressed={single}
+          onClick={() => {
+            scroll(false);
+            choose(undefined);
+            update({ view: single ? 'lyrics' : 'focus' });
+          }}
+        >
+          {single ? t('退出专注', 'Exit focus') : t('单句专注', 'Focus view')}
+        </button>
+        <Rule {...{ o, t }} />
+        {toggleNative}
+        {single && canRead && language !== 'target' && (
+          <select aria-label="Native representation" value={support} onChange={(e) => assist(e.target.value)}>
+            {['full', 'simplified', 'summary', 'explanation'].map((v, index) => (
+              <option key={v} value={v}>
+                {
+                  [t('全文', 'Full'), t('简化', 'Simple'), t('概括', 'Summary'), t('讲解', 'Explanation')][
+                    index
+                  ]
+                }
+              </option>
+            ))}
+          </select>
+        )}
+        <select
+          aria-label="Languages"
+          value={language}
+          onChange={(e) => update({ language: e.target.value })}
+        >
           <option value="both">{t('双语', 'Bilingual')}</option>
           <option value="target">{t('目标语', 'Target')}</option>
           <option value="native">{t('母语', 'Native')}</option>
         </select>
-        <button onClick={() => update({size:Math.max(16,size-2)})}>A−</button>
-        <button onClick={() => update({size:Math.min(40,size+2)})}>A+</button>
-        <button onClick={() => update({spacing:lh===1.7?2.2:1.7})}>{t('行距', 'Spacing')}</button>
-        <button onClick={() => update({center:!center})}>{t('对齐', 'Align')}</button>
+        <button onClick={() => update({ size: Math.max(16, size - 2) })}>A−</button>
+        <button onClick={() => update({ size: Math.min(40, size + 2) })}>A+</button>
+        <button onClick={() => update({ spacing: lh === 1.7 ? 2.2 : 1.7 })}>{t('行距', 'Spacing')}</button>
+        <button onClick={() => update({ center: !center })}>{t('对齐', 'Align')}</button>
         {free && (
           <button
             onClick={() => {
@@ -229,28 +316,41 @@ export function Reader({o,canRead,visible,toggleNative, ctrl, book, t, at, jump 
         onWheel={hold}
         onTouchMove={hold}
         onKeyDown={hold}
-        style={{fontFamily:o.local.font,maxWidth:o.local.width,marginInline:"auto", fontSize: single?size+5:size, lineHeight: lh, textAlign: center ? 'center' : 'left' }}
+        style={{
+          fontFamily: o.local.font,
+          maxWidth: o.local.width,
+          marginInline: 'auto',
+          fontSize: single ? size + 5 : size,
+          lineHeight: lh,
+          textAlign: center ? 'center' : 'left',
+        }}
       >
-        {!single&&[-1, 1].map((d) => (
+        {!single &&
+          [-1, 1].map((d) => (
+            <button
+              key={d}
+              className={'pageTurn ' + (d === 1 ? 'bottom' : '')}
+              disabled={d === 1 ? i + 10 >= ranges.length - 1 : i <= 10}
+              onClick={() => {
+                scroll(true);
+                pin(ranges[Math.min(ranges.length - 1, Math.max(0, i + d * 10))]!.range.start);
+                ref.current?.scrollTo(0, 0);
+              }}
+            >
+              {d < 0 ? t('上一页', 'Previous page') : t('下一页', 'Next page')}
+            </button>
+          ))}
+        {single && slice && slice.end > (ranges[i]?.range.end ?? at) && (
+          <small>{t('当前音频覆盖多句，按整段展示', 'Multi-sentence audio · showing range')}</small>
+        )}
+        {(single
+          ? slice && slice.end > (ranges[i]?.range.end ?? at)
+            ? [{ range: slice }]
+            : ranges.slice(i, i + 1)
+          : ranges.slice(Math.max(0, i - 10), i + 11)
+        ).map(({ range: r }) => (
           <button
-            key={d}
-            className={'pageTurn ' + (d === 1 ? 'bottom' : '')}
-            disabled={d === 1 ? i + 10 >= ranges.length - 1 : i <= 10}
-            onClick={() => {
-              scroll(true);
-              pin(ranges[Math.min(ranges.length - 1, Math.max(0, i + d * 10))]!.range.start);
-              ref.current?.scrollTo(0, 0);
-            }}
-          >
-            {d < 0 ? t('上一页', 'Previous page') : t('下一页', 'Next page')}
-          </button>
-        ))}
-        {single&&slice&&slice.end>(ranges[i]?.range.end??at)&&<small>{t('当前音频覆盖多句，按整段展示','Multi-sentence audio · showing range')}</small>}
- {(single?(slice&&slice.end>(ranges[i]?.range.end??at)?[{range:slice}]:ranges.slice(i,i+1)):ranges.slice(Math.max(0,i-10),i+11)).map(({ range: r }) => (
-          <button
-            data-paragraph={book.manifest.structures.some(
-              (x) => x.kind === 'paragraph' && x.range.start === r.start,
-            )}
+            data-paragraph={index.paragraph.at(r.start)?.range.start === r.start}
             className={r.start <= at && at < r.end ? 'current' : ''}
             key={r.start}
             onClick={() => {
@@ -258,15 +358,56 @@ export function Reader({o,canRead,visible,toggleNative, ctrl, book, t, at, jump 
               choose(r.start);
             }}
           >
-            {visible.target&&language !== 'native' && sentences(book, r.start, r.end, 'target_full')}
-            {canRead&&(!visible.tap||r.start<=at&&at<r.end)&&language !== 'target' && <small>{sentences(book, r.start, r.end, 'native_full')||t('暂无母语内容','No native text')}</small>}
+            {visible.target &&
+              language !== 'native' &&
+              (single &&
+              slice &&
+              slice.start >= r.start &&
+              slice.end <= r.end &&
+              (slice.start > r.start || slice.end < r.end) &&
+              sentences(book, r.start, r.end, 'target_full') ===
+                [
+                  sentences(book, r.start, slice.start, 'target_full'),
+                  sentences(book, slice.start, slice.end, 'target_full'),
+                  sentences(book, slice.end, r.end, 'target_full'),
+                ]
+                  .filter(Boolean)
+                  .join(' ') ? (
+                <>
+                  {sentences(book, r.start, slice.start, 'target_full')}{' '}
+                  <mark>{sentences(book, slice.start, slice.end, 'target_full')}</mark>{' '}
+                  {sentences(book, slice.end, r.end, 'target_full')}
+                </>
+              ) : (
+                sentences(book, r.start, r.end, 'target_full')
+              ))}
+            {canRead && (!visible.tap || (r.start <= at && at < r.end)) && language !== 'target' && (
+              <small>
+                {(single && support !== 'full' ? snippet : sentences(book, r.start, r.end, 'native_full')) ||
+                  t('暂无母语内容', 'No native text')}
+              </small>
+            )}
           </button>
         ))}
       </div>
-      {single&&<div className="readerTools"><button disabled={!ranges[i-1]} onClick={()=>jump(ranges[i-1]!.range.start)}>{t('上一句','Previous')}</button>
- <button onClick={()=>void ctrl.focus(ranges[i]?.range.start??at,{...builtin(0),grain:{kind:'sentence'}})}>{t('重听本句','Replay sentence')}</button>
- <button disabled={!ranges[i+1]} onClick={()=>jump(ranges[i+1]!.range.start)}>{t('下一句','Next')}</button></div>}
- {choice !== undefined && (
+      {single && (
+        <div className="readerTools">
+          <button disabled={!ranges[i - 1]} onClick={() => jump(ranges[i - 1]!.range.start)}>
+            {t('上一句', 'Previous')}
+          </button>
+          <button
+            onClick={() =>
+              void ctrl.focus(ranges[i]?.range.start ?? at, { ...builtin(0), grain: { kind: 'sentence' } })
+            }
+          >
+            {t('重听本句', 'Replay sentence')}
+          </button>
+          <button disabled={!ranges[i + 1]} onClick={() => jump(ranges[i + 1]!.range.start)}>
+            {t('下一句', 'Next')}
+          </button>
+        </div>
+      )}
+      {choice !== undefined && (
         <div className="readerTools actionLine">
           {[0, 1].map((k) => (
             <button
