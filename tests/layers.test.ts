@@ -285,3 +285,82 @@ test.each(['target_full', 'native_full', 'explanation'] as const)(
     expect(r.state.cp.cycle).toBeUndefined();
   },
 );
+
+test('E05 E07 E10 E11 E38 parent preview, nested primary, intervening parent replay and outer pending boundary', () => {
+  const q: Policy = {
+    ...example('tntt', [layer(1, 2, 'phrase'), layer(3, 4, 'sentence')]),
+    cycleCount: 2,
+    advancement: { kind: 'explicit', stepId: 's1', allowReduced: false },
+  };
+  let s = reduce(book, initial(book, q, b, randomUUID()), { kind: 'play' }).state;
+  s = reduce(book, s, {
+    kind: 'policy_request',
+    request: {
+      id: randomUUID(),
+      requestSequence: 1,
+      policy: { ...policy, revision: 2 },
+      when: 'now',
+      disposition: 'preserve_pending',
+    },
+  }).state;
+  const order: string[] = [];
+  let count = 0;
+  while (s.cp.pending && order.length < 40) {
+    const job = s.cp.focus!.job,
+      t = token(job),
+      { startMs: fromMs, endMs: toMs } = job.slice;
+    order.push(job.stepId);
+    expect(job.primary).toBe(job.stepId === 's1' && job.cycleIndex === 0);
+    s = reduce(book, s, {
+      kind: 'media',
+      event: { kind: 'started', token: t, sequence: 1, mediaMs: fromMs },
+    }).state;
+    const row = reduce(book, s, {
+      kind: 'media',
+      event: { kind: 'progress', sequence: 2, token: t, fromMs, toMs, effectiveWallMs: toMs - fromMs },
+    });
+    count += row.ledger.length;
+    s = row.state;
+    if (job.stepId === 's0' && !job.cycleIndex) expect(s.cp.storyCursor).toBe(0);
+  }
+  expect(order.join('')).toEqual('s0s0s0s0s1s1s1s1s2s2s2s2s3s3s3s3'.repeat(2));
+  expect(count).toBe(4);
+  expect(s.cp.storyCursor).toBe(4);
+  expect(s.cp.activePolicy.grain.kind).toBe('phrase');
+  expect(s.cp.cycle?.range.start).toBe(4);
+});
+test('E25 chapter duration folds bilingual rates, overrides, and exact intergroup delays', () => {
+  const q: Policy = {
+    ...policy,
+    steps: nested.steps.slice(0, 2),
+    unitGapMs: 470,
+    stepGapMs: 295,
+    repeatGapMs: 170,
+    rates: { default: 1, target: 2, native: 0.5 },
+  };
+  const costs = Array.from({ length: 7 }, (_, i) => {
+    const s = reduce(book, initial(book, policy, b, randomUUID(), i), { kind: 'play' }).state;
+    const slice = s.cp.focus!.job.slice;
+    const m = reduce(book, initial(book, { ...policy, steps: [q.steps[1]!] }, b, randomUUID(), i), {
+      kind: 'play',
+    }).state.cp.focus!.job.slice;
+    const unit = (slice.endMs - slice.startMs) / 2;
+    return { unit, group: unit * 2 + 170 + 295 + (m.endMs - m.startMs) * 2 };
+  });
+  const chapter = costs.reduce((sum, z) => sum + z.group, 0) + 470 * 6;
+  expect(estimate(book, q, 0)).toEqual({ ...costs[0], chapter });
+  expect(estimate({ ...book, assets: [] }, q, 0)).toBeUndefined();
+});
+test('E23 E34 reject crossed frames and mismatched stamp revisions while preserving flat v1', () => {
+  const make = (q: Policy) =>
+    pack(reduce(book, initial(book, q, b, randomUUID()), { kind: 'play' }).state, b, edition, media);
+  const flat = make(policy);
+  expect(flat.schema).toBe(1);
+  expect(resumeStamp(book, flat, b, edition, media, randomUUID()).cp.status).toBe('paused');
+  const x = make(nested);
+  expect(() => checkStamp({ ...x, schema: 1 })).toThrow();
+  x.group!.frames![2]!.end = 2;
+  expect(() => resumeStamp(book, x, b, edition, media, randomUUID())).toThrow('INVALID_FRAME');
+  x.group!.frames![2]!.end = 5;
+  expect(() => checkStamp(x)).toThrow();
+});

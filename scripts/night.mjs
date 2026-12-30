@@ -703,6 +703,27 @@ async function libraryTest() {
   await p.locator('[data-save]').click();
   await idle();
   const id = (await list()).value.items[0].id;
+  await p.locator('.experience').screenshot({ path: 'docs/evidence/ie/create.jpg', quality: 82 });
+  const scoped = async (k) => {
+    const result = p.waitForResponse((r) => r.url().endsWith('/api/setting') && r.status() === 200);
+    await click('Save ' + k);
+    await result;
+    await p.waitForFunction((k) => !document.querySelector('[aria-label="Restore ' + k + '"]').disabled, k);
+  };
+  await scoped('default');
+  const book = await p.evaluate(() =>
+    sessionStorage.getItem('gf-private-' + sessionStorage.getItem('gf-account')),
+  );
+  await set('Quick repeat 1', 3);
+  await scoped(book);
+  await click('Restore default');
+  assert.equal(await button('Quick repeat 1').inputValue(), '1');
+  await click('Restore ' + book);
+  assert.equal(await button('Quick repeat 1').inputValue(), '3');
+  assert(!(await read()).cp.activePolicy.hierarchy);
+  await click('Restore default');
+  log({ levels: 'independent default, book, draft, current' });
+
   await set('Mode name', 'Changed');
   await p.getByText('更新当前模式', { exact: true }).click();
   await idle();
@@ -712,6 +733,7 @@ async function libraryTest() {
   await idle();
   const copy = (await list()).value.items[1].id;
   await panel('modes');
+  await p.locator('.experience').screenshot({ path: 'docs/evidence/ie/management.jpg', quality: 82 });
   const row = p.locator('.entry').filter({ hasText: 'Copy' });
   await row.getByText('↑').click();
   await row.locator('[title]').click();
@@ -736,6 +758,12 @@ async function libraryTest() {
   await p.locator('[data-mode="0"]').waitFor();
   await idle();
   assert.equal((await list()).value.items[0].id, id);
+  log({
+    modeBytes: db
+      .prepare("select length(cast(data as blob)) as bytes from settings where scope='modes'")
+      .get().bytes,
+    modeRows: db.prepare("select count(*) n from settings where scope='modes'").get().n,
+  });
   log({ modes: 'E12–14 edited, copied, sorted, starred, deleted while playing, templates restored' });
 }
 async function day() {
