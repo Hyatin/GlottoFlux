@@ -46,9 +46,12 @@ export type Boundary = Readonly<
 export type MediaAsset = Readonly<{
   id: Id; version: Id; representationId: Id; representationVersion: Id;
   contentVersionId: Id; textDigest: Digest; mediaDigest: Digest; codec: string;
-  durationMs: number; voiceRef: Id; synthesisParamsRef: Id; provenanceRef: Id;
+  durationMs: number; provenanceRef: Id;
   boundaries: readonly Boundary[];
-}>;
+} & (
+  | {origin?: 'synthesized'; voiceRef: Id; synthesisParamsRef: Id}
+  | {origin: 'original'; voiceRef?: never; synthesisParamsRef?: never}
+)>;
 export type LearningContext = Readonly<{
   id: Id; localActorId: Id; bookId: Id; contentVersionId: Id;
   targetTrackVersion: Id; nativeTrackVersion: Id

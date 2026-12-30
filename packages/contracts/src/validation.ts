@@ -335,11 +335,17 @@ export function validateManifest(x:unknown):Result<ContentManifest>{
     unique(reps.map(r=>JSON.stringify([r.id,r.version])),p+'.representations');
     for(const t of tracks)coveringPartition(reps.filter(r=>r.trackVersion===t.version).map(r=>r.range),0,ctx.n,p+'.track.'+t.version);
     const assets=list(o.assets,p+'.assets').map((a,i)=>{
-      const q=p+'.assets.'+i,b=rec(a,q,['id','version','representationId','representationVersion','contentVersionId','textDigest','mediaDigest','codec','durationMs','voiceRef','synthesisParamsRef','provenanceRef','boundaries']);
+      const q=p+'.assets.'+i,b=rec(a,q,['id','version','representationId','representationVersion','contentVersionId','textDigest','mediaDigest','codec','durationMs','origin','voiceRef','synthesisParamsRef','provenanceRef','boundaries']);
       const r=reps.find(r=>r.id===b.representationId&&r.version===b.representationVersion);
       if(!r||b.contentVersionId!==ctx.version||hash(b.textDigest,q+'.textDigest')!==r.digest)fail('ASSET_REPRESENTATION_MISMATCH',q);
       hash(b.mediaDigest,q+'.mediaDigest');const duration=int(b.durationMs,q+'.durationMs',1);
-      for(const k of ['codec','voiceRef','synthesisParamsRef','provenanceRef'])id(b[k],q+'.'+k);
+      for(const k of ['codec','provenanceRef'])id(b[k],q+'.'+k);
+      if(b.origin==='original'){
+        if('voiceRef' in b||'synthesisParamsRef' in b)fail('AMBIGUOUS_MEDIA_ORIGIN',q);
+      }else{
+        if('origin' in b)one(b.origin,['synthesized'],q+'.origin');
+        for(const k of ['voiceRef','synthesisParamsRef'])id(b[k],q+'.'+k);
+      }
       let lastOrdinal=-1,lastTime=-1;
       for(const [j,v] of list(b.boundaries,q+'.boundaries').entries()){
         const bp=q+'.boundaries.'+j,bo=rec(v,bp,['ordinal','status','mediaMs','evidenceRef']);

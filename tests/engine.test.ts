@@ -304,7 +304,7 @@ it('T04 T22 T24 T25 T44 T47 duration deviation, support variants and reordered s
   expect(resolve(book, t.selector, { ...r.range, end: 1 }).kind).toBe('unsafe_boundary');
   expect(resolve(book, t.selector, r.range).kind).toBe('ready');
   const a = run(),
-    d = run(p, 0, { ...b, assets: b.assets.map((x) => ({ ...x, voiceRef: 'alternative' })) });
+    d = run(p, 0, { ...b, assets: b.assets.map((x) => x.origin === 'original' ? x : ({ ...x, voiceRef: 'alternative' })) });
   expect(a.step().ledger).toEqual(d.step().ledger);
 });
 it('T06 T08 T13 T14 T16 T22 T38 cancel from summary, no phantom jobs', () => {
