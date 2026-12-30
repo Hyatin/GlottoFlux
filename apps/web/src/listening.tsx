@@ -1,19 +1,17 @@
-import {toTree,flatten,type Item} from './tree.ts'
-import {Glyph} from './blue.tsx'
-import {due,type Alarm} from './boundary.ts'
+import { toTree, flatten, type Item } from './tree.ts';
+import { Glyph } from './blue.tsx';
+import { due, type Alarm } from './boundary.ts';
 import { useEffect, useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import {
   canonical,
-
   type Policy,
   type Grain,
-
   type Step,
   type SwitchRequest,
   type Selector,
 } from '@glottoflux/contracts';
-import {descend,successor, estimate, preview, partition, effective, compile } from '@glottoflux/core';
+import { descend, successor, estimate, preview, partition, effective, compile } from '@glottoflux/core';
 import type { Controller } from './controller.ts';
 import { builtin, templates, guestItems, useModes } from './modes.ts';
 import { account } from './cloud.ts';
@@ -70,46 +68,223 @@ function GrainPicker({ g, t, set }: { g: Grain; t: T; set: (g: Grain) => void })
 const fmt = (ms?: number) =>
   ms === undefined ? '—' : Math.floor(ms / 60000) + ':' + String(Math.floor(ms / 1000) % 60).padStart(2, '0');
 type Draft = { p: Policy; set: (p: Policy) => void; t: T };
-export function Layers({p,set,t}:Draft){
-const root=toTree(p)
-const save=()=>set(flatten(p,root))
-const wrap=(items:Item[]):Item=>({group:{grain:{kind:'sentence'},cycles:1,lo:0,hi:0},items})
-function clone(n:Item):Item{return 'group'in n?{group:{...n.group},items:n.items.map(clone)}:{...n,id:crypto.randomUUID()}}
-function draw(items:Item[],depth:number,parent?:(n:Item)=>void):React.ReactNode{
-return items.map((n,i)=>{
-const branch='group'in n
-const before=items[i-1]
-function move(d:number){items.splice(i,1);items.splice(i+d,0,n);save()}
-return <div className="twig" key={branch?'g'+i:n.id}>
-{branch&&<b className="branchLabel">{t('每','Each ')}{labels(t)[grains.indexOf(n.group.grain.kind)]} · {n.group.cycles}{t('遍',' plays')}</b>}
-<div className="actions">
-{!branch&&<b>{describe(n,t)} · {n.rate??(n.selector.role==='target_full'?p.rates.target:p.rates.native)}×</b>}
-<button disabled={!i} aria-label="Move branch up" onClick={()=>move(-1)}>↑</button>
-<button disabled={i===items.length-1} aria-label="Move branch down" onClick={()=>move(1)}>↓</button>
-<button onClick={()=>{items.splice(i+1,0,clone(n));save()}}>{t('复制','Copy')}</button>
-{depth<3&&<button onClick={()=>{items[i]=wrap([n]);save()}}>{t('嵌套','Group')}</button>}
-{before&&'group'in before&&<button onClick={()=>{before.items.push(n);items.splice(i,1);save()}}>{t('移入上组','Nest above')}</button>}
-{parent&&<button onClick={()=>{items.splice(i,1);parent(n);save()}}>{t('移出','Outdent')}</button>}
-{branch?<button onClick={()=>{items.splice(i,1,...n.items);save()}}>{t('解组','Ungroup')}</button>:<button aria-pressed={p.advancement.kind==='explicit'&&p.advancement.stepId===n.id} onClick={()=>set({...p,advancement:{kind:'explicit',stepId:n.id,allowReduced:false}})}>{t('以此步骤记录阅读进度','Track progress here')}</button>}
-<button onClick={()=>{items.splice(i,1);save()}}>{t('删除','Remove')}</button>
-</div>
-{branch&&<details open><summary>{t('分组和子步骤','Group and children')}</summary>
-<GrainPicker t={t} g={n.group.grain} set={grain=>{n.group={...n.group,grain};save()}}/>
-<label>{t('整组遍数','Group plays')}<input type="number" min={1} max={100} value={n.group.cycles} onChange={e=>{n.group={...n.group,cycles:+e.target.value};save()}}/></label>
-<details><summary>{t('组内间隔 · 毫秒，留空继承','Group gaps · ms, blank inherits')}</summary>
-{(['repeatGapMs','stepGapMs','cycleGapMs','unitGapMs'] as const).map((key,j)=><label key={key}>{[t('重复','Repeat'),t('步骤','Step'),t('周期','Cycle'),t('单元','Unit')][j]}<input type="number" min={0} value={n.group[key]??''} onChange={e=>{const g={...n.group};if(e.target.value)g[key]=+e.target.value;else delete g[key];n.group=g;save()}}/></label>)}</details>
-{draw(n.items,depth+1,(x:Item)=>items.splice(i+1,0,x))}
-<button onClick={()=>{n.items.push({id:crypto.randomUUID(),selector:choices[0]!,count:1});save()}}>＋ {t('组内步骤','Step inside')}</button>
-</details>}
-</div>})
+export function Layers({ p, set, t }: Draft) {
+  const root = toTree(p);
+  const save = () => {
+    const q = flatten(p, root);
+    if (
+      q.steps.length + (q.hierarchy?.layers.length ?? 0) > 63 ||
+      q.steps.some((_, i) => (q.hierarchy?.layers.filter((x) => x.lo <= i && i < x.hi).length ?? 0) > 3)
+    ) {
+      window.alert(t('最多四层、64 个节点', 'Limit of four levels and 64 nodes'));
+      return;
+    }
+    set(q);
+  };
+  const wrap = (items: Item[]): Item => ({
+    group: { grain: { kind: 'sentence' }, cycles: 1, lo: 0, hi: 0 },
+    items,
+  });
+  function clone(n: Item): Item {
+    return 'group' in n
+      ? { group: { ...n.group }, items: n.items.map(clone) }
+      : { ...n, id: crypto.randomUUID() };
+  }
+  function draw(items: Item[], depth: number, parent?: (n: Item) => void): React.ReactNode {
+    return items.map((n, i) => {
+      const branch = 'group' in n;
+      const before = items[i - 1];
+      function move(d: number) {
+        items.splice(i, 1);
+        items.splice(i + d, 0, n);
+        save();
+      }
+      return (
+        <div className="twig" key={branch ? 'g' + i : n.id}>
+          {branch && (
+            <b className="branchLabel">
+              {t('每', 'Each ')}
+              {labels(t)[grains.indexOf(n.group.grain.kind)]} · {n.group.cycles}
+              {t('遍', ' plays')}
+            </b>
+          )}
+          <details className="branchTools">
+            <summary>
+              {branch
+                ? t('调整分组', 'Arrange group')
+                : describe(n, t) +
+                  ' · ' +
+                  (n.rate ?? (n.selector.role === 'target_full' ? p.rates.target : p.rates.native)) +
+                  '×'}
+            </summary>
+            <div className="actions">
+              <button disabled={!i} aria-label="Move branch up" onClick={() => move(-1)}>
+                ↑
+              </button>
+              <button disabled={i === items.length - 1} aria-label="Move branch down" onClick={() => move(1)}>
+                ↓
+              </button>
+              <button
+                onClick={() => {
+                  items.splice(i + 1, 0, clone(n));
+                  save();
+                }}
+              >
+                {t('复制', 'Copy')}
+              </button>
+              {depth < 3 && (
+                <button
+                  onClick={() => {
+                    items[i] = wrap([n]);
+                    save();
+                  }}
+                >
+                  {t('嵌套', 'Group')}
+                </button>
+              )}
+              {before && 'group' in before && (
+                <button
+                  onClick={() => {
+                    before.items.push(n);
+                    items.splice(i, 1);
+                    save();
+                  }}
+                >
+                  {t('移入上组', 'Nest above')}
+                </button>
+              )}
+              {parent && (
+                <button
+                  onClick={() => {
+                    items.splice(i, 1);
+                    parent(n);
+                    save();
+                  }}
+                >
+                  {t('移出', 'Outdent')}
+                </button>
+              )}
+              {branch ? (
+                <button
+                  onClick={() => {
+                    items.splice(i, 1, ...n.items);
+                    save();
+                  }}
+                >
+                  {t('解组', 'Ungroup')}
+                </button>
+              ) : (
+                <button
+                  aria-pressed={p.advancement.kind === 'explicit' && p.advancement.stepId === n.id}
+                  onClick={() =>
+                    set({ ...p, advancement: { kind: 'explicit', stepId: n.id, allowReduced: false } })
+                  }
+                >
+                  {t('以此步骤记录阅读进度', 'Track progress here')}
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  items.splice(i, 1);
+                  save();
+                }}
+              >
+                {t('删除', 'Remove')}
+              </button>
+            </div>
+          </details>
+          {branch && (
+            <details open>
+              <summary>{t('分组和子步骤', 'Group and children')}</summary>
+              <GrainPicker
+                t={t}
+                g={n.group.grain}
+                set={(grain) => {
+                  n.group = { ...n.group, grain };
+                  save();
+                }}
+              />
+              <label>
+                {t('整组遍数', 'Group plays')}
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={n.group.cycles}
+                  onChange={(e) => {
+                    n.group = { ...n.group, cycles: +e.target.value };
+                    save();
+                  }}
+                />
+              </label>
+              <details>
+                <summary>{t('组内间隔 · 毫秒，留空继承', 'Group gaps · ms, blank inherits')}</summary>
+                {(['repeatGapMs', 'stepGapMs', 'cycleGapMs', 'unitGapMs'] as const).map((key, j) => (
+                  <label key={key}>
+                    {[t('重复', 'Repeat'), t('步骤', 'Step'), t('周期', 'Cycle'), t('单元', 'Unit')][j]}
+                    <input
+                      type="number"
+                      min={0}
+                      value={n.group[key] ?? ''}
+                      onChange={(e) => {
+                        const g = { ...n.group };
+                        if (e.target.value) g[key] = +e.target.value;
+                        else delete g[key];
+                        n.group = g;
+                        save();
+                      }}
+                    />
+                  </label>
+                ))}
+              </details>
+              {draw(n.items, depth + 1, (x: Item) => items.splice(i + 1, 0, x))}
+              <button
+                onClick={() => {
+                  n.items.push({ id: crypto.randomUUID(), selector: choices[0]!, count: 1 });
+                  save();
+                }}
+              >
+                ＋ {t('组内步骤', 'Step inside')}
+              </button>
+            </details>
+          )}
+        </div>
+      );
+    });
+  }
+  return (
+    <div className="layers">
+      <h3>
+        {t('播放顺序', 'Playing order')} · {labels(t)[grains.indexOf(p.grain.kind)]}
+      </h3>
+      {draw(root, 0)}
+      <button
+        disabled={
+          !root.length ||
+          p.hierarchy?.layers.some(
+            (l) => p.hierarchy!.layers.filter((x) => x.lo <= l.lo && l.lo < x.hi).length >= 3,
+          )
+        }
+        onClick={() => set(flatten(p, [wrap(root)]))}
+      >
+        ＋ {t('将以上步骤分组', 'Group all')}
+      </button>
+    </div>
+  );
 }
-return <div className="layers"><h3>{t('播放顺序','Playing order')} · {labels(t)[grains.indexOf(p.grain.kind)]}</h3>
-{draw(root,0)}
-<button disabled={!root.length||p.hierarchy?.layers.some(l=>p.hierarchy!.layers.filter(x=>x.lo<=l.lo&&l.lo<x.hi).length>=3)} onClick={()=>set(flatten(p,[wrap(root)]))}>＋ {t('将以上步骤分组','Group all')}</button></div>
-}
-function describe(s:Step,t:T){
-const k=choices.findIndex(x=>canonical(x)===canonical(s.selector))
-return [t('目标语','Target'),t('母语','Native'),t('简化','Simple'),t('概括','Summary'),t('讲解','Notes')][k]+' ×'+s.count
+function describe(s: Step, t: T) {
+  const k = choices.findIndex((x) => canonical(x) === canonical(s.selector));
+  return (
+    [
+      t('目标语', 'Target'),
+      t('母语', 'Native'),
+      t('简化', 'Simple'),
+      t('概括', 'Summary'),
+      t('讲解', 'Notes'),
+    ][k] +
+    ' ×' +
+    s.count
+  );
 }
 function identity(p: Policy) {
   return canonical({ ...p, revision: 1, id: 'custom' });
@@ -157,27 +332,54 @@ export function Listening({
     [repeat, forever] = useState(false),
     [resume, restore] = useState(false),
     [role, choose] = useState(0);
-  function sample(){
-try{
-compile(p)
-const range=partition(b,at,p.grain)
-let stepIndex=0,frames=descend(b,p,range,0),cycleIndex=0
-const result:string[]=[]
-for(let n=0;n<6;n++){
-const f=frames.at(-1)??range
-const s=p.steps[stepIndex]!
-result.push((f===range?t('整组','Whole'):labels(t)[grains.indexOf(p.hierarchy!.layers.filter(l=>l.lo<=stepIndex&&stepIndex<l.hi).at(-1)!.grain.kind)]+' '+(1+b.structures.filter(r=>r.kind==='sentence'&&r.range.start>=range.start&&r.range.end<=f.start).length))+' · '+describe(s,t))
-const next=successor(b,p,{range,frames,stepIndex,cycleIndex,repeatIndex:s.count-1,sliceIndex:0})
-if(!next)break
-if(next.kind==='cycle'&&!next.d)cycleIndex++
-stepIndex=next.stepIndex;frames=next.frames
-}
-return result.join(' → ')
-}catch{return t('无法预览，请检查分组及本书资源','Check groups and available media')}
-}
+  function sample() {
+    try {
+      compile(p);
+      const range = partition(b, at, p.grain);
+      let stepIndex = 0,
+        frames = descend(b, p, range, 0),
+        cycleIndex = 0;
+      const result: string[] = [];
+      const units = new Map<string, Set<number>>();
+      for (let n = 0; n < 6; n++) {
+        const f = frames.at(-1) ?? range;
+        const s = p.steps[stepIndex]!;
+        let unit = t('整组', 'Whole');
+        if (frames.length) {
+          const grain = p.hierarchy!.layers.filter((l) => l.lo <= stepIndex && stepIndex < l.hi).at(-1)!.grain
+            .kind;
+          const key = frames.length + '-' + grain;
+          const starts = units.get(key) ?? new Set<number>();
+          starts.add(f.start);
+          units.set(key, starts);
+          unit = labels(t)[grains.indexOf(grain)] + ' ' + ([...starts].indexOf(f.start) + 1);
+        }
+        result.push(unit + ' · ' + describe(s, t));
+        const next = successor(b, p, {
+          range,
+          frames,
+          stepIndex,
+          cycleIndex,
+          repeatIndex: s.count - 1,
+          sliceIndex: 0,
+        });
+        if (!next) break;
+        if (next.kind === 'cycle' && !next.d) cycleIndex++;
+        stepIndex = next.stepIndex;
+        frames = next.frames;
+      }
+      return result.join(' → ');
+    } catch {
+      return t('无法预览，请检查分组及本书资源', 'Check groups and available media');
+    }
+  }
   const [minutes, minutesSet] = useState(15),
     [alarm, sleep] = useState<Alarm>();
-  const playing = ctrl.focused ?? c; const loc = playing.focus?.job.slice.range.start ?? Math.min(at, b.content.anchorCount - 1);
+  const playing = ctrl.focused ?? c;
+  const loc =
+    playing.focus?.job.slice.range.start ??
+    playing.cycle?.range.start ??
+    Math.min(at, b.content.anchorCount - 1);
   const start = (k: string) =>
     b.structures.find((x) => x.kind === k && x.range.start <= loc && loc < x.range.end)?.range.start;
   const modes = useMemo(
@@ -188,10 +390,9 @@ return result.join(' → ')
     [library, t],
   );
   const label = (q: Policy) =>
-    modes.find((x) => identity(x.policy) === identity(q))?.name ??
-    t('自定义 / 临时调整', 'Custom / adjusted');
-  const active = estimate(b, c.activePolicy, at, c),
-    draft = estimate(b, p, at);
+    modes.find((x) => identity(x.policy) === identity(q))?.name ?? t('自定义收听', 'Custom listening');
+  const active = useMemo(() => estimate(b, c.activePolicy, at, c), [b, c, at]);
+  const draft = useMemo(() => estimate(b, p, at), [b, p, at]);
   const [inspect, scope] = useState('sentence');
   function apply(q: Policy) {
     try {
@@ -208,12 +409,11 @@ return result.join(' → ')
       }
       set(q);
       commit(q, later);
-      if(location.hash==='#modes')location.hash='player';
       show('');
-      if(location.hash==='#modes')location.hash='player'
+      if (location.hash === '#modes') location.hash = 'player';
       note('');
     } catch {
-      note(t('请检查层级和主步骤', 'Check layers and primary step'));
+      note(t('请检查分组和记录进度的步骤', 'Check groups and the progress step'));
     }
   }
   function save(overwrite: boolean) {
@@ -238,7 +438,7 @@ return result.join(' → ')
         if (!r.ok) note(t('无法试听', 'Preview unavailable'));
       });
       show('');
-      if(location.hash==='#modes')location.hash='player'
+      if (location.hash === '#modes') location.hash = 'player';
       note('');
     } catch {
       note(t('此范围没有可靠的对应资源', 'No reliable media for this range'));
@@ -269,10 +469,11 @@ return result.join(' → ')
     let fired = false;
     const check = () => {
       if (fired) return;
-      if(due(alarm,ctrl.state.cp,ctrl.focused,Date.now())){
-fired = true;
+      if (due(alarm, ctrl.state.cp, ctrl.focused, Date.now())) {
+        fired = true;
         sleep(undefined);
-        if(ctrl.reviewing) void ctrl.endFocus(false);else void ctrl.pause();
+        if (ctrl.reviewing) void ctrl.endFocus(false);
+        else void ctrl.pause();
       }
     };
     const timer = window.setInterval(check, 250);
@@ -284,12 +485,33 @@ fired = true;
       document.removeEventListener('visibilitychange', check);
     };
   }, [ctrl, alarm]);
-  useEffect(()=>{const route=()=>show(location.hash==='#modes'?'modes':'');route();window.addEventListener('hashchange',route);return()=>window.removeEventListener('hashchange',route)},[])
-  useEffect(()=>{if(!panel)return;const close=(e:KeyboardEvent)=>{if(e.key==='Escape'){show('');if(location.hash==='#modes')location.hash='player'}};document.addEventListener('keydown',close);return()=>document.removeEventListener('keydown',close)},[panel])
+  useEffect(() => {
+    const route = () => show(location.hash === '#modes' ? 'modes' : '');
+    route();
+    window.addEventListener('hashchange', route);
+    return () => window.removeEventListener('hashchange', route);
+  }, []);
+  useEffect(() => {
+    if (!panel) return;
+    const close = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        show('');
+        if (location.hash === '#modes') location.hash = 'player';
+      }
+    };
+    document.addEventListener('keydown', close);
+    return () => document.removeEventListener('keydown', close);
+  }, [panel]);
+  useEffect(() => {
+    if (!panel) return;
+    const close = document.querySelector<HTMLButtonElement>('.drawer>button');
+    close?.focus({ preventScroll: true });
+  }, [panel]);
   if (!slot) return null;
   const edit = () => {
     show('');
-    location.hash='editor';document.getElementById('plan')?.focus();
+    location.hash = 'editor';
+    document.getElementById('plan')?.focus();
     document.getElementById('plan')?.scrollIntoView();
   };
   const tab = (v: string, s: string) => (
@@ -298,433 +520,517 @@ fired = true;
       data-panel={v}
       onClick={() => {
         note('');
-        show(panel === v ? '' : v);
+        show(panel === v ? (location.hash === '#modes' ? 'modes' : '') : v);
       }}
     >
       {s}
     </button>
   );
   const pending = ctrl.returning ?? c.pending;
-  return <>{location.hash==='#editor'&&<div className="sample"><b>{t('播放预览 · 前六步','Up next · first six')} · {fmt(draft?.group)}</b><p>{sample()}</p><button data-audition onClick={()=>focus(p,loc,false)}>{t('试听一组','Preview group')}</button><button onClick={()=>show('quick')}>{t('保存为模式','Save mode')}</button></div>}
-{createPortal(
-    <div className="experience">
-      <div className="ribbon">
-        <strong>{label(c.activePolicy)}</strong>{' '}
-        {t('预计剩余 · 单元 / 组 / 章', 'Remaining · unit / group / chapter')} {fmt(active?.unit)} /{' '}
-        {fmt(active?.group)} / {fmt(active?.chapter)}
-        {!active?.chapter && t(' · — 暂不可估', ' · — unavailable')}
-      </div>
-      {pending && (
-        <div role="status">
-          {t('待生效', 'Pending')} · {label(pending.policy)} ·{' '}
-          {ctrl.returning
-            ? t('退出精听后', 'On return')
-            : effective(pending) === 'next_cycle'
-              ? t('外层组全部完成后', 'After outer group')
-              : t('当前片段后', 'After segment')}{' '}
-          {ctrl.returning ? (
-            <button onClick={() => ctrl.cancelReturn()}>{t('取消', 'Cancel')}</button>
-          ) : (
-            <button onClick={() => ctrl.cancelPending(pending.id)}>{t('取消', 'Cancel')}</button>
-          )}
+  return (
+    <>
+      {location.hash === '#editor' && (
+        <div className="sample">
+          <b>
+            {t('播放预览 · 前六步', 'Up next · first six')} · {fmt(draft?.group)}
+          </b>
+          <p>{sample()}</p>
+          <button data-audition onClick={() => focus(p, loc, false)}>
+            {t('试听一组', 'Preview group')}
+          </button>
+          <button onClick={() => show('quick')}>{t('保存为模式', 'Save mode')}</button>
         </div>
       )}
-      {ctrl.reviewing && (
-        <div className="ribbon">
-          {ctrl.looping ? t('持续循环 ∞', 'Loop ∞') : t('临时精听', 'Focused listening')} ·{' '}
-          {ctrl.focused?.focus?.job.rate}×
-          <button data-hold onClick={() => ctrl.holdFocus()}>
-            {ctrl.focused?.status === 'paused' ? t('继续精听', 'Resume focus') : t('暂停精听', 'Pause focus')}
-          </button>
-          <button data-exit onClick={() => ctrl.endFocus(true)}>
-            {t('退出精听', 'Exit focus')}
-          </button>
-          <button
-            onClick={() => {
-              const a = ctrl.focused?.journeyStart;
-              if (a !== undefined && confirm(t('从这里改变主线？', 'Move story here?')))
-                void ctrl.endFocus().then(() => jump(a));
-            }}
-          >
-            {t('从此处继续', 'Move story here')}
-          </button>
-        </div>
-      )}
-      {tab('modes', t('收听模式', 'Listening modes'))}
-      {tab('quick', t('快速调整', 'Quick edit'))}
-      {tab('focus', t('精听', 'Focus'))}
-      <button data-again onClick={() => hear('unit')}>
-        {t('再听', 'Again')}
-      </button>
-      <button onClick={() => hear('sentence', 1)}>{t('母语全文', 'Native full')}</button>
-      {tab('sleep', alarm?.label ?? t('定时', 'Sleep'))}
-      {library.stars
-        .map((k) => modes.find((m) => m.id === k))
-        .map(
-          (m) =>
-            m && (
-              <button key={m.id} onClick={() => apply(m.policy)}>
-                ★ {m.name}
-              </button>
-            ),
-        )}
-      {panel && (
-        <div className="drawer">
-          <button style={{ float: 'right' }} onClick={() => {show('');if(location.hash==='#modes')location.hash='player'}}>
-            × {t('关闭', 'Close')}
-          </button>
-          {panel === 'modes' && (
-            <>
-              <h3>{t('收听模式 · 本章预计用时', 'Listening modes · chapter time')}</h3>
-              {modes
-                .filter((m) => !library.hidden.includes(+m.id))
-                .map((m, i) => {
-                  const star = library.stars.includes(m.id),
-                    custom = m.id.length > 1;
-                  return (
-                    <div className="entry" key={m.id}>
-                      <button data-mode={m.id} onClick={() => apply(m.policy)}>
-                        <Glyph k={(['player','lyrics','focus','editor','library','heart','modes','moon'] as const)[Number(m.id)]??'focus'}/><strong>{m.name} {identity(c.activePolicy)===identity(m.policy)?'✓':''}</strong><small>{labels(t)[grains.indexOf(m.policy.grain.kind)]} · {m.policy.steps.map(s=>describe(s,t)).join(' → ')} · {t('本章','Chapter')} {fmt(estimate(b,m.policy,at)?.chapter)}</small>
-                      </button>
-                      <button
-                        aria-pressed={star}
-                        title={t('收藏', 'Favorite')}
-                        onClick={() =>
-                          update({
-                            ...library,
-                            stars: star ? library.stars.filter((k) => k !== m.id) : [...library.stars, m.id],
-                          })
-                        }
-                      >
-                        {star ? '★' : '☆'}
-                      </button>
-                      <button
-                        data-edit={m.id}
-                        onClick={() => {
-                          select(m.id);
-                          rename(m.name);
-                          set(m.policy);
-                          show('quick');
-                        }}
-                      >
-                        {t('编辑 / 复制', 'Edit / copy')}
-                      </button>
-                      {custom && i > 0 && (
-                        <button
-                          onClick={() => {
-                            const items = library.items.slice();
-                            items.splice(i, 1);
-                            items.splice(i - 1, 0, m);
-                            update({ ...library, items });
-                          }}
-                        >
-                          ↑
-                        </button>
-                      )}
-                      <button
-                        onClick={() => {
-                          if (custom && !confirm(t('删除此模式？', 'Delete mode?'))) return;
-                          update({
-                            ...library,
-                            items: library.items.filter((x) => x !== m),
-                            stars: library.stars.filter((x) => x !== m.id),
-                            hidden: custom ? library.hidden : [...library.hidden, +m.id],
-                          });
-                        }}
-                      >
-                        {custom ? t('删除', 'Delete') : t('隐藏', 'Hide')}
-                      </button>
-                    </div>
-                  );
-                })}
-              <button onClick={() => update({ ...library, hidden: [] })}>
-                {t('恢复内置模板', 'Restore templates')}
-              </button>
-              {account && (
-                <>
-                  <button
-                    onClick={() => {
-                      if (confirm(t('迁入本机游客模式及名称？', 'Import guest modes including names?')))
-                        update({
-                          ...library,
-                          items: [
-                            ...library.items,
-                            ...guestItems().filter((x) => !library.items.some((y) => x.id === y.id)),
-                          ],
-                        });
-                    }}
-                  >
-                    {t('迁入游客模式', 'Import guest modes')}
-                  </button>
-                  <button
-                    onClick={() => {
-                      if (!dirty || confirm(t('放弃本机未同步模式修改？', 'Discard unsynced mode changes?')))
-                        void reload();
-                    }}
-                  >
-                    {t('读取云端版本', 'Reload remote')}
-                  </button>
-                </>
-              )}
-            </>
-          )}
-          {panel === 'quick' && (
-            <>
-              <h3>
-                {t('外层组 · 本次草稿', 'Outer group · draft')} {fmt(draft?.group)}
-              </h3>
-              <GrainPicker t={t} g={p.grain} set={(grain) => set({ ...p, grain })} />
-              {(['target', 'native'] as const).map((k) => (
-                <label key={k}>
-                  {k === 'target' ? t('目标语', 'Target') : t('母语', 'Native')} ×
-                  <input
-                    type="number"
-                    min={0.5}
-                    max={2.5}
-                    step={0.05}
-                    value={p.rates[k]}
-                    onChange={(e) => set({ ...p, rates: { ...p.rates, [k]: +e.target.value } })}
-                  />
-                </label>
-              ))}
-              <label>
-                {t('组重复', 'Cycles')}
-                <input
-                  type="number"
-                  value={p.cycleCount}
-                  onChange={(e) => set({ ...p, cycleCount: +e.target.value })}
-                />
-              </label>
-              <label>
-                {t('默认步骤间隔', 'Default step gap')} ms
-                <input
-                  type="number"
-                  value={p.stepGapMs}
-                  onChange={(e) => set({ ...p, stepGapMs: +e.target.value })}
-                />
-              </label>
-              <p>{t('按步骤调整，位置所属层级保持不变', 'Steps · each slot keeps its layer')}</p>
-              {p.steps.map((s, i) => (
-                <div key={s.id}>
-                  <label>
-                    {i + 1} ·{' '}
-                    {s.selector.role === 'native_support'
-                      ? s.selector.supportKind
-                      : s.selector.role === 'target_full'
-                        ? t('目标语', 'Target')
-                        : t('母语', 'Native')}{' '}
-                    ×
-                    <input
-                      type="number"
-                      aria-label={'Quick repeat ' + (i + 1)}
-                      min={1}
-                      max={100}
-                      value={s.count}
-                      onChange={(e) =>
-                        set({
-                          ...p,
-                          steps: p.steps.map((z) => (z === s ? { ...z, count: +e.target.value } : z)),
-                        })
-                      }
-                    />
-                  </label>
-                  <button
-                    disabled={!i}
-                    onClick={() => {
-                      const steps = p.steps.slice();
-                      steps.splice(i, 1);
-                      steps.splice(i - 1, 0, s);
-                      set({ ...p, steps });
-                    }}
-                  >
-                    ↑ {t('上移', 'Move')}
-                  </button>
-                </div>
-              ))}
-              <Layers {...{ p, set, t }} />
-              <button onClick={edit}>{t('调整顺序、语速和步骤', 'Order, speed & steps')}</button>
-              <button data-preview onClick={() => focus(p, loc, false)}>
-                {t('试听一组', 'Preview group')}
-              </button>
-              <button
-                onClick={() => {
-                  set(c.activePolicy);
-                  select('');
-                  rename('');
-                }}
-              >
-                {t('取消修改', 'Reset draft')}
-              </button>
-              <button data-use onClick={() => apply(p)}>
-                {t('仅本次应用', 'Apply once')}
-              </button>
-              <p>
-                {account
-                  ? t('名称和配置将同步到账户', 'Name and configuration sync to account')
-                  : t('仅存本机', 'Local only')}
-              </p>
-              <input
-                aria-label="Mode name"
-                maxLength={40}
-                placeholder={t('模式名称', 'Mode name')}
-                value={name}
-                onChange={(e) => rename(e.target.value)}
-              />
-              <button data-save onClick={() => save(false)}>
-                {t('另存为', 'Save as')}
-              </button>
-              {library.items.some((m) => m.id === id) && (
-                <button onClick={() => save(true)}>{t('更新当前模式', 'Update mode')}</button>
-              )}
-            </>
-          )}
-          {['quick', 'modes'].includes(panel) && (
-            <div>
-              <select
-                aria-label="Mode timing"
-                disabled={keep}
-                value={keep ? 'next_cycle' : when}
-                onChange={(e) => changeTime(e.target.value as SwitchRequest['when'])}
-              >
-                <option value="now">{t('立即', 'Now')}</option>
-                <option value="next_anchor">{t('当前片段后', 'After segment')}</option>
-                <option value="next_cycle">{t('外层组后', 'After outer group')}</option>
-              </select>
-              <label>
-                <input type="checkbox" checked={keep} onChange={(e) => timing(e.target.checked)} />
-                {t('完成剩余复听', 'Finish remaining repeats')}
-              </label>
-              {ctrl.reviewing && (
-                <label>
-                  <input type="checkbox" checked={later} onChange={(e) => defer(e.target.checked)} />
-                  {t('返回后应用', 'Apply on return')}
-                </label>
+      {createPortal(
+        <div className="experience">
+          <div className="ribbon">
+            <strong>{label(c.activePolicy)}</strong>{' '}
+            {t('预计剩余 · 单元 / 组 / 章', 'Remaining · unit / group / chapter')} {fmt(active?.unit)} /{' '}
+            {fmt(active?.group)} / {fmt(active?.chapter)}
+            {!active?.chapter && t(' · — 暂不可估', ' · — unavailable')}
+          </div>
+          {pending && (
+            <div role="status">
+              {t('待生效', 'Pending')} · {label(pending.policy)} ·{' '}
+              {ctrl.returning
+                ? t('退出精听后', 'On return')
+                : effective(pending) === 'next_cycle'
+                  ? t('外层组全部完成后', 'After outer group')
+                  : t('当前片段后', 'After segment')}{' '}
+              {ctrl.returning ? (
+                <button onClick={() => ctrl.cancelReturn()}>{t('取消', 'Cancel')}</button>
+              ) : (
+                <button onClick={() => ctrl.cancelPending(pending.id)}>{t('取消', 'Cancel')}</button>
               )}
             </div>
           )}
-          {panel === 'focus' && (
-            <>
-              <h3>{t('临时精听', 'Focused listening')}</h3>
-              <select aria-label="Focus role" value={role} onChange={(e) => choose(+e.target.value)}>
-                {[
-                  t('目标语', 'Target'),
-                  t('母语全文', 'Native full'),
-                  t('简化', 'Simplified'),
-                  t('概括', 'Summary'),
-                  t('讲解', 'Explanation'),
-                ].map((x, i) => (
-                  <option key={x} value={i}>
-                    {x}
-                  </option>
-                ))}
-              </select>
-              <label>
-                ×{' '}
-                <input
-                  type="number"
-                  min={0.5}
-                  step={0.05}
-                  max={2.5}
-                  value={speed}
-                  onChange={(e) => rate(+e.target.value)}
-                />
-              </label>
-              <label>
-                {t('重复', 'Repeats')}
-                <input
-                  type="number"
-                  min={1}
-                  max={100}
-                  value={loops}
-                  onChange={(e) => times(+e.target.value)}
-                />
-              </label>
-              <label>
-                <input type="checkbox" checked={repeat} onChange={(e) => forever(e.target.checked)} />
-                {t('持续循环 ∞', 'Loop ∞')}
-              </label>
-              <label>
-                <input type="checkbox" checked={resume} onChange={(e) => restore(e.target.checked)} />
-                {t('若主线原本播放则自动继续', 'Resume if previously playing')}
-              </label>
-              <select aria-label="Focus range" value={inspect} onChange={(e) => scope(e.target.value)}>
-                {['previous', 'phrase', 'sentence', 'paragraph', 'unit'].map((k, i) => (
-                  <option key={k} value={k}>
-                    {
-                      [
-                        t('上一句', 'Previous sentence'),
-                        t('当前意群', 'Phrase'),
-                        t('当前句', 'Sentence'),
-                        t('当前段', 'Paragraph'),
-                        t('当前单元', 'Unit'),
-                      ][i]
-                    }
-                  </option>
-                ))}
-              </select>
-              <button data-hear onClick={() => hear(inspect)}>
-                {t('开始精听', 'Start focus')}
+          {ctrl.reviewing && (
+            <div className="ribbon">
+              {ctrl.looping ? t('持续循环 ∞', 'Loop ∞') : t('临时精听', 'Focused listening')} ·{' '}
+              {ctrl.focused?.focus?.job.rate}×
+              <button data-hold onClick={() => ctrl.holdFocus()}>
+                {ctrl.focused?.status === 'paused'
+                  ? t('继续精听', 'Resume focus')
+                  : t('暂停精听', 'Pause focus')}
               </button>
-            </>
+              <button data-exit onClick={() => ctrl.endFocus(true)}>
+                {t('退出精听', 'Exit focus')}
+              </button>
+              <button
+                onClick={() => {
+                  const a = ctrl.focused?.journeyStart;
+                  if (a !== undefined && confirm(t('从这里改变主线？', 'Move story here?')))
+                    void ctrl.endFocus().then(() => jump(a));
+                }}
+              >
+                {t('从此处继续', 'Move story here')}
+              </button>
+            </div>
           )}
-          {panel === 'sleep' && (
-            <>
-              <h3>{t('睡眠定时 · 暂停也计时', 'Sleep · includes pauses')}</h3>
-              {[10, 15, 30, 45, 60, minutes].map((n, i) => (
-                <button
-                  key={i}
-                  disabled={n <= 0 || n > 1440}
-                  onClick={() => {
-                    sleep({ deadline: Date.now() + n * 60000, label: n + ' min' });
-                    show('');
-                  }}
-                >
-                  {i === 5 ? t('自定义', 'Custom') : ''} {n} min
-                </button>
-              ))}
-              <input
-                aria-label="Sleep minutes"
-                type="number"
-                min={0.01}
-                max={1440}
-                step="any"
-                value={minutes}
-                onChange={(e) => minutesSet(+e.target.value)}
-              />
-              {['sentence', 'group', 'chapter'].map((k, i) => {
-                const label = [t('句末', 'Sentence end'), t('组末', 'Group end'), t('章末', 'Chapter end')][
-                  i
-                ]!;
-                return (
+          {tab('modes', t('收听模式', 'Listening modes'))}
+          {tab('quick', t('快速调整', 'Quick edit'))}
+          {tab('focus', t('精听', 'Focus'))}
+          <button data-again onClick={() => hear('unit')}>
+            {t('再听', 'Again')}
+          </button>
+          <button onClick={() => hear('sentence', 1)}>{t('母语全文', 'Native full')}</button>
+          {tab('sleep', alarm?.label ?? t('定时', 'Sleep'))}
+          {library.stars
+            .map((k) => modes.find((m) => m.id === k))
+            .map(
+              (m) =>
+                m && (
+                  <button key={m.id} onClick={() => apply(m.policy)}>
+                    ★ {m.name}
+                  </button>
+                ),
+            )}
+          {panel && (
+            <div
+              className="drawer"
+              data-open={panel}
+              role="region"
+              aria-label={t('收听选项', 'Listening options')}
+            >
+              {(status || hint) && <p className="message">{hint || status}</p>}
+              <button
+                style={{ float: 'right' }}
+                onClick={() => {
+                  show('');
+                  if (location.hash === '#modes') location.hash = 'player';
+                  else if (!location.hash || location.hash === '#player') window.scrollTo(0, 0);
+                }}
+              >
+                × {t('关闭', 'Close')}
+              </button>
+              {panel === 'modes' && (
+                <>
+                  <h3>{t('收听模式', 'Listening modes')}</h3>
+                  {modes
+                    .filter((m) => !library.hidden.includes(+m.id))
+                    .map((m, i) => {
+                      const star = library.stars.includes(m.id),
+                        custom = m.id.length > 1;
+                      return (
+                        <div className="entry" key={m.id}>
+                          <button data-mode={m.id} onClick={() => apply(m.policy)}>
+                            <Glyph
+                              k={
+                                (
+                                  [
+                                    'player',
+                                    'lyrics',
+                                    'focus',
+                                    'editor',
+                                    'library',
+                                    'heart',
+                                    'modes',
+                                    'moon',
+                                  ] as const
+                                )[Number(m.id)] ?? 'focus'
+                              }
+                            />
+                            <strong>
+                              {m.name} {identity(c.activePolicy) === identity(m.policy) ? '✓' : ''}
+                            </strong>
+                            <small>
+                              {labels(t)[grains.indexOf(m.policy.grain.kind)]} ·{' '}
+                              {m.policy.steps.map((s) => describe(s, t)).join(' → ')} · {t('本章', 'Chapter')}{' '}
+                              {fmt(estimate(b, m.policy, at)?.chapter)}
+                            </small>
+                          </button>
+                          <button
+                            aria-pressed={star}
+                            title={t('收藏', 'Favorite')}
+                            onClick={() =>
+                              update({
+                                ...library,
+                                stars: star
+                                  ? library.stars.filter((k) => k !== m.id)
+                                  : [...library.stars, m.id],
+                              })
+                            }
+                          >
+                            {star ? '★' : '☆'}
+                          </button>
+                          <button
+                            data-edit={m.id}
+                            onClick={() => {
+                              select(m.id);
+                              rename(m.name);
+                              set(m.policy);
+                              show('quick');
+                            }}
+                          >
+                            {t('编辑 / 复制', 'Edit / copy')}
+                          </button>
+                          {custom && i > 0 && (
+                            <button
+                              onClick={() => {
+                                const items = library.items.slice();
+                                items.splice(i, 1);
+                                items.splice(i - 1, 0, m);
+                                update({ ...library, items });
+                              }}
+                            >
+                              ↑
+                            </button>
+                          )}
+                          <button
+                            onClick={() => {
+                              if (custom && !confirm(t('删除此模式？', 'Delete mode?'))) return;
+                              update({
+                                ...library,
+                                items: library.items.filter((x) => x !== m),
+                                stars: library.stars.filter((x) => x !== m.id),
+                                hidden: custom ? library.hidden : [...library.hidden, +m.id],
+                              });
+                            }}
+                          >
+                            {custom ? t('删除', 'Delete') : t('隐藏', 'Hide')}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  <button onClick={() => update({ ...library, hidden: [] })}>
+                    {t('恢复内置模板', 'Restore templates')}
+                  </button>
+                  {account && (
+                    <>
+                      <button
+                        onClick={() => {
+                          if (confirm(t('迁入本机游客模式及名称？', 'Import guest modes including names?')))
+                            update({
+                              ...library,
+                              items: [
+                                ...library.items,
+                                ...guestItems().filter((x) => !library.items.some((y) => x.id === y.id)),
+                              ],
+                            });
+                        }}
+                      >
+                        {t('迁入游客模式', 'Import guest modes')}
+                      </button>
+                      <button
+                        onClick={() => {
+                          if (
+                            !dirty ||
+                            confirm(t('放弃本机未同步模式修改？', 'Discard unsynced mode changes?'))
+                          )
+                            void reload();
+                        }}
+                      >
+                        {t('读取云端版本', 'Reload remote')}
+                      </button>
+                    </>
+                  )}
+                </>
+              )}
+              {panel === 'quick' && (
+                <>
+                  <h3>
+                    {t('外层组 · 本次草稿', 'Outer group · draft')} {fmt(draft?.group)}
+                  </h3>
+                  <GrainPicker t={t} g={p.grain} set={(grain) => set({ ...p, grain })} />
+                  {(['target', 'native'] as const).map((k) => (
+                    <label key={k}>
+                      {k === 'target' ? t('目标语', 'Target') : t('母语', 'Native')} ×
+                      <input
+                        type="number"
+                        min={0.5}
+                        max={2.5}
+                        step={0.05}
+                        value={p.rates[k]}
+                        onChange={(e) => set({ ...p, rates: { ...p.rates, [k]: +e.target.value } })}
+                      />
+                    </label>
+                  ))}
+                  <label>
+                    {t('组重复', 'Cycles')}
+                    <input
+                      type="number"
+                      value={p.cycleCount}
+                      onChange={(e) => set({ ...p, cycleCount: +e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    {t('默认步骤间隔', 'Default step gap')} ms
+                    <input
+                      type="number"
+                      value={p.stepGapMs}
+                      onChange={(e) => set({ ...p, stepGapMs: +e.target.value })}
+                    />
+                  </label>
+                  <p>{t('按步骤调整，位置所属层级保持不变', 'Steps · each slot keeps its layer')}</p>
+                  {p.steps.map((s, i) => (
+                    <div key={s.id}>
+                      <label>
+                        {i + 1} ·{' '}
+                        {s.selector.role === 'native_support'
+                          ? s.selector.supportKind
+                          : s.selector.role === 'target_full'
+                            ? t('目标语', 'Target')
+                            : t('母语', 'Native')}{' '}
+                        ×
+                        <input
+                          type="number"
+                          aria-label={'Quick repeat ' + (i + 1)}
+                          min={1}
+                          max={100}
+                          value={s.count}
+                          onChange={(e) =>
+                            set({
+                              ...p,
+                              steps: p.steps.map((z) => (z === s ? { ...z, count: +e.target.value } : z)),
+                            })
+                          }
+                        />
+                      </label>
+                      <button
+                        disabled={!i}
+                        onClick={() => {
+                          const steps = p.steps.slice();
+                          steps.splice(i, 1);
+                          steps.splice(i - 1, 0, s);
+                          set({ ...p, steps });
+                        }}
+                      >
+                        ↑ {t('上移', 'Move')}
+                      </button>
+                    </div>
+                  ))}
+                  <details className="advanced">
+                    <summary>{t('查看分组与播放顺序', 'Show groups and order')}</summary>
+                    <Layers {...{ p, set, t }} />
+                  </details>
+                  <button onClick={edit}>{t('调整顺序、语速和步骤', 'Order, speed & steps')}</button>
+                  <button data-preview onClick={() => focus(p, loc, false)}>
+                    {t('试听一组', 'Preview group')}
+                  </button>
                   <button
-                    key={k}
                     onClick={() => {
-                      sleep({
-                        label,
-                        review:ctrl.reviewing,run:playing.runId,group: i === 1,
-                        edge:
-                          i === 1 && playing.cycle
-                            ? playing.cycle.range.end
-                            : partition(b, loc, i === 1 ? playing.activePolicy.grain : grain(k)).end,
-                      });
-                      show('');
+                      set(c.activePolicy);
+                      select('');
+                      rename('');
                     }}
                   >
-                    {label}
+                    {t('取消修改', 'Reset draft')}
                   </button>
-                );
-              })}
-              <button onClick={() => sleep(undefined)}>{t('取消定时', 'Cancel timer')}</button>
-            </>
+                  <button data-use onClick={() => apply(p)}>
+                    {t('仅本次应用', 'Apply once')}
+                  </button>
+                  <p>
+                    {account
+                      ? t('名称和配置将同步到账户', 'Name and configuration sync to account')
+                      : t('仅存本机', 'Local only')}
+                  </p>
+                  <input
+                    aria-label="Mode name"
+                    maxLength={40}
+                    placeholder={t('模式名称', 'Mode name')}
+                    value={name}
+                    onChange={(e) => rename(e.target.value)}
+                  />
+                  <button data-save onClick={() => save(false)}>
+                    {t('另存为', 'Save as')}
+                  </button>
+                  {library.items.some((m) => m.id === id) && (
+                    <button onClick={() => save(true)}>{t('更新当前模式', 'Update mode')}</button>
+                  )}
+                </>
+              )}
+              {['quick', 'modes'].includes(panel) && (
+                <div>
+                  <select
+                    aria-label="Mode timing"
+                    disabled={keep}
+                    value={keep ? 'next_cycle' : when}
+                    onChange={(e) => changeTime(e.target.value as SwitchRequest['when'])}
+                  >
+                    <option value="now">{t('立即', 'Now')}</option>
+                    <option value="next_anchor">{t('当前片段后', 'After segment')}</option>
+                    <option value="next_cycle">{t('外层组后', 'After outer group')}</option>
+                  </select>
+                  <label>
+                    <input type="checkbox" checked={keep} onChange={(e) => timing(e.target.checked)} />
+                    {t('完成剩余复听', 'Finish remaining repeats')}
+                  </label>
+                  {ctrl.reviewing && (
+                    <label>
+                      <input type="checkbox" checked={later} onChange={(e) => defer(e.target.checked)} />
+                      {t('返回后应用', 'Apply on return')}
+                    </label>
+                  )}
+                </div>
+              )}
+              {panel === 'focus' && (
+                <>
+                  <h3>
+                    <Glyph k="focus" /> {t('临时精听', 'Focused listening')}
+                  </h3>
+                  <p>
+                    {t(
+                      '原书进度保留。结束后回到原来的位置。',
+                      'Your story stays in place while you practise.',
+                    )}
+                  </p>
+                  <div className="picks">
+                    {[0.75, 0.9, 1, 1.25].map((n) => (
+                      <button key={n} aria-pressed={speed === n} onClick={() => rate(n)}>
+                        {n}×
+                      </button>
+                    ))}
+                  </div>
+                  <select aria-label="Focus role" value={role} onChange={(e) => choose(+e.target.value)}>
+                    {[
+                      t('目标语', 'Target'),
+                      t('母语全文', 'Native full'),
+                      t('简化', 'Simplified'),
+                      t('概括', 'Summary'),
+                      t('讲解', 'Explanation'),
+                    ].map((x, i) => (
+                      <option key={x} value={i}>
+                        {x}
+                      </option>
+                    ))}
+                  </select>
+                  <label>
+                    {t('速度', 'Speed')} ×{' '}
+                    <input
+                      type="number"
+                      min={0.5}
+                      step={0.05}
+                      max={2.5}
+                      value={speed}
+                      onChange={(e) => rate(+e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    {t('重复', 'Repeats')}
+                    <input
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={loops}
+                      onChange={(e) => times(+e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    <input type="checkbox" checked={repeat} onChange={(e) => forever(e.target.checked)} />
+                    {t('持续循环 ∞', 'Loop ∞')}
+                  </label>
+                  <label>
+                    <input type="checkbox" checked={resume} onChange={(e) => restore(e.target.checked)} />
+                    {t('若主线原本播放则自动继续', 'Resume if previously playing')}
+                  </label>
+                  <select aria-label="Focus range" value={inspect} onChange={(e) => scope(e.target.value)}>
+                    {['previous', 'phrase', 'sentence', 'paragraph', 'unit'].map((k, i) => (
+                      <option key={k} value={k}>
+                        {
+                          [
+                            t('上一句', 'Previous sentence'),
+                            t('当前意群', 'Phrase'),
+                            t('当前句', 'Sentence'),
+                            t('当前段', 'Paragraph'),
+                            t('当前单元', 'Unit'),
+                          ][i]
+                        }
+                      </option>
+                    ))}
+                  </select>
+                  <button data-hear onClick={() => hear(inspect)}>
+                    {t('开始精听', 'Start focus')}
+                  </button>
+                </>
+              )}
+              {panel === 'sleep' && (
+                <>
+                  <h3>{t('睡眠定时 · 暂停也计时', 'Sleep · includes pauses')}</h3>
+                  {[10, 15, 30, 45, 60, minutes].map((n, i) => (
+                    <button
+                      key={i}
+                      disabled={n <= 0 || n > 1440}
+                      onClick={() => {
+                        sleep({ deadline: Date.now() + n * 60000, label: n + ' min' });
+                        show('');
+                      }}
+                    >
+                      {i === 5 ? t('自定义', 'Custom') : ''} {n} min
+                    </button>
+                  ))}
+                  <input
+                    aria-label="Sleep minutes"
+                    type="number"
+                    min={0.01}
+                    max={1440}
+                    step="any"
+                    value={minutes}
+                    onChange={(e) => minutesSet(+e.target.value)}
+                  />
+                  {['sentence', 'group', 'chapter'].map((k, i) => {
+                    const label = [
+                      t('句末', 'Sentence end'),
+                      t('组末', 'Group end'),
+                      t('章末', 'Chapter end'),
+                    ][i]!;
+                    return (
+                      <button
+                        key={k}
+                        onClick={() => {
+                          try {
+                            sleep({
+                              label,
+                              review: ctrl.reviewing,
+                              run: playing.runId,
+                              group: i === 1,
+                              edge:
+                                i === 1 && playing.cycle
+                                  ? playing.cycle.range.end
+                                  : partition(b, loc, i === 1 ? playing.activePolicy.grain : grain(k)).end,
+                            });
+                            show('');
+                          } catch {
+                            note(t('当前位置没有可信停止边界', 'No reliable stop boundary here'));
+                          }
+                        }}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                  <button onClick={() => sleep(undefined)}>{t('取消定时', 'Cancel timer')}</button>
+                </>
+              )}
+            </div>
           )}
-        </div>
+          {((!panel && (status || hint || dirty)) || (panel && !status && !hint && dirty)) && (
+            <small role="status">
+              {hint} {status || (dirty ? t('待同步', 'Pending sync') : '')}
+            </small>
+          )}
+        </div>,
+        slot,
       )}
-      {(status || hint || dirty) && (
-        <small role="status">
-          {hint} {status || (dirty ? t('待同步', 'Pending sync') : '')}
-        </small>
-      )}
-    </div>,
-    slot,
-  )}</>;
+    </>
+  );
 }

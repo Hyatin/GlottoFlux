@@ -4,11 +4,15 @@ import { account, profile, beforeLeave } from './cloud.ts';
 import { shelf, importBook, exportBook, removeBook, removeAudio, type Summary } from './content.ts';
 export const privateKey = 'gf-private-' + account;
 export const selected = sessionStorage.getItem(privateKey);
-export function PrivateShelf({query="",stars=false,
+export function PrivateShelf({
+  query = '',
+  stars = false,
   t,
   pause,
 }: {
-  query?:string;stars?:boolean;pause: () => Promise<void>;
+  query?: string;
+  stars?: boolean;
+  pause: () => Promise<void>;
   t: (z: string, e: string) => string;
 }) {
   const [items, set] = useState<Summary[]>([]),
@@ -34,7 +38,7 @@ export function PrivateShelf({query="",stars=false,
     location.href = './';
   };
   return (
-    <details open={location.hash==="#library"} className="private-shelf">
+    <details open={location.hash === '#library'} className="private-shelf">
       <summary>{t('本机私人书库', 'Private library')}</summary>
       <p>
         {t(
@@ -60,51 +64,57 @@ export function PrivateShelf({query="",stars=false,
           }}
         />
       </label>
-      {items.filter(x=>x.title.toLowerCase().includes(query.toLowerCase())&&(!stars||localStorage.getItem("glottoflux.star."+account+"."+x.b))).map((x) => (
-        <section key={x.b}>
-          <b>{x.title}</b> · {x.available}/{x.count}
-          <div>
-            <button aria-label="Open private" onClick={() => run(() => choose(x.b))}>
-              {t('继续收听', 'Resume')}
-            </button>
-            <button
-              aria-label="Export package"
-              onClick={() =>
-                run(async () => {
-                  const a = document.createElement('a');
-                  a.href = URL.createObjectURL(await exportBook(account, x.b));
-                  a.download = 'GlottoFlux.gflux';
-                  a.click();
-                  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-                })
-              }
-            >
-              {t('导出', 'Export')}
-            </button>
-            {['audio', 'book'].map((k) => (
+      {items
+        .filter(
+          (x) =>
+            x.title.toLowerCase().includes(query.toLowerCase()) &&
+            (!stars || localStorage.getItem('glottoflux.star.' + account + '.' + x.b)),
+        )
+        .map((x) => (
+          <section key={x.b}>
+            <b>{x.title}</b> · {x.available}/{x.count}
+            <div>
+              <button aria-label="Open private" onClick={() => run(() => choose(x.b))}>
+                {t('继续收听', 'Resume')}
+              </button>
               <button
-                key={k}
-                aria-label={'Delete ' + k}
+                aria-label="Export package"
                 onClick={() =>
-                  confirm(
-                    t('仅删除本机资源，确认已有备份？', 'Delete locally? Confirm you have a backup.'),
-                  ) &&
                   run(async () => {
-                    if (selected === x.b) await pause();
-                    await (k === 'audio' ? removeAudio : removeBook)(account, x.b);
-                    if (selected === x.b) {
-                      sessionStorage.removeItem(privateKey);
-                      location.href = './';
-                    }
+                    const a = document.createElement('a');
+                    a.href = URL.createObjectURL(await exportBook(account, x.b));
+                    a.download = 'GlottoFlux.gflux';
+                    a.click();
+                    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
                   })
                 }
               >
-                {k === 'audio' ? t('删除语音', 'Remove audio') : t('删除本书', 'Remove book')}
+                {t('导出', 'Export')}
               </button>
-            ))}
-          </div>
-        </section>
-      ))}
+              {['audio', 'book'].map((k) => (
+                <button
+                  key={k}
+                  aria-label={'Delete ' + k}
+                  onClick={() =>
+                    confirm(
+                      t('仅删除本机资源，确认已有备份？', 'Delete locally? Confirm you have a backup.'),
+                    ) &&
+                    run(async () => {
+                      if (selected === x.b) await pause();
+                      await (k === 'audio' ? removeAudio : removeBook)(account, x.b);
+                      if (selected === x.b) {
+                        sessionStorage.removeItem(privateKey);
+                        location.href = './';
+                      }
+                    })
+                  }
+                >
+                  {k === 'audio' ? t('删除语音', 'Remove audio') : t('删除本书', 'Remove book')}
+                </button>
+              ))}
+            </div>
+          </section>
+        ))}
       {profile?.books
         .filter((h) => opaque(h.b) && !items.some((i) => i.b === h.b))
         .map((h) => (

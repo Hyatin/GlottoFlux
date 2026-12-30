@@ -31,14 +31,22 @@ export function useModes() {
   });
   // One request and one latest local copy. Only a same-tab successor may
   // inherit the version acknowledged for its predecessor.
-  const sending=useRef(false), own=useRef<Copy|undefined>(undefined),mounted=useRef(false)
-  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false}},[])
+  const sending = useRef(false),
+    own = useRef<Copy | undefined>(undefined),
+    mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const [status, note] = useState('');
   function update(value: Modes) {
     try {
       const next = { v: copy.v, value: checkModes(value), dirty: !!account };
       localStorage.setItem(key, JSON.stringify(next));
-      own.current=next; set(next);
+      own.current = next;
+      set(next);
     } catch {
       note('无法保存，请检查名称、策略及容量 / Check name, policy and storage');
     }
@@ -59,30 +67,36 @@ export function useModes() {
       timer = 0;
     async function sync() {
       if (!account || !copy.dirty || !alive || sending.current) return;
-      sending.current=true
+      sending.current = true;
       try {
         const v = await api<number>('setting', { scope: 'modes', v: copy.v, value: copy.value });
-        if(!mounted.current)return
-        const local=read()
-        if(local.v!==copy.v||!local.dirty)return
-        const latest=JSON.stringify(local)===JSON.stringify(copy)
-        if(!latest&&JSON.stringify(local)!==JSON.stringify(own.current)){
-          note('模式库冲突，保留本机修改 / Conflict · local edits kept')
-          return
+        if (!mounted.current) return;
+        const local = read();
+        if (local.v !== copy.v || !local.dirty) return;
+        const latest = JSON.stringify(local) === JSON.stringify(copy);
+        if (!latest && JSON.stringify(local) !== JSON.stringify(own.current)) {
+          note('模式库冲突，保留本机修改 / Conflict · local edits kept');
+          return;
         }
         const clean = { v, value: local.value, dirty: !latest };
         localStorage.setItem(key, JSON.stringify(clean));
-        own.current=clean;set(clean);
+        own.current = clean;
+        set(clean);
         note('');
       } catch (e) {
         if (!mounted.current) return;
-        if(!alive&&own.current){set({...own.current});return}
+        if (!alive && own.current) {
+          set({ ...own.current });
+          return;
+        }
         if (String(e).includes('CONFLICT')) note('模式库冲突，保留本机修改 / Conflict · local edits kept');
         else {
           note('待同步 / Offline');
           timer = window.setTimeout(sync, 30000);
         }
-      }finally{sending.current=false}
+      } finally {
+        sending.current = false;
+      }
     }
     const online = () => {
       clearTimeout(timer);

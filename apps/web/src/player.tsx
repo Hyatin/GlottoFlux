@@ -1,6 +1,6 @@
-import {Cover,Favorite,Navigation,Theme,Reader,Glyph,useView,sentences,starKey} from './blue.tsx'
-import {PrivateShelf} from './private.tsx'
-import {flatten,toTree} from './tree.ts'
+import { Cover, Favorite, Navigation, Theme, Reader, Glyph, useView, sentences, starKey } from './blue.tsx';
+import { PrivateShelf } from './private.tsx';
+import { flatten, toTree } from './tree.ts';
 import { selected, privateKey } from './private.tsx';
 import { PublicDemoSource, LocalPrivateSource } from './content.ts';
 import { paged, windowFor } from './paging.ts';
@@ -29,7 +29,9 @@ import { Controller } from './controller.ts';
 import { Icon } from './art.tsx';
 import './style.css';
 import { Listening, Layers } from './listening.tsx';
-import './tokens.css';import './blue.css';import { leaf } from '@glottoflux/contracts';
+import './tokens.css';
+import './blue.css';
+import { leaf } from '@glottoflux/contracts';
 
 const bookId = selected ?? (new URLSearchParams(location.search).get('book') === 'F-B' ? 'F-B' : 'F-A');
 const fc = account || selected ? 0 : Number(new URLSearchParams(location.search).get('fc'));
@@ -68,7 +70,7 @@ const defaults: Policy = {
 };
 const pad = (n: number) => String(n).padStart(2, '0');
 const time = (ms: number) => Math.floor(ms / 60000) + ':' + pad(Math.floor(ms / 1000) % 60);
-const span = (r: Range) => '[' + r.start + ', ' + r.end + ')';
+const span = (r: Range) => r.start + 1 + '–' + r.end;
 type T = (zh: string, en: string) => string;
 const grainNames = (t: T) => [
   t('意群', 'Phrase'),
@@ -112,8 +114,11 @@ function Num({
 function Editor({ ctrl, t, jump }: { ctrl: Controller; t: T; jump: (i: number) => void }) {
   const c = ctrl.state.cp;
   const [p, write] = useState(c.pending?.policy ?? c.activePolicy);
-const [undo,history]=useState<Policy[]>([])
-function set(q:Policy){history(a=>[...a.slice(-19),p]);write(q)}
+  const [undo, history] = useState<Policy[]>([]);
+  function set(q: Policy) {
+    history((a) => [...a.slice(-19), p]);
+    write(q);
+  }
   const [when, whenSet] = useState<SwitchRequest['when']>(c.pending?.when ?? 'next_anchor');
   const [keep, retain] = useState(c.pending?.disposition === 'preserve_pending');
   const [add, setAdd] = useState('summary');
@@ -132,12 +137,15 @@ function set(q:Policy){history(a=>[...a.slice(-19),p]);write(q)}
     steps[i] = { ...steps[i]!, ...x };
     patch({ steps });
   }
-  function remove(i:number){
-const q={...p,steps:p.steps.filter((_,k)=>k!==i)}
-const ls=p.hierarchy?.layers.map(l=>({...l,lo:l.lo-Number(l.lo>i),hi:l.hi-Number(l.hi>i)})).filter(l=>l.hi>l.lo)
-if(ls?.length)q.hierarchy={version:1,layers:ls};else delete q.hierarchy
-set(flatten(q,toTree(q)))
-}
+  function remove(i: number) {
+    const q = { ...p, steps: p.steps.filter((_, k) => k !== i) };
+    const ls = p.hierarchy?.layers
+      .map((l) => ({ ...l, lo: l.lo - Number(l.lo > i), hi: l.hi - Number(l.hi > i) }))
+      .filter((l) => l.hi > l.lo);
+    if (ls?.length) q.hierarchy = { version: 1, layers: ls };
+    else delete q.hierarchy;
+    set(flatten(q, toTree(q)));
+  }
   function move(i: number, d: number) {
     const [s] = steps.splice(i, 1);
     steps.splice(i + d, 0, s!);
@@ -156,6 +164,7 @@ set(flatten(q,toTree(q)))
     </option>
   ));
   const advance = p.advancement;
+  let missing = false;
   let report = '',
     invalid = '',
     primary = '',
@@ -165,26 +174,30 @@ set(flatten(q,toTree(q)))
     primary = compile(p).id ?? '';
     if (f < ctrl.book.content.anchorCount) {
       const q = preview(ctrl.book, p, f);
-      report =
-        span(q.requested) +
-        ' · ' +
-        (q.failures.length
-          ? q.failures
-              .map(
-                (z) =>
-                  t('步骤', 'Step') +
-                  ' ' +
-                  (1 + p.steps.findIndex((s) => s.id === z.step)) +
-                  ' ' +
-                  z.reason +
-                  (z.candidate ? ' → ' + span(z.candidate) : ''),
-              )
-              .join(', ')
-          : t('资源齐备', 'Ready'));
+      missing = !!q.failures.length;
+      report = q.failures.length
+        ? q.failures
+            .map(
+              (z) =>
+                t('步骤', 'Step') +
+                ' ' +
+                (1 + p.steps.findIndex((s) => s.id === z.step)) +
+                ' ' +
+                (z.reason === 'missing_audio'
+                  ? t('缺少音频', 'Audio missing')
+                  : z.reason === 'missing_representation'
+                    ? t('没有对应内容', 'Track missing')
+                    : t('当前范围不能可靠拆分', 'No reliable cut for this range')) +
+                (z.candidate ? ' → ' + span(z.candidate) : ''),
+            )
+            .join(', ')
+        : t('资源齐备', 'Ready');
       candidate = q.failures.find((z) => z.candidate && z.candidate.start < f)?.candidate;
     } else report = t('已到书末', 'End of book');
   } catch (e) {
-    invalid = e instanceof Error ? e.message : String(e);
+    invalid = String(e).includes('LAYER')
+      ? t('最多四层，请减少分组或步骤', 'Use at most four levels and 64 nodes')
+      : t('请检查播放顺序、主线步骤及次数范围', 'Check the order, progress step and repeat limits');
   }
   const apply = (prefix?: Range, q = p, later = false) => {
     const revision = ctrl.nextIntent();
@@ -309,10 +322,7 @@ set(flatten(q,toTree(q)))
                   {s.rate ?? (k === 'target_full' ? p.rates.target : p.rates.native)}×{' '}
                   <Icon name="down" size={12} />
                 </button>
-                <button
-                  aria-label={'Remove ' + (i + 1)}
-                  onClick={() => remove(i)}
-                >
+                <button aria-label={'Remove ' + (i + 1)} onClick={() => remove(i)}>
                   <Icon name="close" size={15} />
                 </button>
               </div>
@@ -454,7 +464,7 @@ set(flatten(q,toTree(q)))
           <Icon name="down" size={14} />
         </summary>
         <label>
-          {t('以此步骤记录阅读进度','Track progress with')}
+          {t('以此步骤记录阅读进度', 'Track progress with')}
           <select
             aria-label="Primary"
             value={advance.kind === 'explicit' ? advance.stepId : ''}
@@ -500,8 +510,16 @@ set(flatten(q,toTree(q)))
           {t('主步骤', 'Primary')} {1 + steps.findIndex((s) => s.id === primary)} · {report}
         </p>
       </details>
-      <button disabled={!undo.length} onClick={()=>{write(undo.at(-1)!);history(undo.slice(0,-1))}}>{t('撤销','Undo')}</button>
-<Layers {...{ p, set, t }} />
+      <button
+        disabled={!undo.length}
+        onClick={() => {
+          write(undo.at(-1)!);
+          history(undo.slice(0, -1));
+        }}
+      >
+        {t('撤销', 'Undo')}
+      </button>
+      <Layers {...{ p, set, t }} />
       <div className="timing">
         <select
           aria-label="When"
@@ -523,7 +541,7 @@ set(flatten(q,toTree(q)))
         </select>
       </div>
       {invalid && <p role="alert">{invalid}</p>}
-      {report.includes('_') && <p role="alert">{report}</p>}
+      {missing && <p role="alert">{report}</p>}
       {candidate && (
         <button
           className="link"
@@ -560,10 +578,23 @@ set(flatten(q,toTree(q)))
   );
 }
 function App() {
-const page=useView()
-const [query,search]=useState('')
-const [stars,only]=useState(false)
-useEffect(()=>{if(location.hash&&(page==='editor'||page==='player'))document.getElementById(page==='player'?'listen':'plan')?.focus({preventScroll:true})},[page])
+  const page = useView();
+  const [online, network] = useState(navigator.onLine);
+  useEffect(() => {
+    const update = () => network(navigator.onLine);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
+  }, []);
+  const [query, search] = useState('');
+  const [stars, only] = useState(false);
+  useEffect(() => {
+    if (location.hash && (page === 'editor' || page === 'player'))
+      document.getElementById(page === 'player' ? 'listen' : 'plan')?.focus({ preventScroll: true });
+  }, [page]);
 
   const [english, language] = useState(!account && localStorage.getItem('gf-lang') === 'en');
   const t: T = (z, e) => (english ? e : z);
@@ -682,7 +713,7 @@ useEffect(()=>{if(location.hash&&(page==='editor'||page==='player'))document.get
         .catch(() => {});
     };
     const key = (e: KeyboardEvent) => {
-      if (e.code === 'Space' && e.target === document.body) {
+      if (e.code === 'Space' && (e.target === document.body || (e.target as HTMLElement)?.id === 'listen')) {
         e.preventDefault();
         void toggle();
       }
@@ -839,19 +870,22 @@ useEffect(()=>{if(location.hash&&(page==='editor'||page==='player'))document.get
   async function toggle() {
     if (!ctrl) return;
     restored(false);
-    if(ctrl.reviewing)await ctrl.holdFocus();else if (['playing', 'gap'].includes(ctrl.state.cp.status)) await ctrl.pause();
+    if (ctrl.reviewing) await ctrl.holdFocus();
+    else if (['playing', 'gap'].includes(ctrl.state.cp.status)) await ctrl.pause();
     else await ctrl.play();
   }
   const header = (
-    <header><Navigation page={page} t={t}/>
+    <header>
+      <Navigation page={page} t={t} />
       <div className="shell">
-        <div className="logo">
+        <a className="logo" href="#home">
           <span>
             <img width="36" src="./flux.svg" alt="" />
           </span>
           GlottoFlux <small>语漾</small>
-        </div>
-        <div className="tools"><Theme t={t}/>
+        </a>
+        <div className="tools">
+          <Theme t={t} />
           <Icon name="book" />
           <select
             aria-label="Book"
@@ -919,7 +953,7 @@ useEffect(()=>{if(location.hash&&(page==='editor'||page==='player'))document.get
       {fc ? (
         <div className="shell">
           F-C · {fc} · {t('合成压力夹具 · 仅本机', 'Synthetic fixture · Local only')}{' '}
-          <a href="/">GlottoFlux</a>
+          <a href="./">GlottoFlux</a>
         </div>
       ) : (
         authorized && (
@@ -938,7 +972,7 @@ useEffect(()=>{if(location.hash&&(page==='editor'||page==='player'))document.get
   );
   if (!ctrl || !book || !lib)
     return (
-      <>
+      <div className="studio" data-view="loading">
         {header}
         <main className="shell empty">
           {error || t('正在校验本地故事…', 'Checking story…')}
@@ -963,7 +997,7 @@ useEffect(()=>{if(location.hash&&(page==='editor'||page==='player'))document.get
             </button>
           )}
         </main>
-      </>
+      </div>
     );
   const s = ctrl.state,
     c = s.cp,
@@ -977,7 +1011,9 @@ useEffect(()=>{if(location.hash&&(page==='editor'||page==='player'))document.get
   const chapters = b.structures.filter((z) => z.kind === 'chapter');
   const ch = chapters.findIndex((z) => z.range.start <= at && at < z.range.end);
   const chapter = chapters[ch]!.range;
-  const playing = ctrl.focused ? ctrl.focused.status==="playing"||ctrl.focused.status==="gap" : c.status === 'playing' || c.status === 'gap';
+  const playing = ctrl.focused
+    ? ctrl.focused.status === 'playing' || ctrl.focused.status === 'gap'
+    : c.status === 'playing' || c.status === 'gap';
   const heard = fc ? undefined : b.structures.filter((z) => z.kind === 'sentence' && z.range.end <= f).at(-1);
   const active = p.steps[x?.stepIndex ?? 0]!;
   const current =
@@ -1019,7 +1055,9 @@ useEffect(()=>{if(location.hash&&(page==='editor'||page==='player'))document.get
         (fork
           ? t('覆盖本书当前进度？', 'Replace the current position?')
           : t('确认跳过未听范围？', 'Skip unheard range?')) +
-          ' → '+(Math.round(to/N*1000)/10)+'%',
+          ' → ' +
+          Math.round((to / N) * 1000) / 10 +
+          '%',
       )
     )
       return;
@@ -1027,19 +1065,26 @@ useEffect(()=>{if(location.hash&&(page==='editor'||page==='player'))document.get
     if (fork) await connect(lib, false, to);
     else await ctrl.seekExplicit(to, 'navigation');
   }
+  const shown = ctrl.focused?.focus?.job.slice.range.start ?? at;
+  const allowed = ctrl.focused?.cycle ? leaf(ctrl.focused.cycle) : current;
   const range =
     tab === 'summary'
-      ? b.structures.find((z) => z.kind === 'paragraph' && z.range.start <= at && at < z.range.end)!.range
-      : current;
-  const lines = b.representations.filter(
-    (r) =>
-      (!hide || r.role === 'target_full') &&
-      r.kind === tab &&
-      r.range.start < range.end &&
-      range.start < r.range.end &&
-      (r.role !== 'native_support' ||
-        r.spans.some((z) => z.range.start >= current.start && z.range.end <= current.end)),
-  );
+      ? b.structures.find((z) => z.kind === 'paragraph' && z.range.start <= shown && shown < z.range.end)!
+          .range
+      : (b.structures.find((z) => z.kind === 'paragraph' && z.range.start <= shown && z.range.end > shown)
+          ?.range ?? allowed);
+  const lines =
+    page !== 'lyrics'
+      ? []
+      : b.representations.filter(
+          (r) =>
+            (!hide || r.role === 'target_full') &&
+            r.kind === tab &&
+            r.range.start < range.end &&
+            range.start < r.range.end &&
+            (r.role !== 'native_support' ||
+              r.spans.some((z) => z.range.start >= allowed.start && z.range.end <= allowed.end)),
+        );
   const roles = [
     t('目标语全文', 'Target full'),
     t('母语全文', 'Native full'),
@@ -1052,7 +1097,7 @@ useEffect(()=>{if(location.hash&&(page==='editor'||page==='player'))document.get
   const explain = (code: string) =>
     (
       ({
-        missing_audio: t('缺少音频', 'Missing audio'),
+        missing_audio: t('缺少音频，请重新导入对应语音', 'Missing audio. Reimport the matching files.'),
         missing_representation: t('缺少对应内容', 'Missing text'),
         unsafe_boundary: t('没有可信切分点', 'No trusted cut'),
         incompatible: t('资源版本或上下文不兼容', 'Version or context mismatch'),
@@ -1068,27 +1113,135 @@ useEffect(()=>{if(location.hash&&(page==='editor'||page==='player'))document.get
         STALE_WRITER: t('写入权已转移', 'Another tab took over'),
       }) as Record<string, string>
     )[code] ?? code;
-const title=path instanceof LocalPrivateSource?path.title:long?t('夜渡','The Night Ferry'):t('雨中的信','A Letter in the Rain')
-const live=ctrl.focused??c,clip=live.focus,source=clip?.job.slice,pos=source?.range.start??at
-const sentence=b.structures.find(z=>z.kind==='sentence'&&z.range.start<=pos&&pos<z.range.end)?.range??current
-const entries=[['F-A',t('雨中的信','A Letter in the Rain')],['F-B',t('夜渡','The Night Ferry')]] as const
-const panel=(key:string)=>document.querySelector<HTMLButtonElement>('[data-panel="'+key+'"]')?.click()
-return (<div className="studio" data-view={page}>
-{header}
-<main className="shell layout">
-<div className="left">
-{page==='library'&&<section className="shelf"><h1>{t('我的书库','Library')}</h1>
-<input type="search" aria-label="Search library" placeholder={t('搜索本机书名','Search this device')} value={query} onChange={e=>search(e.target.value)}/>
-<button aria-pressed={stars} onClick={()=>only(!stars)}><Glyph k="heart"/>{t('收藏','Favorites')}</button>
-<h3>{t('公共示例','Public stories')}</h3>
-<div className="books">{entries.filter(([id,name])=>(!stars||localStorage.getItem(starKey(id)))&&name.toLowerCase().includes(query.toLowerCase())).map(([id,name])=><button key={id} onClick={()=>{if(id===bookId){location.hash='player';return}const el=document.querySelector<HTMLSelectElement>('[aria-label=Book]')!;el.value=id;el.dispatchEvent(new Event('change',{bubbles:true}))}}><Cover id={id}/>{name}</button>)}</div>
-<PrivateShelf t={t} pause={async()=>{await ctrl.pause()}} query={query} stars={stars}/></section>}
-{page==='lyrics'&&<Reader {...{book,ctrl,t,at:pos,jump}}/>}
-<section className="card listen">
-<div className="hero"><Cover id={bookId}/>
-<div className="heroText" id="listen" tabIndex={-1}><div className="mobileActions"><Favorite id={bookId} t={t}/><button onClick={()=>panel('sleep')} aria-label="Sleep timer"><Icon name="clock"/></button></div>
-<div className="kicker"><Glyph k="focus"/> {ctrl.reviewing?t('正在精听 · 原书进度已保留','Focus · position saved'):t('正在播放','NOW PLAYING')}</div>
-<h1>{title}</h1>
+  const title =
+    path instanceof LocalPrivateSource
+      ? path.title
+      : long
+        ? t('夜渡', 'The Night Ferry')
+        : t('雨中的信', 'A Letter in the Rain');
+  const live = ctrl.focused ?? c,
+    clip = live.focus,
+    source = clip?.job.slice,
+    pos = source?.range.start ?? at;
+  const sentence =
+    b.structures.find((z) => z.kind === 'sentence' && z.range.start <= pos && pos < z.range.end)?.range ??
+    current;
+  const entries = [
+    ['F-A', t('雨中的信', 'A Letter in the Rain')],
+    ['F-B', t('夜渡', 'The Night Ferry')],
+  ] as const;
+  function switchBook(id: string) {
+    if (id === bookId) {
+      location.hash = 'player';
+      return;
+    }
+    const el = document.querySelector<HTMLSelectElement>('[aria-label=Book]')!;
+    el.value = id;
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  const panel = (key: string) =>
+    document.querySelector<HTMLButtonElement>('[data-panel="' + key + '"]')?.click();
+  return (
+    <div className="studio" data-view={page}>
+      {header}
+      {!online && (
+        <p role="status" className="offline">
+          {t('当前离线 · 仅使用本机资源', 'Offline · local resources only')}
+        </p>
+      )}
+      <main className="shell layout">
+        <div className="left">
+          {page === 'home' && (
+            <section className="landing">
+              <h1>{t('听见故事', 'Listen in')}</h1>
+              <a className="continue" href="#player">
+                <Cover id={bookId} />
+                <div>
+                  <small>{t('继续收听', 'Continue listening')}</small>
+                  <h2>{title}</h2>
+                  <p>
+                    {t('第 ' + (ch + 1) + ' 章', 'Chapter ' + (ch + 1))} · {pct}%
+                  </p>
+                  <progress value={f} max={N} />
+                </div>
+                <Glyph k="player" />
+              </a>
+              <h2>{t('探索书库', 'Explore')}</h2>
+              <div className="homeGrid">
+                {entries.map(([id, name]) => (
+                  <button key={id} onClick={() => switchBook(id)}>
+                    <Cover id={id} />
+                    <b>{name}</b>
+                  </button>
+                ))}
+                <a href="#library">
+                  <Glyph k="library" />
+                  {t('导入本机内容', 'Import local books')}
+                </a>
+                <a href="#modes">
+                  <Glyph k="modes" />
+                  {t('收听模式', 'Listening modes')}
+                </a>
+              </div>
+            </section>
+          )}
+          {page === 'library' && (
+            <section className="shelf">
+              <h1>{t('我的书库', 'Library')}</h1>
+              <input
+                type="search"
+                aria-label="Search library"
+                placeholder={t('搜索本机书名', 'Search this device')}
+                value={query}
+                onChange={(e) => search(e.target.value)}
+              />
+              <button aria-pressed={stars} onClick={() => only(!stars)}>
+                <Glyph k="heart" />
+                {t('收藏', 'Favorites')}
+              </button>
+              <h3>{t('公共示例', 'Public stories')}</h3>
+              <div className="books">
+                {entries
+                  .filter(
+                    ([id, name]) =>
+                      (!stars || localStorage.getItem(starKey(id))) &&
+                      name.toLowerCase().includes(query.toLowerCase()),
+                  )
+                  .map(([id, name]) => (
+                    <button key={id} onClick={() => switchBook(id)}>
+                      <Cover id={id} />
+                      {name}
+                    </button>
+                  ))}
+              </div>
+              <PrivateShelf
+                t={t}
+                pause={async () => {
+                  await ctrl.pause();
+                }}
+                query={query}
+                stars={stars}
+              />
+            </section>
+          )}
+          {page === 'lyrics' && <Reader {...{ book, ctrl, t, at: pos, jump }} />}
+          <section className="card listen">
+            <div className="hero">
+              <Cover id={bookId} />
+              <div className="heroText" id="listen" tabIndex={-1}>
+                <div className="mobileActions">
+                  <Favorite id={bookId} t={t} />
+                  <button onClick={() => panel('sleep')} aria-label="Sleep timer">
+                    <Icon name="clock" />
+                  </button>
+                </div>
+                <div className="kicker">
+                  <Glyph k="focus" />{' '}
+                  {ctrl.reviewing
+                    ? t('正在精听 · 原书进度已保留', 'Focus · position saved')
+                    : t('正在播放', 'NOW PLAYING')}
+                </div>
+                <h1>{title}</h1>
                 {fc ? (
                   <label>
                     {t('章节', 'Chapter')} {Math.floor(at / 16) + 1} / {fc / 16}
@@ -1128,12 +1281,26 @@ return (<div className="studio" data-view={page}>
                 )}
               </div>
             </div>
-            <div className="transport"><div className="excerpt">
-<h2>{sentences(book,sentence.start,sentence.end,'target_full')}</h2>
-{!hide&&<p>{sentences(book,sentence.start,sentence.end,'native_full')}</p>}
-<a href="#lyrics"><Glyph k="lyrics"/>{t('同步阅读','Read along')}</a>
-<button onClick={()=>panel('focus')}><Glyph k="focus"/>{t('精听','Focus')}</button>
-<button aria-label="Immersive" onClick={()=>location.hash=page==='wide'?'player':'wide'}><Glyph k="wide"/>{page==='wide'?t('收起','Exit'):t('沉浸','Immerse')}</button></div>
+            <div className="transport">
+              <div className="excerpt">
+                <h2>{sentences(book, sentence.start, sentence.end, 'target_full')}</h2>
+                {!hide && <p>{sentences(book, sentence.start, sentence.end, 'native_full')}</p>}
+                <a href="#lyrics">
+                  <Glyph k="lyrics" />
+                  {t('同步阅读', 'Read along')}
+                </a>
+                <button onClick={() => panel('focus')}>
+                  <Glyph k="focus" />
+                  {t('精听', 'Focus')}
+                </button>
+                <button
+                  aria-label="Immersive"
+                  onClick={() => (location.hash = page === 'wide' ? 'player' : 'wide')}
+                >
+                  <Glyph k="wide" />
+                  {page === 'wide' ? t('收起', 'Exit') : t('沉浸', 'Immerse')}
+                </button>
+              </div>
               <div className="row">
                 <strong>
                   {t('故事进度', 'Story progress')} <em data-testid="frontier">{pct}%</em>
@@ -1160,86 +1327,141 @@ return (<div className="studio" data-view={page}>
                     .slice(1)
                     .map((z) => <i key={z.id} style={{ left: (z.range.start / N) * 100 + '%' }} />)}
               </div>
-              <footer className="dock"><div className="song"><a href="#player"><Cover id={bookId}/><div><b>{title}</b><small>{t('第 '+(ch+1)+' 章','Chapter '+(ch+1))} · {pct}%</small></div></a><Favorite id={bookId} t={t}/></div>
-<div className="toolsRight"><button aria-label="Listening modes" onClick={()=>panel('modes')}><Glyph k="modes"/></button><button aria-label="Timer" onClick={()=>panel('sleep')}><Icon name="clock"/></button><Glyph k="volume"/><input aria-label="Volume" type="range" min="0" max="1" step=".01" defaultValue="1" onChange={e=>ctrl.audio.setVolume(+e.target.value)}/></div>
-<div className="clipTime"><span>{time(clip&&source?clip.confirmedMediaMs-source.startMs:0)}</span><progress aria-label="Clip" value={clip&&source?clip.confirmedMediaMs-source.startMs:0} max={source?source.endMs-source.startMs:1}/><span>{time(source?source.endMs-source.startMs:0)}</span></div>
-<div className="controls">
-                <button
-                  aria-label="Replay"
-                  title={t('临时重听当前单元', 'Replay unit')}
-                  onClick={() => document.querySelector<HTMLButtonElement>("[data-again]")?.click()}
-                >
-                  <Icon name="again" size={21} />
-                </button>
-                <button
-                  aria-label="Previous"
-                  disabled={!current.start}
-                  onClick={() => {
-                    try {
-                      void jump(navigation(b, p, current.start).previous!.start, true);
-                    } catch (e) {
-                      warn(String(e));
-                    }
-                  }}
-                >
-                  <Icon name="back" size={24} />
-                </button>
-                <button
-                  title={playing ? t('暂停', 'Pause') : t('播放', 'Play')}
-                  className="play"
-                  aria-label={playing ? 'Pause' : 'Play'}
-                  onClick={toggle}
-                >
-                  <Icon name={playing ? 'pause' : 'play'} size={29} />
-                </button>
-                <button aria-label="Next" disabled={f === N && !x} onClick={() => jump(current.end)}>
-                  <Icon name="next" size={24} />
-                </button>
-                <button
-                  className="speed"
-                  aria-label="Step speed"
-                  title={t('立即调整当前步骤语速', 'Change step speed now')}
-                  onClick={() => {
-                    const rate = Number(
-                      prompt(t('当前步骤语速 0.5–2.5', 'Step rate 0.5–2.5'), String(j?.rate ?? 1)),
-                    );
-                    if (
-                      c.pending &&
-                      rate &&
-                      !confirm(
-                        t('变更将替换待生效策略，继续？', 'Replace the pending plan with this speed change?'),
+              <footer className="dock">
+                <div className="song">
+                  <a href="#player">
+                    <Cover id={bookId} />
+                    <div>
+                      <b>{title}</b>
+                      <small>
+                        {t('第 ' + (ch + 1) + ' 章', 'Chapter ' + (ch + 1))} · {pct}%
+                      </small>
+                    </div>
+                  </a>
+                  <Favorite id={bookId} t={t} />
+                </div>
+                <div className="toolsRight">
+                  <button aria-label="Listening modes" onClick={() => panel('modes')}>
+                    <Glyph k="modes" />
+                  </button>
+                  <button aria-label="Timer" onClick={() => panel('sleep')}>
+                    <Icon name="clock" />
+                  </button>
+                  <Glyph k="volume" />
+                  <input
+                    aria-label="Volume"
+                    type="range"
+                    min="0"
+                    max="1"
+                    step=".01"
+                    defaultValue="1"
+                    onChange={(e) => ctrl.audio.setVolume(+e.target.value)}
+                  />
+                </div>
+                <div className="clipTime">
+                  <span>{time(clip && source ? clip.confirmedMediaMs - source.startMs : 0)}</span>
+                  <progress
+                    aria-label="Clip"
+                    value={clip && source ? clip.confirmedMediaMs - source.startMs : 0}
+                    max={source ? source.endMs - source.startMs : 1}
+                  />
+                  <span>{time(source ? source.endMs - source.startMs : 0)}</span>
+                </div>
+                <div className="controls">
+                  <button
+                    aria-label="Replay"
+                    title={t('临时重听当前单元', 'Replay unit')}
+                    onClick={() => document.querySelector<HTMLButtonElement>('[data-again]')?.click()}
+                  >
+                    <Icon name="again" size={21} />
+                  </button>
+                  <button
+                    aria-label="Previous"
+                    disabled={!current.start}
+                    onClick={() => {
+                      try {
+                        void jump(navigation(b, p, current.start).previous!.start, true);
+                      } catch (e) {
+                        warn(String(e));
+                      }
+                    }}
+                  >
+                    <Icon name="back" size={24} />
+                  </button>
+                  <button
+                    title={playing ? t('暂停', 'Pause') : t('播放', 'Play')}
+                    className="play"
+                    aria-label={playing ? 'Pause' : 'Play'}
+                    onClick={toggle}
+                  >
+                    <Icon name={playing ? 'pause' : 'play'} size={29} />
+                  </button>
+                  <button aria-label="Next" disabled={f === N && !x} onClick={() => jump(current.end)}>
+                    <Icon name="next" size={24} />
+                  </button>
+                  <button
+                    className="speed"
+                    aria-label="Step speed"
+                    title={t('立即调整当前步骤语速', 'Change step speed now')}
+                    onClick={() => {
+                      if (ctrl.reviewing) {
+                        panel('focus');
+                        return;
+                      }
+                      const rate = Number(
+                        prompt(t('当前步骤语速 0.5–2.5', 'Step rate 0.5–2.5'), String(j?.rate ?? 1)),
+                      );
+                      if (
+                        c.pending &&
+                        rate &&
+                        !confirm(
+                          t(
+                            '变更将替换待生效策略，继续？',
+                            'Replace the pending plan with this speed change?',
+                          ),
+                        )
                       )
-                    )
-                      return;
-                    const revision = ctrl.nextIntent();
-                    if (rate)
-                      void ctrl.requestPolicy({
-                        id: crypto.randomUUID(),
-                        requestSequence: revision,
-                        when: 'now',
-                        disposition: 'cancel_pending',
-                        policy: {
-                          ...p,
-                          revision,
-                          steps: p.steps.map((z) => (z.id === active.id ? { ...z, rate } : z)),
-                        },
-                      });
-                  }}
-                >
-                  {j?.rate ?? active.rate ?? (i === 0 ? p.rates.target : p.rates.native)}×
-                </button>
-              </div>
-              </footer><div className="now">
+                        return;
+                      const revision = ctrl.nextIntent();
+                      if (rate && (!Number.isFinite(rate) || rate < 0.5 || rate > 2.5)) {
+                        warn(t('请选择 0.5–2.5 倍速', 'Choose between 0.5 and 2.5'));
+                        return;
+                      }
+                      if (rate)
+                        void ctrl.requestPolicy({
+                          id: crypto.randomUUID(),
+                          requestSequence: revision,
+                          when: 'now',
+                          disposition: 'cancel_pending',
+                          policy: {
+                            ...p,
+                            revision,
+                            steps: p.steps.map((z) => (z.id === active.id ? { ...z, rate } : z)),
+                          },
+                        });
+                    }}
+                  >
+                    {live.focus?.job.rate ?? active.rate ?? (i === 0 ? p.rates.target : p.rates.native)}×
+                  </button>
+                </div>
+              </footer>
+              <div className="now">
                 <Icon name="wave" size={16} />
                 <b data-testid="status">
                   {ctrl.reviewing
-                    ? t('精听','Focus')
+                    ? t('精听', 'Focus')
                     : ctrl.mode === 'buffering'
                       ? t('加载中', 'Loading')
                       : mood}
                 </b>{' '}
-                {ctrl.reviewing?roles[choices.indexOf(value(live.activePolicy.steps[live.cycle?.stepIndex??0]!.selector))]:roles[i]} · {t('步骤', 'Step')} {(live.cycle?.stepIndex ?? 0) + 1}/{live.activePolicy.steps.length} ·{' '}
-                {t('重复', 'Repeat')} {(live.cycle?.repeatIndex ?? 0) + 1}/{live.activePolicy.steps[live.cycle?.stepIndex??0]!.count} · {t('循环', 'Cycle')}{' '}
+                {ctrl.reviewing
+                  ? roles[
+                      choices.indexOf(value(live.activePolicy.steps[live.cycle?.stepIndex ?? 0]!.selector))
+                    ]
+                  : roles[i]}{' '}
+                · {t('步骤', 'Step')} {(live.cycle?.stepIndex ?? 0) + 1}/{live.activePolicy.steps.length} ·{' '}
+                {t('重复', 'Repeat')} {(live.cycle?.repeatIndex ?? 0) + 1}/
+                {live.activePolicy.steps[live.cycle?.stepIndex ?? 0]!.count} · {t('循环', 'Cycle')}{' '}
                 {(live.cycle?.cycleIndex ?? 0) + 1}/{live.activePolicy.cycleCount}
               </div>
               {heard && (!playing || ctrl.reviewing) && (
@@ -1267,7 +1489,28 @@ return (<div className="studio" data-view={page}>
                     : 'A' + pad(at)}{' '}
                 {saved && ' · ' + t('已恢复，点击继续', 'Restored, press play')}
               </div>
-              <details className="moreNav"><summary>{t('跳转与重置','Navigation')}</summary><button aria-label="Restart unit" onClick={()=>jump(current.start,true)}>{t('重新开始当前单元','Restart unit')}</button><button onClick={()=>jump(chapter.start,true)}>{t('重听本章','Restart chapter')}</button><button onClick={()=>jump(0,true)}>{t('从头开始','Start over')}</button></details>
+              <details className="moreNav">
+                <summary>{t('章节与跳转', 'Chapter navigation')}</summary>
+                <button
+                  disabled={!b.structures.some((z) => z.kind === 'sentence' && z.range.end <= pos)}
+                  onClick={() => {
+                    const prev = b.structures
+                      .filter((z) => z.kind === 'sentence' && z.range.end <= pos)
+                      .at(-1);
+                    if (prev) void jump(prev.range.start, true);
+                  }}
+                >
+                  {t('上一句', 'Previous sentence')}
+                </button>
+                <button disabled={sentence.end >= N} onClick={() => jump(sentence.end)}>
+                  {t('下一句', 'Next sentence')}
+                </button>
+                <button aria-label="Restart unit" onClick={() => jump(current.start, true)}>
+                  {t('重新开始当前单元', 'Restart unit')}
+                </button>
+                <button onClick={() => jump(chapter.start, true)}>{t('重听本章', 'Restart chapter')}</button>
+                <button onClick={() => jump(0, true)}>{t('从头开始', 'Start over')}</button>
+              </details>
               <div className="planJump">
                 <span>
                   {t('当前', 'Active')} · {grainNames(t)[grains.indexOf(p.grain.kind)]}{' '}
@@ -1277,7 +1520,7 @@ return (<div className="studio" data-view={page}>
                     </strong>
                   )}
                 </span>
-                <button aria-label="Edit plan" onClick={()=>location.hash='editor'}>
+                <button aria-label="Edit plan" onClick={() => (location.hash = 'editor')}>
                   <Icon name="tune" />
                   {t('编辑策略', 'Edit plan')}
                 </button>
@@ -1306,132 +1549,147 @@ return (<div className="studio" data-view={page}>
             </div>
           </section>
           <div className="card" id="listening" />
-          <section className="card reading">
-            <div className="row">
-              <h2>
-                <Icon name="book" />
-                {t('原文与辅助', 'Source & support')}
-              </h2>
-              <span className="muted">
-                {t('当前单元', 'Unit')}
-              </span>
-            </div>
-            <label>
-              <input
-                type="checkbox"
-                checked={hide}
-                onChange={(e) => {
-                  hideNative(e.target.checked);
-                  choose('full');
-                }}
-              />
-              {t('仅看目标语', 'Target only')}
-            </label>
-            <div className="tabs">
-              {['full', 'simplified', 'summary', 'explanation', 'source'].map((k, l) => (
-                <button
-                  key={k}
-                  aria-pressed={tab === k}
-                  onClick={() => {
-                    hideNative(false);
-                    choose(k);
+          {page === 'lyrics' && (
+            <section className="card reading">
+              <div className="row">
+                <h2>
+                  <Icon name="book" />
+                  {t('原文与辅助', 'Source & support')}
+                </h2>
+                <span className="muted">{t('当前单元', 'Unit')}</span>
+              </div>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={hide}
+                  onChange={(e) => {
+                    hideNative(e.target.checked);
+                    choose('full');
                   }}
-                >
-                  {[t('双语全文', 'Full text'), ...roles.slice(2), t('原文', 'Source')][l]}
-                </button>
-              ))}
-            </div>
-            {tab === 'source' ? (
-              <p>
-                {b.anchors
-                  .filter((a) => a.ordinal >= current.start && a.ordinal < current.end)
-                  .map((a) =>
-                    [...book.texts[b.source.textRef]!]
-                      .slice(a.sourceLocator.start, a.sourceLocator.end)
-                      .join(''),
-                  )
-                  .join('')}
-              </p>
-            ) : lines.length ? (
-              lines.map((r) => {
-                const playingRole =
-                  r.role === active.selector.role &&
-                  (r.role !== 'native_support' || r.kind === value(active.selector));
-                const text = book.texts[r.textRef]!;
-                return (
-                  <article key={r.id} className={r.role + ' ' + (playingRole ? 'lit' : '')}>
-                    <small>
-                      {r.role === 'target_full'
-                        ? roles[0]
-                        : r.role === 'native_full'
-                          ? roles[1]
-                          : roles[choices.indexOf(r.kind as (typeof choices)[number])]}{' '}
-                      · {r.language} {r.role === 'native_support' && span(r.range)}
-                    </small>
-                    <p>
-                      {r.spans
-                        .filter(
-                          (z) =>
-                            z.range.start < range.end &&
-                            range.start < z.range.end &&
-                            (r.role !== 'native_support' ||
-                              (z.range.start >= current.start && z.range.end <= current.end)),
-                        )
-                        .map((z) => (
-                          <span
-                            key={z.id}
-                            className={playingRole && z.range.start <= at && at < z.range.end ? 'hit' : ''}
-                          >
-                            {[...text].slice(z.start, z.end).join('')}{' '}
-                          </span>
-                        ))}
-                    </p>
-                  </article>
-                );
-              })
-            ) : (
-              <p>{t('当前单元无可安全展示的对应内容', 'No safely aligned content for this unit')}</p>
-            )}
-          </section>
-          <section className="prefs"><h2>{t("播放设置","Playback settings")}</h2><p>{t('当前设备 · 播放与显示','On this device · playback and display')}</p><div className="row"><span>{t('外观','Appearance')}</span><button onClick={()=>document.querySelector<HTMLSelectElement>('.scheme select')?.showPicker()}>{t('切换主题','Change theme')}</button></div><label className="autoplay">
-            <input
-              aria-label="Background"
-              type="checkbox"
-              disabled={!capable}
-              checked={background && capable}
-              onChange={(e) => allow(e.target.checked)}
-            />
-            {capable
-              ? t('允许后台收听（本次打开，冻结时暂停）', 'Background audio this tab · Pauses on freeze')
-              : t('此浏览器缺少媒体控制，隐藏时暂停', 'Media controls unavailable · Pauses when hidden')}
-          </label>
-          <label className="autoplay">
-            <input
-              type="checkbox"
-              checked={s.continuous}
-              onChange={(e) => ctrl.dispatch({ kind: 'continuous', enabled: e.target.checked })}
-            />
-            {t('自动继续下一章', 'Continue to next chapter')}
-          </label>
-          <button
-            className="link"
-            aria-label="Diagnostics"
-            aria-expanded={diagnostics}
-            onClick={() => showDiagnostics(!diagnostics)}
-          >
-            {t('本机诊断', 'Local diagnostics')}
-          </button>
-          {diagnostics && (
-            <section className="card diagnostics">
-              <h3>
-                {t('最近 32 条运行记录 · 仅在本页保留', 'Last 32 transitions · Kept in this page only')}
-              </h3>
-              <pre tabIndex={0}>{ctrl.diagnostics()}</pre>
+                />
+                {t('仅看目标语', 'Target only')}
+              </label>
+              <div className="tabs">
+                {['full', 'simplified', 'summary', 'explanation', 'source'].map((k, l) => (
+                  <button
+                    key={k}
+                    aria-pressed={tab === k}
+                    onClick={() => {
+                      hideNative(false);
+                      choose(k);
+                    }}
+                  >
+                    {[t('双语全文', 'Full text'), ...roles.slice(2), t('原文', 'Source')][l]}
+                  </button>
+                ))}
+              </div>
+              {tab === 'source' ? (
+                <p>
+                  {b.anchors
+                    .filter((a) => a.ordinal >= range.start && a.ordinal < range.end)
+                    .map((a) =>
+                      [...book.texts[b.source.textRef]!]
+                        .slice(a.sourceLocator.start, a.sourceLocator.end)
+                        .join(''),
+                    )
+                    .join('')}
+                </p>
+              ) : lines.length ? (
+                lines.map((r) => {
+                  const playingRole =
+                    r.role === active.selector.role &&
+                    (r.role !== 'native_support' || r.kind === value(active.selector));
+                  const text = book.texts[r.textRef]!;
+                  return (
+                    <article key={r.id} className={r.role + ' ' + (playingRole ? 'lit' : '')}>
+                      <small>
+                        {r.role === 'target_full'
+                          ? roles[0]
+                          : r.role === 'native_full'
+                            ? roles[1]
+                            : roles[choices.indexOf(r.kind as (typeof choices)[number])]}{' '}
+                        · {r.language} {r.role === 'native_support' && span(r.range)}
+                      </small>
+                      <p>
+                        {r.spans
+                          .filter(
+                            (z) =>
+                              z.range.start < range.end &&
+                              range.start < z.range.end &&
+                              (r.role !== 'native_support' ||
+                                (z.range.start >= allowed.start && z.range.end <= allowed.end)),
+                          )
+                          .map((z) => (
+                            <span
+                              key={z.id}
+                              className={
+                                playingRole && z.range.start <= shown && shown < z.range.end ? 'hit' : ''
+                              }
+                            >
+                              {[...text].slice(z.start, z.end).join('')}{' '}
+                            </span>
+                          ))}
+                      </p>
+                    </article>
+                  );
+                })
+              ) : (
+                <p>{t('当前单元无可安全展示的对应内容', 'No safely aligned content for this unit')}</p>
+              )}
             </section>
           )}
-</section>        </div>
+          <section className="prefs">
+            <h2>{t('播放设置', 'Playback settings')}</h2>
+            <p>{t('当前设备 · 播放与显示', 'On this device · playback and display')}</p>
+            <div className="row">
+              <span>{t('外观', 'Appearance')}</span>
+              <button
+                onClick={() => document.querySelector<HTMLSelectElement>('.scheme select')?.showPicker()}
+              >
+                {t('切换主题', 'Change theme')}
+              </button>
+            </div>
+            <label className="autoplay">
+              <input
+                aria-label="Background"
+                type="checkbox"
+                disabled={!capable}
+                checked={background && capable}
+                onChange={(e) => allow(e.target.checked)}
+              />
+              {capable
+                ? t('允许后台收听（本次打开，冻结时暂停）', 'Background audio this tab · Pauses on freeze')
+                : t('此浏览器缺少媒体控制，隐藏时暂停', 'Media controls unavailable · Pauses when hidden')}
+            </label>
+            <label className="autoplay">
+              <input
+                type="checkbox"
+                checked={s.continuous}
+                onChange={(e) => ctrl.dispatch({ kind: 'continuous', enabled: e.target.checked })}
+              />
+              {t('自动继续下一章', 'Continue to next chapter')}
+            </label>
+            <button
+              className="link"
+              aria-label="Diagnostics"
+              aria-expanded={diagnostics}
+              onClick={() => showDiagnostics(!diagnostics)}
+            >
+              {t('开发者诊断', 'Developer diagnostics')}
+            </button>
+            {diagnostics && (
+              <section className="card diagnostics">
+                <h3>
+                  {t('最近 32 条运行记录 · 仅在本页保留', 'Last 32 transitions · Kept in this page only')}
+                </h3>
+                <pre tabIndex={0}>{ctrl.diagnostics()}</pre>
+              </section>
+            )}
+          </section>{' '}
+        </div>
         <Editor key={c.journeyId} ctrl={ctrl} t={t} jump={(a) => jump(a, a <= f)} />
       </main>
-</div>);
+    </div>
+  );
 }
 createRoot(document.getElementById('root')!).render(<App />);

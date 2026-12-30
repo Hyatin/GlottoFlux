@@ -72,7 +72,7 @@ app.disable('x-powered-by');
 app.use((_req, res, next) => {
   res.set(
     'Content-Security-Policy',
-    "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
+    "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
   );
   res.set('X-Content-Type-Options', 'nosniff');
   next();
