@@ -1,0 +1,6 @@
+{"tag":"steady-start","time":1376,"contexts":1,"worklets":1,"frames":19200,"errors":0,"intervals":2,"puts":3,"requests":9,"rssKiB":991792,"cpuSec":3.3499999999999996,"heap":4278280,"listeners":442,"nodes":1031,"temp":51.8}
+{"tag":"steady-end","time":11397,"contexts":1,"worklets":1,"frames":438672,"errors":0,"intervals":2,"puts":15,"requests":11,"rssKiB":984800,"cpuSec":4.56,"heap":4630484,"listeners":442,"nodes":1031,"temp":49.05}
+{"tag":"paused","time":12179,"contexts":1,"worklets":1,"frames":438672,"errors":0,"intervals":2,"puts":16,"requests":11,"rssKiB":1014032,"cpuSec":5.200000000000001,"heap":4776460,"listeners":443,"nodes":1057,"temp":49.05}
+{"tag":"paused-50","time":16736,"contexts":1,"worklets":1,"frames":438672,"errors":0,"intervals":2,"puts":16,"requests":11,"rssKiB":1030688,"cpuSec":12.52,"heap":5075052,"listeners":443,"nodes":1060,"temp":51.8}
+{"tag":"paused-100","time":21532,"contexts":1,"worklets":1,"frames":438672,"errors":0,"intervals":2,"puts":16,"requests":11,"rssKiB":1023296,"cpuSec":20.1,"heap":5194704,"listeners":447,"nodes":1060,"temp":52.35}
+{"tag":"after focus","time":28748,"contexts":1,"worklets":1,"frames":718480,"errors":0,"intervals":2,"puts":32,"requests":11,"rssKiB":1033856,"cpuSec":22.820000000000004,"heap":5387588,"listeners":489,"nodes":1356,"temp":50.7}

@@ -1,0 +1,124 @@
+I-F · serial results (task / exit / seconds). Earlier non-zero results retained.
+series
+check 0 17.0
+ux 0 5.1
+practical 1 11.4
+conflict 1 35.4
+library 1 31.9
+private 0 51.7
+accounts 1 20.1
+branch-choice 1 20.1
+critical 0 31.6
+hidden 0 14.9
+review 0 6.7
+pitch 0 2.3
+fault 0 4.3
+restart 0 18.4
+storage 0 7.6
+latest 0 18.7
+background 0 6.4
+meter 0 11.7
+clock 0 11.7
+gaps 0 11.8
+end 0 13.2
+ten 0 42.1
+long 0 142.0
+gold parent 143; child log PASS gold
+next
+check 0 17.7
+visual 0 35.7
+audit 1 23.5
+practical 0 28.1
+conflict 0 26.7
+library 0 10.0
+accounts interrupted by swap guard: 944 pages ~2 s
+last
+audit 1 22.6
+branch-choice 0 14.4
+accounts 0 43.0
+ux 0 5.0
+controls 0 12.0
+pages 0 15.6
+access 1 10.0
+diagnostics 0 3.4
+timing 0 8.0
+boundary 0 10.9
+actions 0 3.0
+hidden 0 14.9
+review 0 6.6
+private 0 58.5
+final
+check 0 17.6
+audit 0 30.1
+access 0 6.6
+visual 0 35.7
+gallery 0 2.4
+branch-choice 0 14.2
+preserve 0 213.4
+extra
+check 0 17.7
+audit 0 30.8
+PASS access
+PASS actions
+PASS audit
+PASS audit
+PASS background
+PASS boundary
+PASS clock
+PASS controls
+PASS diagnostics
+PASS end
+PASS fault
+PASS gaps
+PASS gold
+PASS hidden
+PASS latest
+PASS long
+PASS meter
+PASS pages
+PASS pitch
+PASS practical
+PASS preserve
+PASS restart
+PASS review
+PASS smoke
+PASS storage
+PASS ten
+PASS timing
+PASS tour
+PASS ux
+load 441827
+matrix 288 0
+E26 E27 32 layout combinations, invalid draft blocked, layer add/remove, explicit primary, cycles and gap
+E16 E20 E28 resume intent, offline focus, reload, failed native audio retained main
+E25 theory step, group and chapter 0:01 / 0:01 / 0:07
+E40 句末 2 play to paused ms 1944
+E40 组末 3 play to paused ms 1422
+E40 章末 7 play to paused ms 4806
+E40 cancelled, paused expiry, CDP freeze/thaw, reload without autoplay
+E23 E31 nested private handoff
+R-S03 canary matches 0 requests 119 including export, inspected SQLite and service output
+R-S03 final request count 339 matches 0
+A04 guest
+A01 credentials and foreign Origin
+A05 import
+A07 A08 A14 1 11
+A12 repeated stamp
+A06 A09 A10 A15 A18 restored
+E15 E35 remote library survives restart, stale resurrection rejected
+A11 offline retry
+A12 lost committed response and subsequent edit
+A13 transaction retry
+A01 A02 A17 logout isolation
+A16 divergent revisions
+A19 incompatible version
+A03 revoke/expiry
+A20 export delete OK
+A01 throttling OK
+      Tests  145 passed (145)
+{"tag":"steady-start","time":1305,"contexts":1,"worklets":1,"frames":19200,"errors":0,"intervals":2,"puts":3,"requests":9,"rssKiB":992336,"cpuSec":3.34,"heap":4436676,"listeners":444,"nodes":1031,"temp":53.45}
+{"tag":"steady-end","time":11325,"contexts":1,"worklets":1,"frames":438672,"errors":0,"intervals":2,"puts":15,"requests":11,"rssKiB":990720,"cpuSec":4.5200000000000005,"heap":4652904,"listeners":442,"nodes":1031,"temp":53.45}
+{"tag":"paused","time":12093,"contexts":1,"worklets":1,"frames":438672,"errors":0,"intervals":2,"puts":16,"requests":11,"rssKiB":1017744,"cpuSec":5.130000000000001,"heap":4783580,"listeners":443,"nodes":1057,"temp":54}
+{"tag":"paused-50","time":16682,"contexts":1,"worklets":1,"frames":438672,"errors":0,"intervals":2,"puts":16,"requests":11,"rssKiB":1032832,"cpuSec":12.52,"heap":5075528,"listeners":443,"nodes":1060,"temp":55.65}
+{"tag":"paused-100","time":21393,"contexts":1,"worklets":1,"frames":438672,"errors":0,"intervals":2,"puts":16,"requests":11,"rssKiB":1031664,"cpuSec":19.990000000000002,"heap":5192252,"listeners":443,"nodes":1060,"temp":56.2}
+{"tag":"after focus","time":28520,"contexts":1,"worklets":1,"frames":718480,"errors":0,"intervals":2,"puts":32,"requests":11,"rssKiB":1040912,"cpuSec":22.66,"heap":5382940,"listeners":489,"nodes":1356,"temp":54.55}

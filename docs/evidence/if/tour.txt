@@ -1,0 +1,19 @@
+{"sec":0.005,"contexts":1,"nodes":1,"frames":19200,"errors":0,"intervals":2,"saves":4,"rate":48000,"progress":"0%","JSEventListeners":1122,"Nodes":1478,"TaskDuration":0.986814,"JSHeapUsedSize":7516448}
+navigation 22.5 70.89999997615814 79.40000003576279
+{"sec":18.597,"contexts":1,"nodes":1,"frames":893568,"errors":0,"intervals":2,"saves":18,"rate":48000,"progress":"4%","JSEventListeners":411,"Nodes":1129,"TaskDuration":9.127697,"JSHeapUsedSize":5404084}
+{"sec":78.611,"contexts":1,"nodes":1,"frames":3743328,"errors":0,"intervals":2,"saves":73,"rate":48000,"progress":"23%","JSEventListeners":1803,"Nodes":1129,"TaskDuration":12.067057,"JSHeapUsedSize":9618520}
+{"sec":138.626,"contexts":1,"nodes":1,"frames":6571440,"errors":0,"intervals":2,"saves":124,"rate":48000,"progress":"33%","JSEventListeners":5075,"Nodes":1229,"TaskDuration":15.022476,"JSHeapUsedSize":11057444}
+{"sec":198.642,"contexts":1,"nodes":1,"frames":9441408,"errors":0,"intervals":2,"saves":177,"rate":48000,"progress":"33%","JSEventListeners":5633,"Nodes":1129,"TaskDuration":18.084664,"JSHeapUsedSize":10502336}
+{"sec":258.655,"contexts":1,"nodes":1,"frames":12275280,"errors":0,"intervals":2,"saves":229,"rate":48000,"progress":"33%","JSEventListeners":5834,"Nodes":1229,"TaskDuration":21.497502,"JSHeapUsedSize":15541556}
+{"sec":318.669,"contexts":1,"nodes":1,"frames":15122880,"errors":0,"intervals":2,"saves":281,"rate":48000,"progress":"33%","JSEventListeners":773,"Nodes":1129,"TaskDuration":24.659474,"JSHeapUsedSize":11902024}
+{"sec":378.686,"contexts":1,"nodes":1,"frames":17972784,"errors":0,"intervals":2,"saves":333,"rate":48000,"progress":"33%","JSEventListeners":1411,"Nodes":1233,"TaskDuration":28.044233,"JSHeapUsedSize":6073900}
+{"sec":438.698,"contexts":1,"nodes":1,"frames":20814912,"errors":0,"intervals":2,"saves":386,"rate":48000,"progress":"33%","JSEventListeners":1795,"Nodes":1129,"TaskDuration":31.156663,"JSHeapUsedSize":15259404}
+{"sec":498.711,"contexts":1,"nodes":1,"frames":23665344,"errors":0,"intervals":2,"saves":438,"rate":48000,"progress":"33%","JSEventListeners":2166,"Nodes":1233,"TaskDuration":34.683499,"JSHeapUsedSize":30834460}
+{"sec":558.723,"contexts":1,"nodes":1,"frames":26518608,"errors":0,"intervals":2,"saves":492,"rate":48000,"progress":"33%","JSEventListeners":941,"Nodes":1129,"TaskDuration":37.779458,"JSHeapUsedSize":14160960}
+{"sec":618.737,"contexts":1,"nodes":1,"frames":29342304,"errors":0,"intervals":2,"saves":544,"rate":48000,"progress":"33%","JSEventListeners":3414,"Nodes":1237,"TaskDuration":41.146471,"JSHeapUsedSize":21676308}
+{"sec":678.754,"contexts":1,"nodes":1,"frames":32206704,"errors":0,"intervals":2,"saves":597,"rate":48000,"progress":"33%","JSEventListeners":3503,"Nodes":1129,"TaskDuration":44.117925,"JSHeapUsedSize":30443824}
+{"sec":738.766,"contexts":1,"nodes":1,"frames":35052336,"errors":0,"intervals":2,"saves":649,"rate":48000,"progress":"33%","JSEventListeners":4681,"Nodes":1241,"TaskDuration":47.737835,"JSHeapUsedSize":13262748}
+{"sec":798.778,"contexts":1,"nodes":1,"frames":37897152,"errors":0,"intervals":2,"saves":701,"rate":48000,"progress":"33%","JSEventListeners":4301,"Nodes":1129,"TaskDuration":50.77151,"JSHeapUsedSize":16415340}
+{"sec":858.791,"contexts":1,"nodes":1,"frames":40733568,"errors":0,"intervals":2,"saves":753,"rate":48000,"progress":"33%","JSEventListeners":3209,"Nodes":1241,"TaskDuration":54.03198,"JSHeapUsedSize":18465120}
+{"sec":918.804,"contexts":1,"nodes":1,"frames":43592928,"errors":0,"intervals":2,"saves":805,"rate":48000,"progress":"33%","JSEventListeners":5157,"Nodes":1129,"TaskDuration":56.669266,"JSHeapUsedSize":30696164}
+PASS tour

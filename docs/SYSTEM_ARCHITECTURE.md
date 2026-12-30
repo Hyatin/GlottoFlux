@@ -119,3 +119,5 @@ SQLite 以 a 为账户外键，settings 按 a、scope 唯一，stamps 按 a、b 
 ## I-E · ADR-022
 
 [层级调度与用户流程](PHASE_I_E_SPECIFICATION.md)。contracts 负责层级和模式的数据边界，core 的 plan、hierarchy、engine 负责预检、后继、估时及证据推进，application/resume 重建本地任务。Web Controller 串行化主线和独立精听，共用一个音频宿主。账户服务复用设置 CAS 和最新状态表，不接入内容库。
+
+Phase I-F · [宿主与路由图](PHASE_I_F_SPECIFICATION.md) · [F01–F34](evidence/PHASE_I_F.md) · [所有者验收](OWNER_VALIDATION_I_F.md)

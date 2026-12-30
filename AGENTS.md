@@ -43,3 +43,5 @@ Apply ADR-019 and ADR-020 before historical persistence guidance. Check the API 
 ## Phase I-E
 
 Follow docs/PHASE_I_E_SPECIFICATION.md and ADR-022. Preserve flat policies and stamp v1. Nested frames are bounded by the current path. A named mode is an explicit user configuration, never a reference required for playback recovery. Review is isolated, with verified exposure only. Test changes with tests/layers.test.ts and affected browser modes. Never overwrite previous milestone screenshots.
+
+Phase I-F · [播放器边界](docs/PHASE_I_F_SPECIFICATION.md) · [视觉系统](docs/DESIGN_SYSTEM.md) · [验收](docs/evidence/PHASE_I_F.md)。普通导航不得重建播放宿主。

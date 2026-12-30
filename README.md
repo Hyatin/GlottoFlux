@@ -98,3 +98,5 @@ printf '%s\n' "$dir"
 从播放器的「收听模式」选择模板。「快速调整」编辑副本，另存为后可收藏。编辑策略可排列步骤、设置逐层分组和唯一主步骤。精听与试听不会改变主线。登录账户时模式名与配置会同步，请勿把私人书名或凭据写入名称。
 
 [行为与架构图](docs/PHASE_I_E_SPECIFICATION.md) · [试用清单](docs/OWNER_VALIDATION_I_E.md) · [验收证据](docs/evidence/PHASE_I_E.md)
+
+Phase I-F · [播放器边界](docs/PHASE_I_F_SPECIFICATION.md) · [视觉系统](docs/DESIGN_SYSTEM.md) · [验收](docs/evidence/PHASE_I_F.md)。普通导航不得重建播放宿主。
