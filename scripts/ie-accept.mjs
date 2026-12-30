@@ -1,3 +1,4 @@
+import { view as route } from './route.mjs';
 import assert from 'node:assert/strict';
 import { setTimeout as wait } from 'node:timers/promises';
 
@@ -7,30 +8,35 @@ export async function practical({ page, field, click, ready, snapshot, waitFor, 
     const el = page.locator('[data-panel="' + key + '"]');
     if ((await el.getAttribute('aria-pressed')) !== 'true') await el.click();
   };
-  const shot = async (name) => page.screenshot({ path: 'docs/evidence/ie/' + name + '.jpg', quality: 80 });
+  const shot = async (name) => page.screenshot({ path: 'test-results/if-' + name + '.jpg', quality: 80 });
   await tab('modes');
   await page.locator('[data-edit="6"]').click();
   const editor = page.locator('aside');
   const layer = editor.locator('.layers');
-  const row = layer.locator('fieldset').first();
-  await layer.getByText('子粒度', { exact: false }).click();
-  assert.equal(await layer.locator('fieldset').count(), 2);
-  await layer.locator('fieldset').last().getByText('移除层').click();
-  await row.locator('input').nth(1).fill('5');
+  await route(page, 'editor');
+  const row = layer.locator('.twig:has(>details[open]:not(.branchTools))').first();
+  await layer.getByText('将以上步骤分组').click();
+  assert.equal(await layer.locator('.twig:has(>details[open]:not(.branchTools))').count(), 2);
+  await layer.locator('.branchTools summary').first().click();
+  await layer.getByText('解组').first().click();
+  const count = row.locator('input').first();
+  await count.fill('101');
   assert(await editor.locator('.apply').isDisabled());
-  await row.locator('input').nth(1).fill('2');
-  await row.locator('input').nth(2).fill('2');
-  await row.locator('summary').click();
-  await row.locator('input').nth(3).fill('375');
+  await count.fill('2');
+  await row
+    .getByText(/组内间隔/)
+    .first()
+    .click();
+  await row.locator('input').nth(1).fill('375');
   await editor.locator('details summary').nth(1).click();
   await field('Primary').selectOption({ index: 2 });
   assert(!(await editor.locator('.apply').isDisabled()));
   assert(!(await snapshot()).cp.activePolicy.hierarchy);
-  await page.locator('[data-panel=quick]').click();
+  await route(page, 'player');
   for (const lang of ['zh', 'en']) {
     if (lang === 'en') await page.getByText('EN', { exact: true }).click();
     for (const dark of [false, true]) {
-      if (dark) await page.getByText(/深浅主题|Light \/ dark/).click();
+      if (dark) await field('Theme').selectOption('dark');
       await tab('quick');
       for (const width of [320, 360, 390, 412, 768, 1024, 1366, 1920]) {
         await page.setViewportSize({ width, height: 880 });
@@ -39,7 +45,8 @@ export async function practical({ page, field, click, ready, snapshot, waitFor, 
           'layout ' + lang + ' ' + dark + ' ' + width,
         );
         if (width === 390 && lang === 'en' && dark) {
-          await page.locator('aside .layers').scrollIntoViewIfNeeded();
+          await drawer.locator('.advanced>summary').click();
+          await drawer.locator('.layers').scrollIntoViewIfNeeded();
           await shot('mobile-editor');
         }
       }
@@ -48,15 +55,17 @@ export async function practical({ page, field, click, ready, snapshot, waitFor, 
         await page.evaluate(() => scrollTo(0, 0));
         assert(
           await page.evaluate(
-            () => getComputedStyle(document.querySelector('.now')).color === 'rgb(194, 216, 214)',
+            () => getComputedStyle(document.querySelector('.now')).color === 'rgb(169, 187, 212)',
           ),
         );
         await shot('english-dark');
       }
-      if (dark) await page.getByText(/深浅主题|Light \/ dark/).click();
+      await drawer.locator(':scope>button').first().click();
+      if (dark) await field('Theme').selectOption('light');
     }
   }
   await page.getByText('中文', { exact: true }).click();
+  await route(page, 'editor');
   await field('When').selectOption('now');
   await apply();
   const { cp } = await waitFor((s) => s.cp.activePolicy.hierarchy);
@@ -66,6 +75,7 @@ export async function practical({ page, field, click, ready, snapshot, waitFor, 
   console.log(
     'E26 E27 32 layout combinations, invalid draft blocked, layer add/remove, explicit primary, cycles and gap',
   );
+  await route(page, 'player');
   await page.reload();
   await ready();
   const begin = async () => {
@@ -110,7 +120,9 @@ export async function practical({ page, field, click, ready, snapshot, waitFor, 
   console.log('E16 E20 E28 resume intent, offline focus, reload, failed native audio retained main');
   await page.reload();
   await ready();
-  await editor.locator('.layers fieldset').first().getByText('移除层').click();
+  await route(page, 'editor');
+  await layer.locator('.branchTools summary').first().click();
+  await layer.getByText('解组').click();
   await field('Step 1').selectOption('target_full');
   await page.locator('aside details summary').nth(1).click();
   await field('Primary').selectOption({ index: 0 });
@@ -119,6 +131,7 @@ export async function practical({ page, field, click, ready, snapshot, waitFor, 
   await grain('sentence');
   await apply();
   await waitFor((s) => !s.cp.activePolicy.hierarchy);
+  await route(page, 'player');
   const view = page.locator('.experience .ribbon').first();
   // First F-A sentence ends at 4372 ms in the original FLAC. The first
   // group has no gap or repetition; display precision is whole seconds.

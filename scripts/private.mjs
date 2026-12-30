@@ -1,3 +1,4 @@
+import { view } from './route.mjs';
 import { chromium } from '@playwright/test';
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, cpSync, mkdirSync, existsSync } from 'node:fs';
@@ -186,6 +187,7 @@ async function ownershipTest() {
   await library(p);
   await upload(p, 'F-A');
   await open(p);
+  await view(p, 'editor');
   await p.locator('[data-grain="sentence"]').click();
   await field(p, 'When').selectOption('now');
   await field(p, 'Repeat 1').fill('2');
@@ -342,6 +344,7 @@ try {
   await a.getByText(/EDITION_MISMATCH/).waitFor();
   await open(a);
   for (const grain of ['chapter', 'paragraph', 'semantic', 'duration', 'count', 'sentence', 'phrase']) {
+    await view(a, 'editor');
     await a.locator('[data-grain="' + grain + '"]').click();
     await field(a, 'When').selectOption('now');
     await a.locator('aside .apply').click();
@@ -357,6 +360,7 @@ try {
   await a.locator('aside .apply').click();
   await wait(a, (c) => c.activePolicy.cycleCount === 2);
   if (process.env.GF_IE) {
+    await view(a, 'player');
     await a.locator('[data-panel=modes]').click();
     await a.locator('[data-mode="6"]').click();
     await wait(a, (c) => c.activePolicy.hierarchy);

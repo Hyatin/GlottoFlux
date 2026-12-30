@@ -1,3 +1,4 @@
+import { view } from './route.mjs';
 import { chromium } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, statSync, rmSync } from 'node:fs';
@@ -93,7 +94,10 @@ async function until(p, fn) {
   }
   throw Error('timeout ' + fn + ' ' + JSON.stringify(await read(p)));
 }
-const grain = (p, g) => p.locator('[data-grain="' + g + '"]').click();
+const grain = async (p, g) => {
+  await view(p, 'editor');
+  return p.locator('[data-grain="' + g + '"]').click();
+};
 async function apply(p, g) {
   await grain(p, g);
   await btn(p, 'When').selectOption('now');
@@ -120,6 +124,7 @@ async function rpc(p, k, x = {}, id) {
 async function regression(baseline, size) {
   const a = await page();
   await apply(a, 'phrase');
+  await view(a, 'settings');
   for (let i = 0; i < 50; i++) await a.locator('.autoplay input:not([aria-label])').click();
   await until(a, (r) => r.cp.revision >= 51);
   await a.reload();
@@ -232,7 +237,7 @@ async function regression(baseline, size) {
   assert.deepEqual(JSON.parse(settings.find((s) => s.scope === 'modes').data), modes);
   await b.locator('[data-panel=modes]').click();
   await b.locator('[data-mode="' + modes.items[0].id + '"]').waitFor();
-  await b.locator('[data-panel=modes]').click();
+  await b.locator('.drawer>button').first().click();
   assert.equal((await rpc(b, 'setting', { scope: 'modes', value: { ...modes, items: [] }, v: 1 })).data, 2);
   assert.equal((await rpc(b, 'setting', { scope: 'modes', value: modes, v: 1 })).status, 409);
   console.log('E15 E35 remote library survives restart, stale resurrection rejected');
@@ -318,7 +323,8 @@ async function regression(baseline, size) {
   assert.equal(exportRows.data.length, 1);
   assert.equal((await rpc(c, 'exportPage', { table: 'sessions', after: 0 })).status, 400);
   console.log('D-R04 D-R05 paginated export / denied sessions');
-  await Promise.all([c.waitForEvent('load'), btn(c, 'Book').selectOption('F-B')]);
+  await view(c, 'library');
+  await Promise.all([c.waitForEvent('load'), c.locator('.books .ferry').click()]);
   await ready(c);
   await c.context().setOffline(true);
   await apply(c, 'paragraph');
@@ -327,7 +333,8 @@ async function regression(baseline, size) {
     { timeout: 10000 },
   );
   await c.context().setOffline(false);
-  await Promise.all([c.waitForEvent('load'), btn(c, 'Book').selectOption('F-A')]);
+  await view(c, 'library');
+  await Promise.all([c.waitForEvent('load'), c.locator('.books .letter').click()]);
   await ready(c);
   await bookConfirmed;
   console.log('D-R03 retry inactive F-B');

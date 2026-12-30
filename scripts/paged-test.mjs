@@ -1,3 +1,4 @@
+import { view } from './route.mjs';
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 export async function pages(page, url, ready, click, grain, apply, field) {
@@ -35,6 +36,7 @@ export async function pages(page, url, ready, click, grain, apply, field) {
       ((middle - 1) * 16 * 100) / size,
       { timeout: 15000 },
     );
+    await view(page, 'editor');
     await field('When').selectOption('now');
     await grain('chapter');
     await apply();
@@ -47,6 +49,9 @@ export async function pages(page, url, ready, click, grain, apply, field) {
     await click('Pause');
     await ready();
     assert(parseFloat(await story()) >= parseFloat(heard));
+    await view(page, 'lyrics');
+    assert((await page.locator('.pageText button:not(.pageTurn)').count()) <= 21);
+    await view(page, 'player');
     const end = await seek(size / 16);
     await click('Play');
     await delay(800);

@@ -1,3 +1,4 @@
+import { view } from './route.mjs';
 import { chromium } from '@playwright/test';
 import { createServer } from 'node:http';
 import { readFile, rm } from 'node:fs/promises';
@@ -23,7 +24,7 @@ const url = 'http://127.0.0.1:' + port;
 const server = createServer(async (req, res) => {
   const file = new URL(req.url, url).pathname;
   const path = file === '/' ? '/index.html' : file;
-  if (!/^\/[a-zA-Z0-9_/-]+\.(html|js|css|json|flac)$/.test(path)) {
+  if (!/^\/[a-zA-Z0-9_/-]+\.(html|js|css|json|flac|svg)$/.test(path)) {
     res.writeHead(404).end();
     return;
   }
@@ -32,6 +33,7 @@ const server = createServer(async (req, res) => {
     res.setHeader(
       'content-type',
       {
+        svg: 'image/svg+xml',
         js: 'text/javascript',
         html: 'text/html',
         css: 'text/css',
@@ -80,6 +82,7 @@ const ready = () => field('Play').waitFor({ timeout: 8000 });
 const grain = (k) => page.locator('[data-grain="' + k + '"]').click();
 const set = (k, v) => field(k).fill(String(v));
 async function pure() {
+  await view(page, 'editor');
   await click('Remove 3');
   await click('Remove 2');
   await page.locator('aside details summary').first().click();
@@ -108,8 +111,10 @@ try {
     if (m.type() === 'error') console.log(m.text());
   });
   page.on('dialog', (d) => d.accept());
+  page.setDefaultTimeout(7500);
   await page.goto(url + (['long', 'gold', 'preserve', 'soak'].includes(mode) ? '/?book=F-B' : ''));
   await ready();
+  if (['gold', 'preserve', 'gaps', 'access', 'ten'].includes(mode)) await view(page, 'editor');
   if (mode === 'practical')
     await (
       await import('./ie-accept.mjs')
@@ -157,6 +162,7 @@ try {
     await waitFor((s) => s.cp.status === 'finished');
   }
   if (mode === 'gold' || mode === 'preserve') {
+    await view(page, 'editor');
     await page.locator('aside details summary').first().click();
     await set('target', 0.9);
     await set('native', 1.5);
@@ -279,6 +285,7 @@ try {
     console.log('takeover passed');
   }
   if (mode === 'gaps') {
+    await view(page, 'editor');
     await page.locator('aside details summary').first().click();
     await set('target', 2.5);
     await set('native', 2.5);
@@ -314,6 +321,7 @@ try {
     await set('native', 2.5);
     await apply();
     await waitFor((s) => s.cp.activePolicy.steps[2]?.selector.supportKind === 'summary');
+    await view(page, 'player');
     await field('Chapter').selectOption('1');
     await waitFor((s) => s.cp.storyCursor === 7);
     await click('Next');
@@ -349,11 +357,13 @@ try {
         return result;
       });
     const t = await time();
+    await view(page, 'player');
     await click('Review sentence');
     await field('Pause').waitFor({ timeout: 3000 });
     await ready();
     assert.deepEqual(await snapshot(), before);
     assert((await time()) > t);
+    await view(page, 'player');
     await click('Review sentence');
     await click('Pause');
     await ready();
@@ -545,6 +555,7 @@ try {
     const unstarted = await snapshot();
     assert(!unstarted.started && !unstarted.evidence.length && !unstarted.prefix);
     await waitFor((s) => s.prefix?.wall > 0 && s.prefix.to === s.cp.focus?.confirmedMediaMs);
+    await view(page, 'editor');
     await page.locator('aside details summary').first().click();
     await field('When').selectOption('now');
     await set('target', 1.25);
@@ -562,26 +573,29 @@ try {
   if (mode === 'access') {
     await page.locator('.tools button').click();
     await page.setViewportSize({ width: 360, height: 800 });
-    await page.locator('aside details summary').last().click();
+    await page.locator('aside details summary').nth(1).click();
     await field('Step 1').selectOption('summary');
     await click('Remove 3');
     await click('Remove 2');
     await grain('paragraph');
     await field('Primary').selectOption('s0');
     assert(await page.locator('aside .apply').isDisabled());
-    await page.locator('details input[type=checkbox]').check();
+    await page.locator('aside details input[type=checkbox]').check();
     await apply();
     await waitFor((s) => s.cp.activePolicy.advancement.allowReduced);
     await page.locator('body').click({ position: { x: 1, y: 1 } });
     await page.keyboard.press('Space');
     await waitFor((s) => s.cp.storyCursor === 4);
     await click('Pause');
-    await click('Replay');
+    await view(page, 'player');
+    await page.locator('.moreNav summary').click();
+    await click('Restart unit');
     await waitFor((s) => s.cp.journeyStart === 4 && s.cp.revision === 0);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     console.log('English mobile, reduced opt-in, keyboard and reread OK');
   }
   if (mode === 'ten') {
+    await view(page, 'editor');
     await page.locator('aside details summary').first().click();
     await set('target', 2.5);
     await set('native', 2.5);
@@ -595,6 +609,7 @@ try {
     await set('Step override', 250);
     await apply();
     await waitFor((s) => s.cp.activePolicy.steps.length === 4);
+    await view(page, 'player');
     await field('Chapter').selectOption('1');
     await waitFor((s) => s.cp.storyCursor === 7);
     await click('Next');
@@ -667,6 +682,7 @@ try {
     await page.route('**/F-B/book.json', (r) => r.fulfill({ json: data }));
     await page.goto(url + '/?book=F-B');
     await ready();
+    await view(page, 'editor');
     await grain('phrase');
     await apply();
     await page.getByText(/没有可信切分点/).waitFor();
@@ -682,6 +698,7 @@ try {
     console.log('unavailable cut blocked; damaged payload rejected; verified combined interval accepted');
   }
   if (mode === 'diagnostics') {
+    await view(page, 'settings');
     for (let i = 0; i < 36; i++) await page.locator('.autoplay input:not([aria-label])').click();
     const s = await waitFor((s) => s.cp.revision >= 36);
     await click('Diagnostics');

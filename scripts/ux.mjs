@@ -1,3 +1,4 @@
+import { view } from './route.mjs';
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 export async function ux(page, click, field, apply, waitFor) {
@@ -7,10 +8,10 @@ export async function ux(page, click, field, apply, waitFor) {
     await delay(600);
     await route.continue();
   });
-  await click('Toggle playback');
+  await click('Play');
   await waitFor((s) => s.started);
   await shot('phone-playing');
-  await click('Jump to plan');
+  await view(page, 'editor');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'plan');
   await page.keyboard.press('Tab');
   assert(await page.evaluate(() => document.activeElement.closest('aside') !== null));
@@ -31,12 +32,12 @@ export async function ux(page, click, field, apply, waitFor) {
   await field('When').selectOption('next_cycle');
   await apply();
   await waitFor((s) => s.cp.pending);
-  await click('Return to player');
+  await view(page, 'player');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'listen');
   await shot('phone-pending');
-  await click('Toggle playback');
+  await click('Pause');
   await waitFor((s) => s.cp.status === 'paused');
-  await click('Jump to plan');
+  await view(page, 'editor');
   await shot('phone-editor');
   for (const width of [320, 360, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 844 });

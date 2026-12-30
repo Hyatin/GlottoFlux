@@ -1,3 +1,4 @@
+import { view } from './route.mjs';
 import { chromium } from '@playwright/test';
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
@@ -322,6 +323,7 @@ async function until(fn, timeout = 30000) {
 }
 const synced = () => until((s) => !s.outbox && s.ack === s.cp.revision);
 async function plan(grain, roles, rate, repeat, cycles, gap, when = 'now') {
+  await view(p, 'editor');
   await p.locator('[data-grain="' + grain + '"]').click();
   if (grain === 'count') await set('N', 3);
   if (grain === 'duration') await set('D', process.env.GF_SCENARIO ? 30000 : 12000);
@@ -653,6 +655,12 @@ async function workload(scenario) {
 }
 
 const panel = async (k) => {
+  if (await p.locator('.studio[data-view=editor]').count()) await view(p, 'player');
+  if (
+    (await p.locator('.drawer').count()) &&
+    (await p.locator('[data-panel="' + k + '"][aria-pressed=false]').count())
+  )
+    await p.locator('.drawer>button').first().click();
   const btn = p.locator('[data-panel="' + k + '"]');
   if ((await btn.getAttribute('aria-pressed')) !== 'true') await btn.click();
 };
@@ -698,9 +706,20 @@ async function modeConflict() {
   await open(await browser.newContext(), 'register');
   await panel('modes');
   await p.locator('[data-edit="6"]').click();
-  await set('Mode name', 'Original');
+  const sent = p.waitForRequest((r) => r.url().endsWith('/api/setting'));
+  await p.route('**/api/setting', async (r) => {
+    const response = await r.fetch();
+    await sleep(850);
+    await r.fulfill({ response });
+  });
+  await set('Mode name', 'First draft');
   await p.locator('[data-save]').click();
+  await sent;
+  await set('Mode name', 'Original');
+  await p.getByText('更新当前模式', { exact: true }).click();
   await idle(p);
+  await p.unroute('**/api/setting');
+  log({ rapid: 'in-flight mode and later edit confirmed' });
   const a = p;
   await open(await browser.newContext(), 'login');
   await panel('modes');
@@ -716,6 +735,9 @@ async function modeConflict() {
   await a.context().setOffline(false);
   await a.evaluate(() => window.dispatchEvent(new Event('online')));
   await a.getByText(/模式库冲突/).waitFor();
+  await a
+    .locator('.drawer .message')
+    .screenshot({ path: 'docs/evidence/if/conflict-notice.jpg', quality: 90 });
   const draft = await a.evaluate(() =>
     JSON.parse(localStorage.getItem('gf-modes-' + sessionStorage.getItem('gf-account'))),
   );
@@ -761,7 +783,8 @@ async function libraryTest() {
   await p.locator('[data-save]').click();
   await idle();
   const id = (await list()).value.items[0].id;
-  await p.locator('.experience').screenshot({ path: 'docs/evidence/ie/create.jpg', quality: 82 });
+  await p.locator('.experience').screenshot({ path: 'test-results/if-create.jpg', quality: 82 });
+  await view(p, 'editor');
   const scoped = async (k) => {
     const result = p.waitForResponse((r) => r.url().endsWith('/api/setting') && r.status() === 200);
     await click('Save ' + k);
@@ -772,16 +795,18 @@ async function libraryTest() {
   const book = await p.evaluate(() =>
     sessionStorage.getItem('gf-private-' + sessionStorage.getItem('gf-account')),
   );
-  await set('Quick repeat 1', 3);
+  await set('Repeat 1', 3);
   await scoped(book);
   await click('Restore default');
-  assert.equal(await button('Quick repeat 1').inputValue(), '1');
+  assert.equal(await button('Repeat 1').inputValue(), '1');
   await click('Restore ' + book);
-  assert.equal(await button('Quick repeat 1').inputValue(), '3');
+  assert.equal(await button('Repeat 1').inputValue(), '3');
   assert(!(await read()).cp.activePolicy.hierarchy);
   await click('Restore default');
   log({ levels: 'independent default, book, draft, current' });
 
+  await view(p, 'player');
+  await panel('quick');
   await set('Mode name', 'Changed');
   await p.getByText('更新当前模式', { exact: true }).click();
   await idle();
@@ -791,7 +816,7 @@ async function libraryTest() {
   await idle();
   const copy = (await list()).value.items[1].id;
   await panel('modes');
-  await p.locator('.experience').screenshot({ path: 'docs/evidence/ie/management.jpg', quality: 82 });
+  await p.locator('.experience').screenshot({ path: 'test-results/if-management.jpg', quality: 82 });
   const row = p.locator('.entry').filter({ hasText: 'Copy' });
   await row.getByText('↑').click();
   await row.locator('[title]').click();
@@ -827,7 +852,7 @@ async function libraryTest() {
 async function day() {
   await open(context ?? (await browser.newContext()), 'register');
   const begin = performance.now();
-  const shot = async (name) => p.screenshot({ path: 'docs/evidence/ie/' + name + '.jpg', quality: 80 });
+  const shot = async (name) => p.screenshot({ path: 'test-results/if-' + name + '.jpg', quality: 80 });
   await shot('desktop');
   for (const w of [320, 360, 390, 412, 768, 1024, 1366, 1920]) {
     await p.setViewportSize({ width: w, height: 850 });
@@ -835,7 +860,7 @@ async function day() {
     assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'layout ' + w);
     if (w === 390) {
       await shot('quick');
-      await p.locator('[data-panel=quick]').click();
+      await p.locator('.drawer>button').first().click();
       await p.evaluate(() => scrollTo(0, 0));
       await shot('mobile');
     }
@@ -860,11 +885,11 @@ async function day() {
     await until(({ cp }) => cp.cycle?.frames?.length === 1);
     await panel('quick');
     const layers = p.locator('.drawer .layers');
-    await layers.getByText('子粒度', { exact: false }).click();
-    const field = layers.locator('fieldset').last();
-    await field.locator('input').nth(1).fill('1');
-    await field.locator('select').selectOption('phrase');
-    await set('Repeat 1', 2);
+    await p.locator('.drawer .advanced>summary').click();
+    await layers.locator('.twig .twig .branchTools summary').first().click();
+    await layers.getByText('嵌套', { exact: true }).first().click();
+    await layers.locator('select').nth(1).selectOption('phrase');
+    await set('Quick repeat 1', 2);
     await p.locator('.drawer input[type=number]').first().fill('0.8');
     await set('Mode name', 'Practice ' + i);
     await shot('layers');

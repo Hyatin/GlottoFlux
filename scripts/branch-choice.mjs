@@ -1,3 +1,4 @@
+import { view } from './route.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from '@playwright/test';
 import { spawn } from 'node:child_process';
@@ -65,6 +66,7 @@ try {
   browser = await chromium.launch({ executablePath: '/usr/bin/chromium' });
   const a = await session('register');
   const input = '.autoplay input:not([aria-label])';
+  await view(a, 'settings');
   await Promise.all([synced(a), a.locator(input).click()]);
   await button(a, 'Play').click();
   await delay(1550);
@@ -87,12 +89,14 @@ try {
   await b.waitForFunction(() =>
     document.querySelector('[aria-label="Account"]').innerText.includes('已同步'),
   );
+  await view(b, 'settings');
   await Promise.all([synced(b), b.locator(input).click()]);
   await button(a, 'Play').click();
   await delay(1350);
   await button(a, 'Pause').click();
   await button(a, 'Play').waitFor();
   await a.unroute('**/api/push');
+  await view(a, 'editor');
   await a.locator('[data-grain=chapter]').click();
   await button(a, 'When').selectOption('now');
   await a.locator('aside .apply').click();

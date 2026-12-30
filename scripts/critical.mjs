@@ -1,3 +1,4 @@
+import { view } from './route.mjs';
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 import { idbProbe } from './io-probe.mjs';
@@ -30,6 +31,7 @@ export async function critical({ page, login, ready, click, btn, read, until, ap
   await login(q, 'login', 'timingtest');
   assert.equal((await read(q)).cp.storyCursor, cursor);
   await q.close();
+  await view(p, 'player');
   await btn(p, 'Chapter').selectOption('1');
   await until(p, (r) => r.cp.storyCursor === 7);
   await time('chapter');
@@ -56,6 +58,7 @@ export async function critical({ page, login, ready, click, btn, read, until, ap
   await click(p, 'Pause');
   await resume((await until(p, (r) => r.count && r.cp.status === 'paused')).cp);
   await p.route(pattern, deny);
+  await view(p, 'player');
   await btn(p, 'Chapter').selectOption('0');
   await resume((await until(p, (r) => r.count && r.cp.storyCursor === 0)).cp);
   await p.route(pattern, async (route) => {
@@ -76,6 +79,7 @@ export async function critical({ page, login, ready, click, btn, read, until, ap
   await until(p, (r) => !r.count && r.cp.storyCursor === offline.cp.storyCursor);
   assert.equal((await rpc(p, 'pull', { b: 'F-A' })).data.stamp.cursor, offline.cp.storyCursor);
   console.log('delayed push, playback, pending logout and sign-in retry');
+  await view(p, 'editor');
   await click(p, 'Remove 3');
   await click(p, 'Remove 2');
   await p.locator('aside details summary').first().click();
@@ -83,6 +87,7 @@ export async function critical({ page, login, ready, click, btn, read, until, ap
   await btn(p, 'When').selectOption('now');
   await p.locator('aside .apply').click();
   await until(p, (r) => r.cp.activePolicy.steps.length === 1);
+  await view(p, 'player');
   await btn(p, 'Chapter').selectOption('1');
   await until(p, (r) => r.cp.storyCursor === 7);
   await click(p, 'Next');
