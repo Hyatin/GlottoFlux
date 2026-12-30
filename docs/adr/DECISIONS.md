@@ -56,3 +56,5 @@ BASELINE 为建立开发基线而选定的可逆工程决策，并非逐项所�
 - [ADR-022](0022-hierarchy.md) · I-E 层级、模式、精听和本地估时。
 
 - [ADR-023](0023-player-shell.md) · I-F 持续播放、树形适配和实际播放边界。
+
+- [024 章节参考轴与展示层](0024-semantic-player.md)
