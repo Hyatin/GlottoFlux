@@ -63,7 +63,7 @@ export type Selector = Readonly<
   {role: 'native_support'; supportKind: SupportKind; representationVersion?: Id}
 >;
 export type Step = Readonly<{
-  id: Id; selector: Selector; count: number; rate?: number; repeatGapMs?: number; gapAfterMs?: number
+  display?: typeof import('./display.ts').overrides[number]; id: Id; selector: Selector; count: number; rate?: number; repeatGapMs?: number; gapAfterMs?: number
 }>;
 export type Advancement = Readonly<
   {kind: 'auto'} | {kind: 'explicit'; stepId: Id; allowReduced: boolean} | {kind: 'review_only'}

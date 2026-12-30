@@ -1,3 +1,4 @@
+import {overrides} from './display.ts'
 import { SCHEMA_VERSION } from './model.ts';
 import type { Checkpoint, ContentManifest, OperationEnvelope, Policy, Range, StrategyNode, SwitchRequest } from './model.ts';
 import type { DomainFailure, Result } from './ports.ts';
@@ -95,7 +96,8 @@ function selector(x: unknown,p:string) {
   return o;
 }
 function step(x:unknown,p:string) {
-  const o=rec(x,p,['id','selector','count','rate','repeatGapMs','gapAfterMs']);
+  const o=rec(x,p,['id','selector','count','rate','display','repeatGapMs','gapAfterMs']);
+  if(o.display!==undefined&&!overrides.some(d=>d===o.display))fail('DISPLAY',p);
   id(o.id,p+'.id'); const s=selector(o.selector,p+'.selector');
   int(o.count,p+'.count',1,LIMITS.repeat);opt(o,'rate',rate,p);
   const gap=(v:unknown,path:string)=>int(v,path,0,LIMITS.gapMs);
