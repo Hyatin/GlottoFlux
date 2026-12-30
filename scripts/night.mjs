@@ -689,6 +689,64 @@ async function mixed() {
   await synced();
   log({ mixed: true, cursor: (await read()).cp.storyCursor });
 }
+async function modeConflict() {
+  assert(local && !measure);
+  const idle = (page) =>
+    page.waitForFunction(
+      () => !JSON.parse(localStorage.getItem('gf-modes-' + sessionStorage.getItem('gf-account'))).dirty,
+    );
+  await open(await browser.newContext(), 'register');
+  await panel('modes');
+  await p.locator('[data-edit="6"]').click();
+  await set('Mode name', 'Original');
+  await p.locator('[data-save]').click();
+  await idle(p);
+  const a = p;
+  await open(await browser.newContext(), 'login');
+  await panel('modes');
+  const row = p.locator('.entry').filter({ hasText: 'Original' });
+  await row.waitFor();
+  await a.context().setOffline(true);
+  await a.locator('[aria-label="Mode name"]').fill('Offline edit');
+  await a.getByText('更新当前模式', { exact: true }).click();
+  await a.getByText(/待同步.*Offline/).waitFor();
+  p.once('dialog', (d) => d.accept());
+  await row.getByText('删除').click();
+  await idle(p);
+  await a.context().setOffline(false);
+  await a.evaluate(() => window.dispatchEvent(new Event('online')));
+  await a.getByText(/模式库冲突/).waitFor();
+  const draft = await a.evaluate(() =>
+    JSON.parse(localStorage.getItem('gf-modes-' + sessionStorage.getItem('gf-account'))),
+  );
+  assert(draft.dirty && draft.value.items[0].name === 'Offline edit');
+  const remote = () => JSON.parse(db.prepare("select data from settings where scope='modes'").get().data);
+  assert.equal(remote().items.length, 0);
+  log({ cas: 'E35 A offline edit retained, B deletion preserved, conflict visible' });
+  await panel('focus');
+  await button('Focus range').selectOption('phrase');
+  await p.locator('.drawer input[type=checkbox]').first().check();
+  const before = await read();
+  await p.locator('[data-hear]').click();
+  await p.waitForFunction(() => window.meter.starts >= 3, undefined, { timeout: 45000 });
+  const during = await read();
+  await p.locator('[data-exit]').click();
+  await button('Play').waitFor();
+  await synced();
+  const after = await read();
+  assert.equal(after.cp.storyCursor, before.cp.storyCursor);
+  assert.deepEqual(after.cp.cycle, before.cp.cycle);
+  assert.equal(after.meter.failed, 0);
+  assert.equal(after.meter.stale, 0);
+  assert.equal(remote().items.length, 0);
+  log({
+    loop: 'E22',
+    starts: during.meter.starts,
+    frames: during.meter.frames,
+    cursor: after.cp.storyCursor,
+    outbox: after.outbox,
+  });
+}
 async function libraryTest() {
   await open(context ?? (await browser.newContext()), 'register');
   const list = () =>
@@ -988,7 +1046,8 @@ try {
       executablePath: '/usr/bin/chromium',
     });
   else browser = await chromium.launch({ executablePath: '/usr/bin/chromium' });
-  if (process.env.GF_LIBRARY) await libraryTest();
+  if (process.env.GF_MODE_CONFLICT) await modeConflict();
+  else if (process.env.GF_LIBRARY) await libraryTest();
   else if (process.env.GF_DAY) await day();
   else if (process.env.GF_SCENARIO) await workload(process.env.GF_SCENARIO);
   else if (mode === 'audio') await endurance();
