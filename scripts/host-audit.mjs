@@ -51,7 +51,7 @@ export async function audit(browser, p, url) {
     };
   });
   let requests = 0;
-  p.on('request', r => { if(++requests < 24)console.log(new URL(r.url()).pathname) });
+  p.on('request', () => requests++);
   const start = performance.now();
   const sample = async (tag) => {
     await cdp.send('HeapProfiler.collectGarbage');
@@ -90,6 +90,13 @@ export async function audit(browser, p, url) {
   const click = (k) => p.locator(k).first().click();
   await p.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
   await p.waitForFunction(() => document.documentElement.classList.contains('night'));
+  assert.deepEqual(
+    await p.locator('.play').evaluate((el) => {
+      const css = getComputedStyle(el);
+      return [css.animationName, css.transitionDuration, css.scrollBehavior];
+    }),
+    ['none', '0s', 'auto'],
+  );
   await p.emulateMedia({ colorScheme: 'light' });
   await p.waitForFunction(() => !document.documentElement.classList.contains('night'));
   await click('.play');
@@ -148,5 +155,27 @@ export async function audit(browser, p, url) {
   assert.equal(end.contexts, 1);
   assert.equal(end.worklets, 1);
   assert.equal(end.errors, 0);
+  await view(p, 'editor');
+  await click('aside .link');
+  const tree = p.locator('aside .layers');
+  const grains = tree.locator('[aria-label="Layer grain"]');
+  const undo = p.locator('aside').getByText('撤销', { exact: true }).first();
+  for (let i = 1; i <= 3; i++) {
+    await click('aside .layers>button');
+    assert.equal(await grains.count(), i);
+  }
+  const first = tree.locator('.branchTools').first();
+  await first.locator('summary').click();
+  await first.getByText('复制', { exact: true }).click();
+  assert.equal(await grains.count(), 6);
+  await first.getByLabel('Move branch down').click();
+  await first.getByText('删除', { exact: true }).click();
+  assert.equal(await grains.count(), 3);
+  await undo.click();
+  assert.equal(await grains.count(), 6);
+  await undo.click();
+  await undo.click();
+  assert.equal(await grains.count(), 3);
+  assert.equal(end.puts, await p.evaluate(() => window.liveStats.puts));
   console.log('PASS audit');
 }
