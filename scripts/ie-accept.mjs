@@ -19,7 +19,7 @@ export async function practical({ page, field, click, ready, snapshot, waitFor, 
   assert.equal(await layer.locator('.twig:has(>details[open]:not(.branchTools))').count(), 2);
   await layer.locator('.branchTools .branchRow').first().click();
   await layer.getByText('解组').first().click();
-  if(!await row.locator('input').count())await layer.locator('.branchRow').first().click();
+  if (!(await row.locator('input').count())) await layer.locator('.branchRow').first().click();
   const count = row.locator('input').first();
   await count.fill('101');
   assert(await editor.locator('.apply').isDisabled());
@@ -137,11 +137,12 @@ export async function practical({ page, field, click, ready, snapshot, waitFor, 
   // First F-A sentence ends at 4372 ms in the original FLAC. The first
   // group has no gap or repetition; display precision is whole seconds.
   await page.waitForFunction(() =>
-    document.querySelector('.experience .ribbon')?.textContent.includes( '0:01'),
+    document.querySelector('.experience .ribbon')?.textContent.includes('0:01'),
   );
-  await view.locator('summary').click(); const estimate = (await view.innerText()).match(/\d+:\d+/g);
+  await view.locator('summary').click();
+  const estimate = (await view.innerText()).match(/\d+:\d+/g);
   assert.equal(estimate.length, 3);
-  assert.deepEqual(estimate.slice(-2),['0:01','0:01']);
+  assert.deepEqual(estimate.slice(-2), ['0:01', '0:01']);
   console.log('E25 theory step, group and chapter', estimate.join(' / '));
   const alarm = async (label) => {
     await tab('sleep');

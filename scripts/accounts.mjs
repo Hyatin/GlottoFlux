@@ -196,7 +196,7 @@ async function regression(baseline, size) {
     hidden: [],
   };
   assert.equal((await rpc(a, 'setting', { scope: 'modes', value: modes, v: 0 })).data, 1);
-  await a.close();
+  await a.context().close();
   await stop();
   await start();
   const b = await page();
@@ -309,6 +309,7 @@ async function regression(baseline, size) {
   await ready(other);
   assert(!(await read(other)).a);
   console.log('A01 A02 A17 logout isolation');
+  await other.close();
   const c = await page();
   await login(c);
   await until(c, (r) => !r.count);
@@ -397,7 +398,7 @@ async function regression(baseline, size) {
   await ready(third);
   await login(third);
   assert.equal(await third.evaluate(() => localStorage.getItem('gf-device')), devices[2]);
-  await third.close();
+  await third.context().close();
   console.log('R1 HTTP response lost, handoff, third identity, retry and LS repair: 20000ms');
   const profile = (await rpc(c, 'profile')).data;
   const h = (await rpc(b, 'profile')).data.handle;

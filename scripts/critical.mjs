@@ -90,7 +90,8 @@ export async function critical({ page, login, ready, click, btn, read, until, ap
   await view(p, 'player');
   await btn(p, 'Chapter').selectOption('1');
   await until(p, (r) => r.cp.storyCursor === 7);
-  await click(p, 'Next');
+  await p.locator('.moreNav summary').click();
+  await click(p, 'Next unit');
   await until(p, (r) => r.cp.storyCursor === 10 && !r.count);
   await click(p, 'Play');
   await until(p, (r) => r.cp.status === 'finished' && r.cp.storyCursor === 13);

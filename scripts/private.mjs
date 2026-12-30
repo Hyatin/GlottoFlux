@@ -326,6 +326,7 @@ try {
   server.stdout.on('data', (x) => (logs += x));
   await once(server.stdout, 'data');
   db = new DatabaseSync(cwd + '/state.sqlite');
+  db.exec('PRAGMA busy_timeout=2000');
   browser = await chromium.launch({ executablePath: '/usr/bin/chromium' });
   const a = await page();
   await auth(a, 'register');
@@ -343,6 +344,24 @@ try {
   await upload(a, 'edition');
   await a.getByText(/EDITION_MISMATCH/).waitFor();
   await open(a);
+  await view(a, 'player');
+  const track = a.locator('.axis input');
+  const box = await track.boundingBox();
+  const cursor = (await state(a)).storyCursor;
+  await a.mouse.move(box.x + 4, box.y + box.height / 2);
+  await a.mouse.down();
+  await a.mouse.move(box.x + box.width * 0.42, box.y + box.height / 2, { steps: 16 });
+  await a.keyboard.press('Escape');
+  await a.mouse.up();
+  assert.equal((await state(a)).storyCursor, cursor);
+  await track.press('End');
+  await track.press('Enter');
+  await wait(a, (c) => c.storyCursor > 0);
+  await track.press('Home');
+  await track.press('Enter');
+  await wait(a, (c) => c.storyCursor === 0);
+  console.log('Private seek cancellation, explicit jump and rewind passed');
+
   for (const grain of ['chapter', 'paragraph', 'semantic', 'duration', 'count', 'sentence', 'phrase']) {
     await view(a, 'editor');
     await a.locator('[data-grain="' + grain + '"]').click();
@@ -435,6 +454,9 @@ try {
   assert.equal(changed.focus.confirmedMediaMs, changed.focus.job.slice.startMs);
   assert.equal(changed.storyCursor, (await state(b)).storyCursor);
   console.log('R-S06/07 B rewinds offset and C blocked');
+  // Release the third renderer while the two-tab ownership tests run.
+  const resumeUrl = c.url();
+  await c.goto('about:blank');
   const other = await page(b.context());
   await library(other);
   assert.equal(await field(other, 'Open private').count(), 0);
@@ -518,6 +540,12 @@ try {
   await b.context().close();
   await ownershipTest();
   await localCases();
+  await c.goto(resumeUrl);
+  const takeover = c.getByText('接管播放', { exact: true });
+  await field(c, 'Play').or(takeover).first().waitFor();
+  if (await takeover.isVisible()) await takeover.click();
+  await field(c, 'Play').waitFor();
+  assert.equal((await state(c)).storyCursor, changed.storyCursor);
   const guest = await page();
   await library(guest);
   await upload(guest, 'F-B');

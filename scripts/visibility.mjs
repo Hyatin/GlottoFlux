@@ -57,6 +57,15 @@ export async function visibility(url, keep = false) {
       if (await run('!!document.querySelector(".play")')) break;
       await delay(100);
     }
+    if (process.env.GF_MOBILE) {
+      await send(
+        'Emulation.setDeviceMetricsOverride',
+        { width: 390, height: 844, deviceScaleFactor: 1, mobile: true },
+        sessionId,
+      );
+      assert.equal(await run('innerWidth'), 390);
+      console.log('Chromium mobile viewport 390x844');
+    }
     if (keep) {
       for (let i = 0; i < 30; i++) {
         if (await run('!document.querySelector("[aria-label=Background]").disabled')) break;

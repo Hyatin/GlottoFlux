@@ -109,8 +109,10 @@ try {
           await click('aside .link');
           await click('[data-grain=chapter]');
           for (let d = 0; d < 3; d++) await click('aside .layers>button');
-          for (const [i, g] of ['paragraph', 'sentence', 'phrase'].entries())
-            await p.locator('aside [aria-label="Layer grain"]').nth(i).selectOption(g);
+          for (const [i, g] of ['paragraph', 'sentence', 'phrase'].entries()) {
+            await p.locator('aside .twig:has(> .children) > .branchTools > .branchRow').nth(i).click();
+            await p.locator('aside [aria-label="Layer grain"]').selectOption(g);
+          }
           await p.locator('aside .layers').evaluate((el) => el.scrollIntoView({ block: 'start' }));
           await shot(key + 'tree');
           await p.locator('.sample').evaluate((el) => el.scrollIntoView({ block: 'center' }));

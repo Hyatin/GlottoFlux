@@ -338,7 +338,7 @@ async function plan(grain, roles, rate, repeat, cycles, gap, when = 'now') {
   const details = p.locator('aside details').first();
   if (!(await details.evaluate((x) => x.open))) await details.locator('summary').click();
   await set('target', rate);
-  await set('repeatGapMs', gap/1000);
+  await set('repeatGapMs', gap / 1000);
   await button('When').selectOption(when);
   const before = (await read()).cp.activePolicy.revision;
   const approve = p.getByText(/^授权重听前缀/);
@@ -737,7 +737,7 @@ async function modeConflict() {
   await a.getByText(/模式库冲突/).waitFor();
   await a
     .locator('.drawer .message')
-    .screenshot({ path: 'docs/evidence/if/conflict-notice.jpg', quality: 90 });
+    .screenshot({ path: 'docs/evidence/if1/learn-conflict.jpg', quality: 90 });
   const draft = await a.evaluate(() =>
     JSON.parse(localStorage.getItem('gf-modes-' + sessionStorage.getItem('gf-account'))),
   );
@@ -888,7 +888,8 @@ async function day() {
     await p.locator('.drawer .advanced>summary').click();
     await layers.locator('.twig .twig .branchTools .branchRow').first().click();
     await layers.getByText('嵌套', { exact: true }).first().click();
-    await layers.locator('.twig .twig .branchRow').first().click();await layers.locator('[aria-label="Layer grain"]').first().selectOption('phrase');
+    await layers.locator('.twig .twig .branchRow').first().click();
+    await layers.locator('[aria-label="Layer grain"]').first().selectOption('phrase');
     await set('Quick repeat 1', 2);
     await p.locator('.drawer input[type=number]').first().fill('0.8');
     await set('Mode name', 'Practice ' + i);
