@@ -34,7 +34,7 @@ window.addEventListener('pageshow', (e) => {
 });
 export async function api<T>(action: string, body: object = {}): Promise<T> {
   const payload = JSON.stringify({ ...body, version: 2 });
-  const response = await fetch('/api/' + action, {
+  const response = await fetch('./api/' + action, {
     keepalive: action === 'push' && new TextEncoder().encode(payload).length < 60000,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Tab': tab, 'X-Account': account },
@@ -50,7 +50,7 @@ export async function api<T>(action: string, body: object = {}): Promise<T> {
 }
 export async function auth(action: string, name: string, password: string) {
   const key = crypto.randomUUID();
-  const r = await fetch('/api/' + action, {
+  const r = await fetch('./api/' + action, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Tab': key },
     body: JSON.stringify({ name, password, device: await installation(), version: 1 }),

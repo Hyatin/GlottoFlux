@@ -1,3 +1,6 @@
+import {Cover,Favorite,Navigation,Theme,Reader,Glyph,useView,sentences,starKey} from './blue.tsx'
+import {PrivateShelf} from './private.tsx'
+import {flatten,toTree} from './tree.ts'
 import { selected, privateKey } from './private.tsx';
 import { PublicDemoSource, LocalPrivateSource } from './content.ts';
 import { paged, windowFor } from './paging.ts';
@@ -23,17 +26,17 @@ import type { Policy, Step, Selector, SwitchRequest, Range } from '@glottoflux/c
 import { preview, navigation, effective, compile } from '@glottoflux/core';
 import { Library } from './database.ts';
 import { Controller } from './controller.ts';
-import { Coast, Icon } from './art.tsx';
+import { Icon } from './art.tsx';
 import './style.css';
 import { Listening, Layers } from './listening.tsx';
-import { leaf } from '@glottoflux/contracts';
+import './tokens.css';import './blue.css';import { leaf } from '@glottoflux/contracts';
 
 const bookId = selected ?? (new URLSearchParams(location.search).get('book') === 'F-B' ? 'F-B' : 'F-A');
 const fc = account || selected ? 0 : Number(new URLSearchParams(location.search).get('fc'));
 const long = !!fc || bookId === 'F-B';
 const path = selected
   ? new LocalPrivateSource(account, selected)
-  : new PublicDemoSource(fc ? '/F-B' : '/' + bookId);
+  : new PublicDemoSource(fc ? './F-B' : './' + bookId);
 const choices = ['target_full', 'native_full', 'simplified', 'summary', 'explanation'] as const;
 const grains = ['phrase', 'sentence', 'count', 'paragraph', 'semantic', 'duration', 'chapter'] as const;
 function selector(k: string): Selector {
@@ -76,11 +79,6 @@ const grainNames = (t: T) => [
   t('时长', 'Duration'),
   t('章节', 'Chapter'),
 ];
-function moveTo(id: string) {
-  const target = document.getElementById(id);
-  target?.focus({ preventScroll: true });
-  target?.scrollIntoView({ block: 'start' });
-}
 function Num({
   label,
   v,
@@ -113,7 +111,9 @@ function Num({
 }
 function Editor({ ctrl, t, jump }: { ctrl: Controller; t: T; jump: (i: number) => void }) {
   const c = ctrl.state.cp;
-  const [p, set] = useState(c.pending?.policy ?? c.activePolicy);
+  const [p, write] = useState(c.pending?.policy ?? c.activePolicy);
+const [undo,history]=useState<Policy[]>([])
+function set(q:Policy){history(a=>[...a.slice(-19),p]);write(q)}
   const [when, whenSet] = useState<SwitchRequest['when']>(c.pending?.when ?? 'next_anchor');
   const [keep, retain] = useState(c.pending?.disposition === 'preserve_pending');
   const [add, setAdd] = useState('summary');
@@ -132,6 +132,12 @@ function Editor({ ctrl, t, jump }: { ctrl: Controller; t: T; jump: (i: number) =
     steps[i] = { ...steps[i]!, ...x };
     patch({ steps });
   }
+  function remove(i:number){
+const q={...p,steps:p.steps.filter((_,k)=>k!==i)}
+const ls=p.hierarchy?.layers.map(l=>({...l,lo:l.lo-Number(l.lo>i),hi:l.hi-Number(l.hi>i)})).filter(l=>l.hi>l.lo)
+if(ls?.length)q.hierarchy={version:1,layers:ls};else delete q.hierarchy
+set(flatten(q,toTree(q)))
+}
   function move(i: number, d: number) {
     const [s] = steps.splice(i, 1);
     steps.splice(i + d, 0, s!);
@@ -305,7 +311,7 @@ function Editor({ ctrl, t, jump }: { ctrl: Controller; t: T; jump: (i: number) =
                 </button>
                 <button
                   aria-label={'Remove ' + (i + 1)}
-                  onClick={() => patch({ steps: steps.filter((x) => x !== s) })}
+                  onClick={() => remove(i)}
                 >
                   <Icon name="close" size={15} />
                 </button>
@@ -448,7 +454,7 @@ function Editor({ ctrl, t, jump }: { ctrl: Controller; t: T; jump: (i: number) =
           <Icon name="down" size={14} />
         </summary>
         <label>
-          {t('推进步骤', 'Primary')}
+          {t('以此步骤记录阅读进度','Track progress with')}
           <select
             aria-label="Primary"
             value={advance.kind === 'explicit' ? advance.stepId : ''}
@@ -494,7 +500,8 @@ function Editor({ ctrl, t, jump }: { ctrl: Controller; t: T; jump: (i: number) =
           {t('主步骤', 'Primary')} {1 + steps.findIndex((s) => s.id === primary)} · {report}
         </p>
       </details>
-      <Layers {...{ p, set, t }} />
+      <button disabled={!undo.length} onClick={()=>{write(undo.at(-1)!);history(undo.slice(0,-1))}}>{t('撤销','Undo')}</button>
+<Layers {...{ p, set, t }} />
       <div className="timing">
         <select
           aria-label="When"
@@ -541,7 +548,7 @@ function Editor({ ctrl, t, jump }: { ctrl: Controller; t: T; jump: (i: number) =
       />
       <Scopes b={bookId} p={p} set={set} invalid={!!invalid} t={t} />
       <div className="foot" aria-live="polite">
-        {t('当前', 'Active')} v{c.activePolicy.revision} · {describe(c.activePolicy)}
+        {t('当前', 'Active')} · {describe(c.activePolicy)}
       </div>
       {c.pending && (
         <div className="notice">
@@ -553,6 +560,11 @@ function Editor({ ctrl, t, jump }: { ctrl: Controller; t: T; jump: (i: number) =
   );
 }
 function App() {
+const page=useView()
+const [query,search]=useState('')
+const [stars,only]=useState(false)
+useEffect(()=>{if(location.hash&&(page==='editor'||page==='player'))document.getElementById(page==='player'?'listen':'plan')?.focus({preventScroll:true})},[page])
+
   const [english, language] = useState(!account && localStorage.getItem('gf-lang') === 'en');
   const t: T = (z, e) => (english ? e : z);
   useEffect(() => {
@@ -827,19 +839,19 @@ function App() {
   async function toggle() {
     if (!ctrl) return;
     restored(false);
-    if (ctrl.reviewing || ['playing', 'gap'].includes(ctrl.state.cp.status)) await ctrl.pause();
+    if(ctrl.reviewing)await ctrl.holdFocus();else if (['playing', 'gap'].includes(ctrl.state.cp.status)) await ctrl.pause();
     else await ctrl.play();
   }
   const header = (
-    <header>
+    <header><Navigation page={page} t={t}/>
       <div className="shell">
         <div className="logo">
           <span>
-            <Icon name="wave" size={24} />
+            <img width="36" src="./flux.svg" alt="" />
           </span>
           GlottoFlux <small>语漾</small>
         </div>
-        <div className="tools">
+        <div className="tools"><Theme t={t}/>
           <Icon name="book" />
           <select
             aria-label="Book"
@@ -852,7 +864,7 @@ function App() {
                 await lib.renew(true);
               }
               sessionStorage.removeItem(privateKey);
-              location.href = '/?book=' + id;
+              location.href = './?book=' + id;
             }}
           >
             {selected && <option value={selected}>{t('本机书籍', 'Local book')}</option>}
@@ -965,7 +977,7 @@ function App() {
   const chapters = b.structures.filter((z) => z.kind === 'chapter');
   const ch = chapters.findIndex((z) => z.range.start <= at && at < z.range.end);
   const chapter = chapters[ch]!.range;
-  const playing = ctrl.reviewing || c.status === 'playing' || c.status === 'gap';
+  const playing = ctrl.focused ? ctrl.focused.status==="playing"||ctrl.focused.status==="gap" : c.status === 'playing' || c.status === 'gap';
   const heard = fc ? undefined : b.structures.filter((z) => z.kind === 'sentence' && z.range.end <= f).at(-1);
   const active = p.steps[x?.stepIndex ?? 0]!;
   const current =
@@ -1007,8 +1019,7 @@ function App() {
         (fork
           ? t('覆盖本书当前进度？', 'Replace the current position?')
           : t('确认跳过未听范围？', 'Skip unheard range?')) +
-          ' → A' +
-          pad(to),
+          ' → '+(Math.round(to/N*1000)/10)+'%',
       )
     )
       return;
@@ -1057,33 +1068,27 @@ function App() {
         STALE_WRITER: t('写入权已转移', 'Another tab took over'),
       }) as Record<string, string>
     )[code] ?? code;
-  return (
-    <>
-      {header}
-      <main className="shell layout">
-        <div className="left">
-          <section className="card listen" id="listen" tabIndex={-1}>
-            <div className="hero">
-              <Coast night={long} />
-              <div className="heroText">
-                <div className="kicker">
-                  {t('双语故事', 'BILINGUAL STORY')} <span> / </span>{' '}
-                  {fc ? 'F-C' : selected ? t('私人书库', 'Private library') : bookId}
-                </div>
-                <h1>
-                  {path instanceof LocalPrivateSource
-                    ? path.title
-                    : long
-                      ? t('夜渡', 'The Night Ferry')
-                      : t('雨中的信', 'A Letter in the Rain')}
-                </h1>
-                <div className="subtitle">
-                  {selected
-                    ? t('仅本机', 'Local only')
-                    : long
-                      ? t('The Night Ferry', '夜渡')
-                      : t('A Letter in the Rain', '雨中的信')}
-                </div>
+const title=path instanceof LocalPrivateSource?path.title:long?t('夜渡','The Night Ferry'):t('雨中的信','A Letter in the Rain')
+const live=ctrl.focused??c,clip=live.focus,source=clip?.job.slice,pos=source?.range.start??at
+const sentence=b.structures.find(z=>z.kind==='sentence'&&z.range.start<=pos&&pos<z.range.end)?.range??current
+const entries=[['F-A',t('雨中的信','A Letter in the Rain')],['F-B',t('夜渡','The Night Ferry')]] as const
+const panel=(key:string)=>document.querySelector<HTMLButtonElement>('[data-panel="'+key+'"]')?.click()
+return (<div className="studio" data-view={page}>
+{header}
+<main className="shell layout">
+<div className="left">
+{page==='library'&&<section className="shelf"><h1>{t('我的书库','Library')}</h1>
+<input type="search" aria-label="Search library" placeholder={t('搜索本机书名','Search this device')} value={query} onChange={e=>search(e.target.value)}/>
+<button aria-pressed={stars} onClick={()=>only(!stars)}><Glyph k="heart"/>{t('收藏','Favorites')}</button>
+<h3>{t('公共示例','Public stories')}</h3>
+<div className="books">{entries.filter(([id,name])=>(!stars||localStorage.getItem(starKey(id)))&&name.toLowerCase().includes(query.toLowerCase())).map(([id,name])=><button key={id} onClick={()=>{if(id===bookId){location.hash='player';return}const el=document.querySelector<HTMLSelectElement>('[aria-label=Book]')!;el.value=id;el.dispatchEvent(new Event('change',{bubbles:true}))}}><Cover id={id}/>{name}</button>)}</div>
+<PrivateShelf t={t} pause={async()=>{await ctrl.pause()}} query={query} stars={stars}/></section>}
+{page==='lyrics'&&<Reader {...{book,ctrl,t,at:pos,jump}}/>}
+<section className="card listen">
+<div className="hero"><Cover id={bookId}/>
+<div className="heroText" id="listen" tabIndex={-1}><div className="mobileActions"><Favorite id={bookId} t={t}/><button onClick={()=>panel('sleep')} aria-label="Sleep timer"><Icon name="clock"/></button></div>
+<div className="kicker"><Glyph k="focus"/> {ctrl.reviewing?t('正在精听 · 原书进度已保留','Focus · position saved'):t('正在播放','NOW PLAYING')}</div>
+<h1>{title}</h1>
                 {fc ? (
                   <label>
                     {t('章节', 'Chapter')} {Math.floor(at / 16) + 1} / {fc / 16}
@@ -1123,13 +1128,18 @@ function App() {
                 )}
               </div>
             </div>
-            <div className="transport">
+            <div className="transport"><div className="excerpt">
+<h2>{sentences(book,sentence.start,sentence.end,'target_full')}</h2>
+{!hide&&<p>{sentences(book,sentence.start,sentence.end,'native_full')}</p>}
+<a href="#lyrics"><Glyph k="lyrics"/>{t('同步阅读','Read along')}</a>
+<button onClick={()=>panel('focus')}><Glyph k="focus"/>{t('精听','Focus')}</button>
+<button aria-label="Immersive" onClick={()=>location.hash=page==='wide'?'player':'wide'}><Glyph k="wide"/>{page==='wide'?t('收起','Exit'):t('沉浸','Immerse')}</button></div>
               <div className="row">
                 <strong>
                   {t('故事进度', 'Story progress')} <em data-testid="frontier">{pct}%</em>
                 </strong>
                 <span className="muted">
-                  {t('主线', 'Story')} A{pad(f)} / {N} · {t('本章', 'Chapter')}{' '}
+                  {t('本章', 'Chapter')}{' '}
                   {Math.min(
                     100,
                     Math.max(0, Math.round(((f - chapter.start) * 100) / (chapter.end - chapter.start))),
@@ -1150,11 +1160,14 @@ function App() {
                     .slice(1)
                     .map((z) => <i key={z.id} style={{ left: (z.range.start / N) * 100 + '%' }} />)}
               </div>
-              <div className="controls">
+              <footer className="dock"><div className="song"><a href="#player"><Cover id={bookId}/><div><b>{title}</b><small>{t('第 '+(ch+1)+' 章','Chapter '+(ch+1))} · {pct}%</small></div></a><Favorite id={bookId} t={t}/></div>
+<div className="toolsRight"><button aria-label="Listening modes" onClick={()=>panel('modes')}><Glyph k="modes"/></button><button aria-label="Timer" onClick={()=>panel('sleep')}><Icon name="clock"/></button><Glyph k="volume"/><input aria-label="Volume" type="range" min="0" max="1" step=".01" defaultValue="1" onChange={e=>ctrl.audio.setVolume(+e.target.value)}/></div>
+<div className="clipTime"><span>{time(clip&&source?clip.confirmedMediaMs-source.startMs:0)}</span><progress aria-label="Clip" value={clip&&source?clip.confirmedMediaMs-source.startMs:0} max={source?source.endMs-source.startMs:1}/><span>{time(source?source.endMs-source.startMs:0)}</span></div>
+<div className="controls">
                 <button
                   aria-label="Replay"
-                  title={t('重听当前单元', 'Replay unit')}
-                  onClick={() => jump(current.start, true)}
+                  title={t('临时重听当前单元', 'Replay unit')}
+                  onClick={() => document.querySelector<HTMLButtonElement>("[data-again]")?.click()}
                 >
                   <Icon name="again" size={21} />
                 </button>
@@ -1216,18 +1229,18 @@ function App() {
                   {j?.rate ?? active.rate ?? (i === 0 ? p.rates.target : p.rates.native)}×
                 </button>
               </div>
-              <div className="now">
+              </footer><div className="now">
                 <Icon name="wave" size={16} />
                 <b data-testid="status">
                   {ctrl.reviewing
-                    ? t('临时重听 · 目标语', 'Review · target')
+                    ? t('精听','Focus')
                     : ctrl.mode === 'buffering'
                       ? t('加载中', 'Loading')
                       : mood}
                 </b>{' '}
-                {roles[i]} · {t('步骤', 'Step')} {(x?.stepIndex ?? 0) + 1}/{p.steps.length} ·{' '}
-                {t('重复', 'Repeat')} {(x?.repeatIndex ?? 0) + 1}/{active.count} · {t('循环', 'Cycle')}{' '}
-                {(x?.cycleIndex ?? 0) + 1}/{p.cycleCount}
+                {ctrl.reviewing?roles[choices.indexOf(value(live.activePolicy.steps[live.cycle?.stepIndex??0]!.selector))]:roles[i]} · {t('步骤', 'Step')} {(live.cycle?.stepIndex ?? 0) + 1}/{live.activePolicy.steps.length} ·{' '}
+                {t('重复', 'Repeat')} {(live.cycle?.repeatIndex ?? 0) + 1}/{live.activePolicy.steps[live.cycle?.stepIndex??0]!.count} · {t('循环', 'Cycle')}{' '}
+                {(live.cycle?.cycleIndex ?? 0) + 1}/{live.activePolicy.cycleCount}
               </div>
               {heard && (!playing || ctrl.reviewing) && (
                 <button
@@ -1254,6 +1267,7 @@ function App() {
                     : 'A' + pad(at)}{' '}
                 {saved && ' · ' + t('已恢复，点击继续', 'Restored, press play')}
               </div>
+              <details className="moreNav"><summary>{t('跳转与重置','Navigation')}</summary><button aria-label="Restart unit" onClick={()=>jump(current.start,true)}>{t('重新开始当前单元','Restart unit')}</button><button onClick={()=>jump(chapter.start,true)}>{t('重听本章','Restart chapter')}</button><button onClick={()=>jump(0,true)}>{t('从头开始','Start over')}</button></details>
               <div className="planJump">
                 <span>
                   {t('当前', 'Active')} · {grainNames(t)[grains.indexOf(p.grain.kind)]}{' '}
@@ -1263,7 +1277,7 @@ function App() {
                     </strong>
                   )}
                 </span>
-                <button aria-label="Edit plan" onClick={() => moveTo('plan')}>
+                <button aria-label="Edit plan" onClick={()=>location.hash='editor'}>
                   <Icon name="tune" />
                   {t('编辑策略', 'Edit plan')}
                 </button>
@@ -1296,10 +1310,10 @@ function App() {
             <div className="row">
               <h2>
                 <Icon name="book" />
-                {t('同步阅读', 'Read along')}
+                {t('原文与辅助', 'Source & support')}
               </h2>
               <span className="muted">
-                {t('当前单元', 'Unit')} {span(current)}
+                {t('当前单元', 'Unit')}
               </span>
             </div>
             <label>
@@ -1313,9 +1327,6 @@ function App() {
               />
               {t('仅看目标语', 'Target only')}
             </label>
-            <button onClick={() => document.documentElement.classList.toggle('night')}>
-              {t('深浅主题', 'Light / dark')}
-            </button>
             <div className="tabs">
               {['full', 'simplified', 'summary', 'explanation', 'source'].map((k, l) => (
                 <button
@@ -1382,7 +1393,7 @@ function App() {
               <p>{t('当前单元无可安全展示的对应内容', 'No safely aligned content for this unit')}</p>
             )}
           </section>
-          <label className="autoplay">
+          <section className="prefs"><h2>{t("播放设置","Playback settings")}</h2><p>{t('当前设备 · 播放与显示','On this device · playback and display')}</p><div className="row"><span>{t('外观','Appearance')}</span><button onClick={()=>document.querySelector<HTMLSelectElement>('.scheme select')?.showPicker()}>{t('切换主题','Change theme')}</button></div><label className="autoplay">
             <input
               aria-label="Background"
               type="checkbox"
@@ -1418,24 +1429,9 @@ function App() {
               <pre tabIndex={0}>{ctrl.diagnostics()}</pre>
             </section>
           )}
-        </div>
+</section>        </div>
         <Editor key={c.journeyId} ctrl={ctrl} t={t} jump={(a) => jump(a, a <= f)} />
       </main>
-      <nav className="thumb" aria-label={t('收听快捷键', 'Listening shortcuts')}>
-        <button aria-label="Return to player" onClick={() => moveTo('listen')}>
-          <Icon name="wave" />
-          {t('播放器', 'Player')}
-        </button>
-        <button className="thumbPlay" aria-label="Toggle playback" onClick={() => void toggle()}>
-          <Icon name={playing ? 'pause' : 'play'} />
-          {playing ? t('暂停', 'Pause') : t('播放', 'Play')}
-        </button>
-        <button aria-label="Jump to plan" onClick={() => moveTo('plan')}>
-          <Icon name="tune" />
-          {t('策略', 'Plan')}
-        </button>
-      </nav>
-    </>
-  );
+</div>);
 }
 createRoot(document.getElementById('root')!).render(<App />);

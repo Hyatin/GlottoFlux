@@ -10,6 +10,7 @@ import {
 } from '@glottoflux/contracts';
 
 export class Speech implements AudioAdapter {
+  private level?:GainNode;volume=1;setVolume(v:number){this.volume=v;if(this.level)this.level.gain.value=v}
   private context?: AudioContext;
   private node?: AudioWorkletNode;
   private ready?: Promise<void>;
@@ -41,12 +42,12 @@ export class Speech implements AudioAdapter {
   unlock() {
     const ctx = (this.context ??= new AudioContext());
     const resumed = ctx.resume();
-    this.ready ??= ctx.audioWorklet.addModule('/render.js').then(() => {
+    this.ready ??= ctx.audioWorklet.addModule('./render.js').then(() => {
       const node = (this.node = new AudioWorkletNode(ctx, 'gf-reader', {
         numberOfInputs: 0,
         outputChannelCount: [1],
       }));
-      node.connect(ctx.destination);
+      this.level=ctx.createGain();this.level.gain.value=this.volume;node.connect(this.level).connect(ctx.destination);
       node.onprocessorerror = () => this.fail('PROCESSOR_ERROR');
       ctx.onstatechange = () => {
         if (ctx.state !== 'running' && ['playing', 'starting', 'buffering'].includes(this.mode))

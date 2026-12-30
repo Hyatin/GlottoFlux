@@ -4,11 +4,11 @@ import { account, profile, beforeLeave } from './cloud.ts';
 import { shelf, importBook, exportBook, removeBook, removeAudio, type Summary } from './content.ts';
 export const privateKey = 'gf-private-' + account;
 export const selected = sessionStorage.getItem(privateKey);
-export function PrivateShelf({
+export function PrivateShelf({query="",stars=false,
   t,
   pause,
 }: {
-  pause: () => Promise<void>;
+  query?:string;stars?:boolean;pause: () => Promise<void>;
   t: (z: string, e: string) => string;
 }) {
   const [items, set] = useState<Summary[]>([]),
@@ -31,10 +31,10 @@ export function PrivateShelf({
     await pause();
     await beforeLeave();
     sessionStorage.setItem(privateKey, b);
-    location.href = '/';
+    location.href = './';
   };
   return (
-    <details className="private-shelf">
+    <details open={location.hash==="#library"} className="private-shelf">
       <summary>{t('本机私人书库', 'Private library')}</summary>
       <p>
         {t(
@@ -60,7 +60,7 @@ export function PrivateShelf({
           }}
         />
       </label>
-      {items.map((x) => (
+      {items.filter(x=>x.title.toLowerCase().includes(query.toLowerCase())&&(!stars||localStorage.getItem("glottoflux.star."+account+"."+x.b))).map((x) => (
         <section key={x.b}>
           <b>{x.title}</b> · {x.available}/{x.count}
           <div>
@@ -94,7 +94,7 @@ export function PrivateShelf({
                     await (k === 'audio' ? removeAudio : removeBook)(account, x.b);
                     if (selected === x.b) {
                       sessionStorage.removeItem(privateKey);
-                      location.href = '/';
+                      location.href = './';
                     }
                   })
                 }

@@ -19,7 +19,7 @@ export async function paged(size: number) {
   const range = (start: number, end: number) => ({ contentVersionId: id, start, end });
   async function page(index: number) {
     const template = index % hashes.length;
-    const response = await fetch('/F-C/' + template + '.json', { signal: AbortSignal.timeout(6000) });
+    const response = await fetch('./F-C/' + template + '.json', { signal: AbortSignal.timeout(6000) });
     if (!response.ok) throw Error('PAGE_MISSING');
     const raw = await response.text();
     if ((await sha256Text(raw)) !== hashes[template]) throw Error('PAGE_DIGEST');

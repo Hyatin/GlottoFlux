@@ -1,16 +1,19 @@
+import {toTree,flatten,type Item} from './tree.ts'
+import {Glyph} from './blue.tsx'
+import {due,type Alarm} from './boundary.ts'
 import { useEffect, useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import {
   canonical,
-  pathFor,
+
   type Policy,
   type Grain,
-  type Layer,
+
   type Step,
   type SwitchRequest,
   type Selector,
 } from '@glottoflux/contracts';
-import { estimate, preview, partition, effective, compile } from '@glottoflux/core';
+import {descend,successor, estimate, preview, partition, effective, compile } from '@glottoflux/core';
 import type { Controller } from './controller.ts';
 import { builtin, templates, guestItems, useModes } from './modes.ts';
 import { account } from './cloud.ts';
@@ -67,114 +70,46 @@ function GrainPicker({ g, t, set }: { g: Grain; t: T; set: (g: Grain) => void })
 const fmt = (ms?: number) =>
   ms === undefined ? '—' : Math.floor(ms / 60000) + ':' + String(Math.floor(ms / 1000) % 60).padStart(2, '0');
 type Draft = { p: Policy; set: (p: Policy) => void; t: T };
-export function Layers({ p, set, t }: Draft) {
-  const layers = p.hierarchy?.layers ?? [];
-  function change(ls: Layer[]) {
-    const q = { ...p };
-    if (ls.length) q.hierarchy = { version: 1, layers: ls };
-    else delete q.hierarchy;
-    set(q);
-  }
-  return (
-    <div className="layers">
-      <strong>
-        {t('分层编排', 'Layers')} · {labels(t)[grains.indexOf(p.grain.kind)]}
-      </strong>
-      {p.steps.map((s, i) => (
-        <div key={s.id} style={{ paddingInlineStart: 12 * pathFor(p, i).length }}>
-          {pathFor(p, i).map((l, j) => (
-            <span key={j}>
-              {labels(t)[grains.indexOf(l.grain.kind)]} ×{l.cycles} ›{' '}
-            </span>
-          ))}
-          {i + 1}.{' '}
-          {s.selector.role === 'target_full'
-            ? t('目标语', 'Target')
-            : s.selector.role === 'native_full'
-              ? t('母语', 'Native')
-              : 'supportKind' in s.selector
-                ? s.selector.supportKind
-                : ''}{' '}
-          ×{s.count}
-        </div>
-      ))}
-      {layers.map((l, i) => {
-        const patch = (x: Partial<Layer>) => change(layers.map((a) => (a === l ? { ...l, ...x } : a)));
-        return (
-          <fieldset key={i}>
-            <legend>
-              {t('子组', 'Layer')} {i + 1}
-            </legend>
-            <label>
-              {t('从步骤', 'Steps')}{' '}
-              <input
-                type="number"
-                min={1}
-                value={l.lo + 1}
-                onChange={(e) => patch({ lo: +e.target.value - 1 })}
-              />
-            </label>
-            <label>
-              {t('至', 'to')}{' '}
-              <input type="number" value={l.hi} onChange={(e) => patch({ hi: +e.target.value })} />
-            </label>
-            <GrainPicker t={t} g={l.grain} set={(grain) => patch({ grain })} />
-            <label>
-              ×{' '}
-              <input
-                type="number"
-                min={1}
-                max={100}
-                value={l.cycles}
-                onChange={(e) => patch({ cycles: +e.target.value })}
-              />
-            </label>
-            <details>
-              <summary>{t('层内间隔（空白继承）', 'Gaps · blank inherits')} ms</summary>
-              {(['repeatGapMs', 'stepGapMs', 'cycleGapMs', 'unitGapMs'] as const).map((k, j) => (
-                <label key={k}>
-                  {[t('重复', 'Repeat'), t('步骤', 'Step'), t('周期', 'Cycle'), t('单元', 'Unit')][j]}
-                  <input
-                    type="number"
-                    min={0}
-                    value={l[k] ?? ''}
-                    onChange={(e) => {
-                      const a = { ...l };
-                      if (e.target.value) a[k] = +e.target.value;
-                      else delete a[k];
-                      change(layers.map((x) => (x === l ? a : x)));
-                    }}
-                  />
-                </label>
-              ))}
-            </details>
-            <button
-              disabled={!i}
-              onClick={() => {
-                const a = layers.slice();
-                a.splice(i, 1);
-                a.splice(i - 1, 0, l);
-                change(a);
-              }}
-            >
-              ↑ {t('上移', 'Move')}
-            </button>
-            <button onClick={() => change(layers.filter((x) => x !== l))}>
-              {t('移除层', 'Remove layer')}
-            </button>
-          </fieldset>
-        );
-      })}
-      <button
-        disabled={!p.steps.length || layers.length >= 63}
-        onClick={() =>
-          change([...layers, { lo: 0, hi: p.steps.length, cycles: 1, grain: { kind: 'sentence' } }])
-        }
-      >
-        ＋ {t('子粒度', 'Add layer')}
-      </button>
-    </div>
-  );
+export function Layers({p,set,t}:Draft){
+const root=toTree(p)
+const save=()=>set(flatten(p,root))
+const wrap=(items:Item[]):Item=>({group:{grain:{kind:'sentence'},cycles:1,lo:0,hi:0},items})
+function clone(n:Item):Item{return 'group'in n?{group:{...n.group},items:n.items.map(clone)}:{...n,id:crypto.randomUUID()}}
+function draw(items:Item[],depth:number,parent?:(n:Item)=>void):React.ReactNode{
+return items.map((n,i)=>{
+const branch='group'in n
+const before=items[i-1]
+function move(d:number){items.splice(i,1);items.splice(i+d,0,n);save()}
+return <div className="twig" key={branch?'g'+i:n.id}>
+{branch&&<b className="branchLabel">{t('每','Each ')}{labels(t)[grains.indexOf(n.group.grain.kind)]} · {n.group.cycles}{t('遍',' plays')}</b>}
+<div className="actions">
+{!branch&&<b>{describe(n,t)} · {n.rate??(n.selector.role==='target_full'?p.rates.target:p.rates.native)}×</b>}
+<button disabled={!i} aria-label="Move branch up" onClick={()=>move(-1)}>↑</button>
+<button disabled={i===items.length-1} aria-label="Move branch down" onClick={()=>move(1)}>↓</button>
+<button onClick={()=>{items.splice(i+1,0,clone(n));save()}}>{t('复制','Copy')}</button>
+{depth<3&&<button onClick={()=>{items[i]=wrap([n]);save()}}>{t('嵌套','Group')}</button>}
+{before&&'group'in before&&<button onClick={()=>{before.items.push(n);items.splice(i,1);save()}}>{t('移入上组','Nest above')}</button>}
+{parent&&<button onClick={()=>{items.splice(i,1);parent(n);save()}}>{t('移出','Outdent')}</button>}
+{branch?<button onClick={()=>{items.splice(i,1,...n.items);save()}}>{t('解组','Ungroup')}</button>:<button aria-pressed={p.advancement.kind==='explicit'&&p.advancement.stepId===n.id} onClick={()=>set({...p,advancement:{kind:'explicit',stepId:n.id,allowReduced:false}})}>{t('以此步骤记录阅读进度','Track progress here')}</button>}
+<button onClick={()=>{items.splice(i,1);save()}}>{t('删除','Remove')}</button>
+</div>
+{branch&&<details open><summary>{t('分组和子步骤','Group and children')}</summary>
+<GrainPicker t={t} g={n.group.grain} set={grain=>{n.group={...n.group,grain};save()}}/>
+<label>{t('整组遍数','Group plays')}<input type="number" min={1} max={100} value={n.group.cycles} onChange={e=>{n.group={...n.group,cycles:+e.target.value};save()}}/></label>
+<details><summary>{t('组内间隔 · 毫秒，留空继承','Group gaps · ms, blank inherits')}</summary>
+{(['repeatGapMs','stepGapMs','cycleGapMs','unitGapMs'] as const).map((key,j)=><label key={key}>{[t('重复','Repeat'),t('步骤','Step'),t('周期','Cycle'),t('单元','Unit')][j]}<input type="number" min={0} value={n.group[key]??''} onChange={e=>{const g={...n.group};if(e.target.value)g[key]=+e.target.value;else delete g[key];n.group=g;save()}}/></label>)}</details>
+{draw(n.items,depth+1,(x:Item)=>items.splice(i+1,0,x))}
+<button onClick={()=>{n.items.push({id:crypto.randomUUID(),selector:choices[0]!,count:1});save()}}>＋ {t('组内步骤','Step inside')}</button>
+</details>}
+</div>})
+}
+return <div className="layers"><h3>{t('播放顺序','Playing order')} · {labels(t)[grains.indexOf(p.grain.kind)]}</h3>
+{draw(root,0)}
+<button disabled={!root.length||p.hierarchy?.layers.some(l=>p.hierarchy!.layers.filter(x=>x.lo<=l.lo&&l.lo<x.hi).length>=3)} onClick={()=>set(flatten(p,[wrap(root)]))}>＋ {t('将以上步骤分组','Group all')}</button></div>
+}
+function describe(s:Step,t:T){
+const k=choices.findIndex(x=>canonical(x)===canonical(s.selector))
+return [t('目标语','Target'),t('母语','Native'),t('简化','Simple'),t('概括','Summary'),t('讲解','Notes')][k]+' ×'+s.count
 }
 function identity(p: Policy) {
   return canonical({ ...p, revision: 1, id: 'custom' });
@@ -186,7 +121,6 @@ const choices: Selector[] = [
   { role: 'native_support', supportKind: 'summary' },
   { role: 'native_support', supportKind: 'explanation' },
 ];
-type Alarm = { label: string; deadline?: number; edge?: number; group?: boolean };
 export function Listening({
   ctrl,
   t,
@@ -223,9 +157,27 @@ export function Listening({
     [repeat, forever] = useState(false),
     [resume, restore] = useState(false),
     [role, choose] = useState(0);
+  function sample(){
+try{
+compile(p)
+const range=partition(b,at,p.grain)
+let stepIndex=0,frames=descend(b,p,range,0),cycleIndex=0
+const result:string[]=[]
+for(let n=0;n<6;n++){
+const f=frames.at(-1)??range
+const s=p.steps[stepIndex]!
+result.push((f===range?t('整组','Whole'):labels(t)[grains.indexOf(p.hierarchy!.layers.filter(l=>l.lo<=stepIndex&&stepIndex<l.hi).at(-1)!.grain.kind)]+' '+(1+b.structures.filter(r=>r.kind==='sentence'&&r.range.start>=range.start&&r.range.end<=f.start).length))+' · '+describe(s,t))
+const next=successor(b,p,{range,frames,stepIndex,cycleIndex,repeatIndex:s.count-1,sliceIndex:0})
+if(!next)break
+if(next.kind==='cycle'&&!next.d)cycleIndex++
+stepIndex=next.stepIndex;frames=next.frames
+}
+return result.join(' → ')
+}catch{return t('无法预览，请检查分组及本书资源','Check groups and available media')}
+}
   const [minutes, minutesSet] = useState(15),
     [alarm, sleep] = useState<Alarm>();
-  const loc = c.focus?.job.slice.range.start ?? Math.min(at, b.content.anchorCount - 1);
+  const playing = ctrl.focused ?? c; const loc = playing.focus?.job.slice.range.start ?? Math.min(at, b.content.anchorCount - 1);
   const start = (k: string) =>
     b.structures.find((x) => x.kind === k && x.range.start <= loc && loc < x.range.end)?.range.start;
   const modes = useMemo(
@@ -256,7 +208,9 @@ export function Listening({
       }
       set(q);
       commit(q, later);
+      if(location.hash==='#modes')location.hash='player';
       show('');
+      if(location.hash==='#modes')location.hash='player'
       note('');
     } catch {
       note(t('请检查层级和主步骤', 'Check layers and primary step'));
@@ -284,6 +238,7 @@ export function Listening({
         if (!r.ok) note(t('无法试听', 'Preview unavailable'));
       });
       show('');
+      if(location.hash==='#modes')location.hash='player'
       note('');
     } catch {
       note(t('此范围没有可靠的对应资源', 'No reliable media for this range'));
@@ -314,18 +269,10 @@ export function Listening({
     let fired = false;
     const check = () => {
       if (fired) return;
-      const cp = ctrl.state.cp;
-      if (
-        alarm.deadline
-          ? Date.now() >= alarm.deadline
-          : cp.status === 'finished' ||
-            (alarm.group
-              ? (cp.cycle?.range.start ?? cp.storyCursor) >= alarm.edge!
-              : cp.storyCursor >= alarm.edge!)
-      ) {
-        fired = true;
+      if(due(alarm,ctrl.state.cp,ctrl.focused,Date.now())){
+fired = true;
         sleep(undefined);
-        void ctrl.pause();
+        if(ctrl.reviewing) void ctrl.endFocus(false);else void ctrl.pause();
       }
     };
     const timer = window.setInterval(check, 250);
@@ -337,10 +284,12 @@ export function Listening({
       document.removeEventListener('visibilitychange', check);
     };
   }, [ctrl, alarm]);
+  useEffect(()=>{const route=()=>show(location.hash==='#modes'?'modes':'');route();window.addEventListener('hashchange',route);return()=>window.removeEventListener('hashchange',route)},[])
+  useEffect(()=>{if(!panel)return;const close=(e:KeyboardEvent)=>{if(e.key==='Escape'){show('');if(location.hash==='#modes')location.hash='player'}};document.addEventListener('keydown',close);return()=>document.removeEventListener('keydown',close)},[panel])
   if (!slot) return null;
   const edit = () => {
     show('');
-    document.getElementById('plan')?.focus();
+    location.hash='editor';document.getElementById('plan')?.focus();
     document.getElementById('plan')?.scrollIntoView();
   };
   const tab = (v: string, s: string) => (
@@ -356,11 +305,12 @@ export function Listening({
     </button>
   );
   const pending = ctrl.returning ?? c.pending;
-  return createPortal(
+  return <>{location.hash==='#editor'&&<div className="sample"><b>{t('播放预览 · 前六步','Up next · first six')} · {fmt(draft?.group)}</b><p>{sample()}</p><button data-audition onClick={()=>focus(p,loc,false)}>{t('试听一组','Preview group')}</button><button onClick={()=>show('quick')}>{t('保存为模式','Save mode')}</button></div>}
+{createPortal(
     <div className="experience">
       <div className="ribbon">
-        <strong>{label(c.activePolicy)}</strong> ·{' '}
-        {t('理论剩余 · 步骤 / 组 / 章', 'Theoretical · step / group / chapter')} {fmt(active?.unit)} /{' '}
+        <strong>{label(c.activePolicy)}</strong>{' '}
+        {t('预计剩余 · 单元 / 组 / 章', 'Remaining · unit / group / chapter')} {fmt(active?.unit)} /{' '}
         {fmt(active?.group)} / {fmt(active?.chapter)}
         {!active?.chapter && t(' · — 暂不可估', ' · — unavailable')}
       </div>
@@ -420,12 +370,12 @@ export function Listening({
         )}
       {panel && (
         <div className="drawer">
-          <button style={{ float: 'right' }} onClick={() => show('')}>
+          <button style={{ float: 'right' }} onClick={() => {show('');if(location.hash==='#modes')location.hash='player'}}>
             × {t('关闭', 'Close')}
           </button>
           {panel === 'modes' && (
             <>
-              <h3>{t('收听模式 · 本组理论用时', 'Listening modes · group time')}</h3>
+              <h3>{t('收听模式 · 本章预计用时', 'Listening modes · chapter time')}</h3>
               {modes
                 .filter((m) => !library.hidden.includes(+m.id))
                 .map((m, i) => {
@@ -434,7 +384,7 @@ export function Listening({
                   return (
                     <div className="entry" key={m.id}>
                       <button data-mode={m.id} onClick={() => apply(m.policy)}>
-                        {m.name} · {fmt(estimate(b, m.policy, at)?.group)}
+                        <Glyph k={(['player','lyrics','focus','editor','library','heart','modes','moon'] as const)[Number(m.id)]??'focus'}/><strong>{m.name} {identity(c.activePolicy)===identity(m.policy)?'✓':''}</strong><small>{labels(t)[grains.indexOf(m.policy.grain.kind)]} · {m.policy.steps.map(s=>describe(s,t)).join(' → ')} · {t('本章','Chapter')} {fmt(estimate(b,m.policy,at)?.chapter)}</small>
                       </button>
                       <button
                         aria-pressed={star}
@@ -751,11 +701,11 @@ export function Listening({
                     onClick={() => {
                       sleep({
                         label,
-                        group: i === 1,
+                        review:ctrl.reviewing,run:playing.runId,group: i === 1,
                         edge:
-                          i === 1 && c.cycle
-                            ? c.cycle.range.end
-                            : partition(b, loc, i === 1 ? c.activePolicy.grain : grain(k)).end,
+                          i === 1 && playing.cycle
+                            ? playing.cycle.range.end
+                            : partition(b, loc, i === 1 ? playing.activePolicy.grain : grain(k)).end,
                       });
                       show('');
                     }}
@@ -776,5 +726,5 @@ export function Listening({
       )}
     </div>,
     slot,
-  );
+  )}</>;
 }

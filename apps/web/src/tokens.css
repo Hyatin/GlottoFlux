@@ -1,0 +1,3 @@
+:root{--ink:#101828;--muted:#52647a;--blue:#0071df;--green:#155fc4;--light:#eaf3ff;--line:#dde8f5;--base:#f5f9ff;--paper:#fff;--sky:#d9ebff;--side:216px;color-scheme:light}
+:root.night{--ink:#f1f6ff;--muted:#a9bbd4;--blue:#2589ff;--green:#73b9ff;--light:#192e49;--line:#263953;--base:#080f1c;--paper:#101b2e;--sky:#133154;color-scheme:dark}
+html:root,body{background:var(--base);color:var(--ink);font:15px/1.55 Geist,"Geist Sans","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;font-variant-numeric:tabular-nums}

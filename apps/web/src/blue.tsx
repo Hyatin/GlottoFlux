@@ -1,0 +1,66 @@
+import {useState,useEffect,useRef} from 'react'
+import type {SpeechBook} from '@glottoflux/adapters'
+import type {Controller} from './controller.ts'
+import {builtin} from './modes.ts'
+import {account} from './cloud.ts'
+type T=(z:string,e:string)=>string
+const paths={
+player:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M10 8l6 4-6 4z',
+library:'M4 4v16M9 4v16m5-15 6 14',
+lyrics:'M4 5h16M4 10h10M4 15h16M4 20h10',
+modes:'M3 7h3m5 0h10M3 17h10m5 0h3M6 7a2.5 2.5 0 1 1 5 0 2.5 2.5 0 1 1-5 0M13 17a2.5 2.5 0 1 1 5 0 2.5 2.5 0 1 1-5 0',
+editor:'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
+settings:'M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2M19 12a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+heart:'M12 21 3 12C-2 4 7 1 12 7c5-6 14-3 9 5z',
+wide:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
+moon:'M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12',
+volume:'M3 9h4l5-4v14l-5-4H3zM16 9q3 3 0 6M19 6q6 6 0 12',
+focus:'M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4',
+}
+export function Glyph({k}:{k:keyof typeof paths}){return <svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" stroke="currentColor" fill="none" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={paths[k]}/></svg>}
+export function Cover({id}:{id:string}){
+return <div className={'art '+(id==='F-B'?'ferry':id==='F-A'?'letter':'local')} aria-hidden="true">{id==='F-A'?<><b>雨中的信</b><small>A LETTER IN THE RAIN</small></>:id==='F-B'?<><b>夜 渡</b><small>THE NIGHT FERRY</small></>:<Glyph k="focus"/>}</div>
+}
+export function useView(){
+const [page,set]=useState(location.hash.slice(1)||'player')
+useEffect(()=>{const change=()=>{set(location.hash.slice(1)||'player');window.scrollTo(0,0)};window.addEventListener('hashchange',change);return()=>window.removeEventListener('hashchange',change)},[])
+return page
+}
+export function Navigation({t,page}:{t:T;page:string}){
+const links={player:t('正在播放','Now playing'),library:t('我的书库','Library'),lyrics:t('同步阅读','Reading'),modes:t('收听模式','Modes'),editor:t('编排','Arrange'),settings:t('设置','Settings')}
+return <nav className="rail">{Object.entries(links).map(([k,v])=><a key={k} href={'#'+k} aria-current={page===k?'page':undefined}><Glyph k={k as keyof typeof links}/>{v}</a>)}</nav>
+}
+export function Theme({t}:{t:T}){
+const [theme,set]=useState(localStorage.getItem('glottoflux.theme')??'system')
+useEffect(()=>{const q=matchMedia('(prefers-color-scheme: dark)');const sync=()=>document.documentElement.classList.toggle('night',theme==='dark'||theme==='system'&&q.matches);sync();q.addEventListener('change',sync);return()=>q.removeEventListener('change',sync)},[theme])
+return <label className="scheme"><Glyph k="moon"/><select aria-label="Theme" value={theme} onChange={e=>{set(e.target.value);localStorage.setItem('glottoflux.theme',e.target.value)}}><option value="system">{t('跟随系统','System')}</option><option value="light">{t('浅色','Light')}</option><option value="dark">{t('深色','Dark')}</option></select></label>
+}
+export function starKey(id:string){return 'glottoflux.star.'+account+'.'+id}
+export function Favorite({id,t}:{id:string;t:T}){
+const [on,set]=useState(!!localStorage.getItem(starKey(id)))
+return <button aria-pressed={on} aria-label={t('收藏本书','Favorite book')} onClick={()=>{if(on)localStorage.removeItem(starKey(id));else localStorage.setItem(starKey(id),'1');set(!on)}}><Glyph k="heart"/></button>
+}
+export function sentences(book:SpeechBook,start:number,end:number,role:string){
+return book.manifest.representations.filter(r=>r.role===role&&r.range.start<end&&r.range.end>start).flatMap(r=>r.spans.filter(s=>s.range.start<end&&s.range.end>start&&s.range.start>=start&&s.range.end<=end).map(s=>[...book.texts[r.textRef]!].slice(s.start,s.end).join(''))).join(' ')
+}
+type Props={ctrl:Controller;book:SpeechBook;t:T;at:number;jump:(n:number)=>void}
+export function Reader({ctrl,book,t,at,jump}:Props){
+const [continuous,flow]=useState(false),[language,set]=useState('both'),[size,resize]=useState(24),[lh,spacing]=useState(1.7),[center,align]=useState(false),[free,scroll]=useState(false),[anchor,pin]=useState(at),[choice,choose]=useState<number>()
+const ref=useRef<HTMLDivElement>(null)
+const ranges=book.manifest.structures.filter(s=>s.kind==='sentence')
+const i=ranges.findIndex(s=>s.range.start<=(free?anchor:at)&&s.range.end>(free?anchor:at))
+useEffect(()=>{if(!free)ref.current?.querySelector('.current')?.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})},[free,i,continuous])
+const hold=()=>{if(!free){pin(at);scroll(true)}}
+return <section className="reader">
+<div className="readerTools"><button onClick={()=>flow(!continuous)}>{continuous?t('沉浸跟读','Lyrics'):t('连续阅读','Read continuously')}</button>
+<select aria-label="Languages" value={language} onChange={e=>set(e.target.value)}><option value="both">{t('双语','Bilingual')}</option><option value="target">{t('目标语','Target')}</option><option value="native">{t('母语','Native')}</option></select>
+<button onClick={()=>resize(Math.max(16,size-2))}>A−</button><button onClick={()=>resize(Math.min(40,size+2))}>A+</button>
+<button onClick={()=>spacing(lh===1.7?2.2:1.7)}>{t('行距','Spacing')}</button><button onClick={()=>align(!center)}>{t('对齐','Align')}</button>
+{free&&<button onClick={()=>{scroll(false);choose(undefined)}}>{t('回到当前','Follow')}</button>}</div>
+<div className={'pageText '+(continuous?'continuous':'')} ref={ref} onWheel={hold} onTouchMove={hold} onKeyDown={hold} style={{fontSize:size,lineHeight:lh,textAlign:center?'center':'left'}}>
+{[-1,1].map(d=><button key={d} className={'pageTurn '+(d===1?'bottom':'')} disabled={!ranges[i+d*10]} onClick={()=>{scroll(true);pin(ranges[i+d*10]!.range.start)}}>{d<0?t('上一页','Previous page'):t('下一页','Next page')}</button>)}
+{ranges.slice(Math.max(0,i-10),i+11).map(({range:r})=><button className={r.start<=at&&at<r.end?'current':''} key={r.start} onClick={()=>{hold();choose(r.start)}}>
+{language!=='native'&&sentences(book,r.start,r.end,'target_full')}{language!=='target'&&<small>{sentences(book,r.start,r.end,'native_full')}</small>}</button>)}
+</div>
+{choice!==undefined&&<div className="readerTools">{[0,1].map(k=><button key={k} onClick={()=>{const q=builtin(1);void ctrl.focus(choice,{...q,steps:[q.steps[k]!]})}}>{k?t('收听母语','Native'):t('精听','Focus')}</button>)}<button onClick={()=>jump(choice)}>{t('主线跳至此句','Move story here')}</button><button onClick={()=>choose(undefined)}>×</button></div>}</section>
+}

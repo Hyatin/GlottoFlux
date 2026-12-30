@@ -27,7 +27,7 @@ afterEach(() => {
 test.each([10000, 100000])('D-L01 bounded windows and original media references %i', async (n) => {
   vi.stubGlobal(
     'fetch',
-    async (path: string) => new Response(await readFile('apps/web/public' + path, 'utf8')),
+    async (path: string) => new Response(await readFile('apps/web/public/' + path, 'utf8')),
   );
   const { manifest: b } = await paged(n);
   let s = initial(b, policy, 'j', 'run');

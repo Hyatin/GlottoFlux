@@ -185,7 +185,7 @@ export function Account({
                         await pause();
                         await beforeLeave();
                         sessionStorage.removeItem(privateKey);
-                        location.href = '/?book=' + b;
+                        location.href = './?book=' + b;
                       });
                     }}
                     href={'/?book=' + b}
