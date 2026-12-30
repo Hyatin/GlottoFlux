@@ -80,3 +80,7 @@ PLAY_REQUESTED, PLAY_STARTED, MEDIA_PROGRESS, ANCHOR_COMPLETED, STEP_COMPLETED, 
 ## I-E 层级运行
 
 以 [I-E 规范](PHASE_I_E_SPECIFICATION.md) 为准。NEXT_CYCLE 等待最外组结束。精听进入时先持久化原主线安全暂停点，独立 review_only 运行只写核验后的累计时长。刷新从主线暂停点恢复。定时按本机截止时间或语义边界尽力暂停，冻结恢复时重新检查。预计时长不构成播放证据。
+
+## I-F.1 补充
+
+[ADR-024](adr/0024-semantic-player.md)及[定位、步骤显示与设置协议](PHASE_I_F_1_SPECIFICATION.md)约束客户端展示与同步。FR01–40 见[实施证据](evidence/PHASE_I_F_1.md)。

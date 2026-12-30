@@ -230,3 +230,7 @@ D-R01–05 补充 T31–34、T43、T46、T53–55、T60，分别核验分页发�
 [规范](PHASE_I_E_SPECIFICATION.md)、[场景与人工检查](OWNER_VALIDATION_I_E.md) 和 [逐项追踪矩阵](evidence/PHASE_I_E.md)。新增门禁分开验证层级执行、真实媒体、恢复、模式 CAS、精听、时间估计和本地定时。物理输出、真机和人工听感独立记录。
 
 Phase I-F · [宿主与路由图](PHASE_I_F_SPECIFICATION.md) · [F01–F34](evidence/PHASE_I_F.md) · [所有者验收](OWNER_VALIDATION_I_F.md)
+
+## I-F.1 补充
+
+[ADR-024](adr/0024-semantic-player.md)及[定位、步骤显示与设置协议](PHASE_I_F_1_SPECIFICATION.md)约束客户端展示与同步。FR01–40 见[实施证据](evidence/PHASE_I_F_1.md)。

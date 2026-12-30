@@ -100,3 +100,7 @@ printf '%s\n' "$dir"
 [行为与架构图](docs/PHASE_I_E_SPECIFICATION.md) · [试用清单](docs/OWNER_VALIDATION_I_E.md) · [验收证据](docs/evidence/PHASE_I_E.md)
 
 Phase I-F · [播放器边界](docs/PHASE_I_F_SPECIFICATION.md) · [视觉系统](docs/DESIGN_SYSTEM.md) · [验收](docs/evidence/PHASE_I_F.md)。普通导航不得重建播放宿主。
+
+I-F.1 遵循[语义定位和显示契约](docs/PHASE_I_F_1_SPECIFICATION.md)与[评审路径](docs/OWNER_VALIDATION_I_F_1.md)。时间轴索引和揭示状态仅留在客户端。
+
+[多源内容基线](docs/CONTENT_SOURCES.md)要求文本与原音平级。原音不要求文字稿或重新合成，原始输入与已对齐播放包分层处理。

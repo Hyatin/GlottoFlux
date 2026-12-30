@@ -208,3 +208,11 @@ ADR-014 增补 ADR-012。账户内保留原始操作三元键。Session v2、同
 ## I-E 版本兼容
 
 [ADR-022](adr/0022-hierarchy.md)。Policy 1 可选 hierarchy 1。无层级时仍读写 Stamp 1，活动或待生效策略含层级时写 Stamp 2。group.frames 按从外至内的顺序仅含 start、end、cycle，当前叶路径由步骤索引决定。版本不符拒绝。旧客户端不能解释新戳，升级后再恢复，禁止回写空值。模式库见 contracts/src/modes.ts，settings.scope=modes，items 按显示顺序、hidden 使用内置序号、stars 使用内置序号字符串或自定义 UUID。只保存当前库和 CAS 版本，清空也保留版本。账户删除清理当前浏览器该账户的模式键，游客空间独立。
+
+## I-F.1 补充
+
+[ADR-024](adr/0024-semantic-player.md)及[定位、步骤显示与设置协议](PHASE_I_F_1_SPECIFICATION.md)约束客户端展示与同步。FR01–40 见[实施证据](evidence/PHASE_I_F_1.md)。
+
+## 多源内容优先级修订
+
+按[ADR-025](adr/0025-source-assets.md)及[Phase II 多源基线](CONTENT_SOURCES.md)，原始音频与文本同为一级来源。无须原稿，不要求重新合成。旧版文本前提仅适用于 v1 已处理内容包。

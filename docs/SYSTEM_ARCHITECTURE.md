@@ -121,3 +121,11 @@ SQLite 以 a 为账户外键，settings 按 a、scope 唯一，stamps 按 a、b 
 [层级调度与用户流程](PHASE_I_E_SPECIFICATION.md)。contracts 负责层级和模式的数据边界，core 的 plan、hierarchy、engine 负责预检、后继、估时及证据推进，application/resume 重建本地任务。Web Controller 串行化主线和独立精听，共用一个音频宿主。账户服务复用设置 CAS 和最新状态表，不接入内容库。
 
 Phase I-F · [宿主与路由图](PHASE_I_F_SPECIFICATION.md) · [F01–F34](evidence/PHASE_I_F.md) · [所有者验收](OWNER_VALIDATION_I_F.md)
+
+## I-F.1 补充
+
+[ADR-024](adr/0024-semantic-player.md)及[定位、步骤显示与设置协议](PHASE_I_F_1_SPECIFICATION.md)约束客户端展示与同步。FR01–40 见[实施证据](evidence/PHASE_I_F_1.md)。
+
+## 多源内容优先级修订
+
+按[ADR-025](adr/0025-source-assets.md)及[Phase II 多源基线](CONTENT_SOURCES.md)，原始音频与文本同为一级来源。无须原稿，不要求重新合成。旧版文本前提仅适用于 v1 已处理内容包。

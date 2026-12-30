@@ -1,0 +1,171 @@
+[check]
+ Test Files  13 passed (13)
+      Tests  155 passed (155)
+dist/index.html                    0.74 kB │ gzip:  0.47 kB
+dist/assets/probe-C0TM6Umx.css     0.69 kB │ gzip:  0.41 kB
+dist/assets/player-sPYZrZhz.css   50.80 kB │ gzip: 12.49 kB
+dist/assets/probe-CLYVL5Pk.js      2.68 kB │ gzip:  1.32 kB
+dist/assets/index-CvGfZQJ1.js      2.73 kB │ gzip:  1.33 kB
+dist/assets/client-Cg5G6Asl.js   188.33 kB │ gzip: 59.14 kB
+dist/assets/player-DLMhRwel.js   190.90 kB │ gzip: 64.96 kB
+✓ built in 969ms
+[fr]
+FR03–08 initial 114326 cancel puts frames nodes requests delta 0
+mouse { snap: '50026', request: '53733', range: '14-15' } -3707
+seek requested / snapped ms 53733 50026 cursor 15%
+PASS Bounded seek, replay, focus, reveal reset, keyboard and resume intent
+PASS responsive 13 sizes 5 views and draft collapse
+touch { snap: '64413', request: '65166', range: '18-19' }
+PASS touch and themes
+PASS isolated preference CAS reconnect and device-local reader size
+PASS dynamic four passes and reset 15%
+PASS fr
+[layers]
+PASS four layers, 500 ms, override, preview, saved mode and reload
+[roles]
+PASS six rules on first target, unchanged story
+live 母语全文 { snap: '15353', request: '19170', range: '6-7' } paused at 15353
+summary end alert 目标位置资源缺失或无法安全切分
+live 概括 { snap: '0', request: '0', range: '0-1' } paused at 0
+live 第 2 遍 { snap: '15353', request: '19170', range: '6-7' } paused at 15353
+live 精听 { snap: '15353', request: '19170', range: '6-7' } paused at 15353
+PASS roles
+[transitions]
+PASS default forward, temporary back and explicit previous, theme and mode navigation
+PASS mobile speed, focus view, synthetic freeze and manual resume
+PASS offline study settings, tab close, login and acknowledgement
+[phone]
+Chromium mobile viewport 390x844
+hidden frontier 8%
+hidden / frozen / active → paused
+E40 background timer stopped playback
+PASS hidden
+[controls]
+PASS controls
+[ux]
+30 grain edits to second animation frame ms 33.30000001192093 33.89999997615814 39.59999996423721
+keyboard focus and six viewport widths OK
+PASS ux
+[practical]
+E26 E27 32 layout combinations, invalid draft blocked, layer add/remove, explicit primary, cycles and gap
+E16 E20 E28 resume intent, offline focus, reload, failed native audio retained main
+E25 theory step, group and chapter 0:07 / 0:01 / 0:01
+E40 句末 2 play to paused ms 1960
+E40 组末 3 play to paused ms 1424
+E40 章末 7 play to paused ms 4939
+E40 cancelled, paused expiry, CDP freeze/thaw, reload without autoplay
+PASS practical
+[actions]
+PASS actions
+[access]
+PASS access
+[audit]
+{"tag":"steady-start","time":1336,"contexts":1,"worklets":1,"frames":19200,"errors":0,"intervals":2,"puts":3,"requests":9,"rssKiB":996112,"cpuSec":3.4299999999999997,"heap":4589744,"listeners":449,"nodes":1294,"temp":54}
+{"tag":"steady-end","time":11360,"contexts":1,"worklets":1,"frames":438672,"errors":0,"intervals":2,"puts":15,"requests":11,"rssKiB":987504,"cpuSec":4.630000000000001,"heap":4997004,"listeners":449,"nodes":1294,"temp":52.35}
+{"tag":"paused","time":12160,"contexts":1,"worklets":1,"frames":438672,"errors":0,"intervals":2,"puts":16,"requests":11,"rssKiB":1013904,"cpuSec":5.3100000000000005,"heap":5159416,"listeners":450,"nodes":1321,"temp":53.45}
+{"tag":"paused-50","time":17336,"contexts":1,"worklets":1,"frames":438672,"errors":0,"intervals":2,"puts":16,"requests":11,"rssKiB":1024624,"cpuSec":13.39,"heap":5428216,"listeners":450,"nodes":1324,"temp":55.65}
+{"tag":"paused-100","time":22123,"contexts":1,"worklets":1,"frames":438672,"errors":0,"intervals":2,"puts":16,"requests":11,"rssKiB":1026240,"cpuSec":21.03,"heap":5560068,"listeners":450,"nodes":1324,"temp":55.65}
+{"tag":"after focus","time":29241,"contexts":1,"worklets":1,"frames":718480,"errors":0,"intervals":2,"puts":32,"requests":11,"rssKiB":1038864,"cpuSec":23.79,"heap":5666472,"listeners":482,"nodes":1547,"temp":54.55}
+PASS audit
+[pages]
+PASS pages
+[gaps]
+PASS gaps
+[review]
+R-S11 temporary target review finished and cancelled, unchanged main and counted time
+PASS review
+[ten]
+PASS ten
+[end]
+PASS end
+[hidden]
+hidden frontier 8%
+hidden / frozen / active → paused
+E40 background timer stopped playback
+PASS hidden
+[gold]
+switch gold 18
+golden gold 20 200.404
+PASS gold
+[preserve]
+switch preserve 18
+golden preserve 20 211.269
+PASS preserve
+[pitch]
+{"resample":true,"rate":0.5,"hz":110,"expectedFrames":76800,"last":76799,"peak":0.4000000059604645}
+{"resample":true,"rate":0.75,"hz":165,"expectedFrames":51200,"last":51199,"peak":0.4000000059604645}
+{"resample":true,"rate":1,"hz":220,"expectedFrames":38400,"last":38399,"peak":0.4000000059604645}
+{"resample":true,"rate":1.25,"hz":275,"expectedFrames":30720,"last":30719,"peak":0.4000000059604645}
+{"resample":true,"rate":1.5,"hz":330,"expectedFrames":25600,"last":25599,"peak":0.4000000059604645}
+{"resample":true,"rate":2,"hz":440,"expectedFrames":19200,"last":19199,"peak":0.4000000059604645}
+{"resample":true,"rate":2.5,"hz":550,"expectedFrames":15360,"last":15359,"peak":0.4000000059604645}
+{"resample":false,"rate":0.5,"hz":220.625,"expectedFrames":76800,"last":76799,"peak":0.4000000059604645}
+{"resample":false,"rate":0.75,"hz":220.3125,"expectedFrames":51200,"last":51199,"peak":0.4000000059604645}
+{"resample":false,"rate":1,"hz":220,"expectedFrames":38400,"last":38399,"peak":0.4000000059604645}
+{"resample":false,"rate":1.25,"hz":221.875,"expectedFrames":30720,"last":30719,"peak":0.4000000059604645}
+{"resample":false,"rate":1.5,"hz":221.25,"expectedFrames":25600,"last":25599,"peak":0.4000000059604645}
+{"resample":false,"rate":2,"hz":222.5,"expectedFrames":19200,"last":19199,"peak":0.4000000059604645}
+{"resample":false,"rate":2.5,"hz":221.875,"expectedFrames":15360,"last":15359,"peak":0.399999737739563}
+PASS pitch
+[accounts]
+A04 guest
+A01 credentials and foreign Origin
+A05 import
+A07 A08 A14 1 11
+A12 repeated stamp
+D-R01 stale stamp blocked, single recovery ms 224.761473999999
+A06 A09 A10 A15 A18 restored
+E15 E35 remote library survives restart, stale resurrection rejected
+A11 offline retry
+A12 lost committed response and subsequent edit
+A13 transaction retry
+R4 public unsent account branch protected
+A01 A02 A17 logout isolation
+A16 divergent revisions
+D-R04 D-R05 paginated export / denied sessions
+D-R03 retry inactive F-B
+D-R02 same account takeover and reload
+A19 incompatible version
+R1 HTTP response lost, handoff, third identity, retry and LS repair: 20000ms
+SQLite baseline 69632 after journeys + 200 HTTP preference commits 69632 bytes 1368.3975629999986 ms
+A03 revoke/expiry
+A20 export delete OK
+A01 throttling OK
+[critical]
+policy {"local":554.5,"trigger":907.8,"confirmed":919.9}
+pause {"local":2989.3,"trigger":2999.2,"confirmed":3008.5}
+chapter {"local":4846.2,"trigger":4874.5,"confirmed":4890.9}
+reopened after unconfirmed close 7 confirmed offset error 0ms
+reopened after unconfirmed close 0 confirmed offset error 0ms
+delayed push, playback, pending logout and sign-in retry
+finished {"local":7376.5,"trigger":7392,"confirmed":7406.7}
+[private]
+Private seek cancellation, explicit jump and rewind passed
+R-S01/02 private FLAC, no server books, seven granularities, paused 1
+E23 E31 nested private handoff
+R-S04/05/21 missing, renamed, reconnected, new run and resume
+R-S05 handoff back to first browser
+R-S06/07 B rewinds offset and C blocked
+R-S18/19 isolated guest and other user, text, partial and local removal
+R-S19 explicit transfer preserved bytes after cancellation and account deletion
+R-S03 canary matches 0 requests 135 including export, inspected SQLite and service output
+R-S20 offline authorized reload with static shell
+R-S18/20 invalid offline access has no shelf or player
+R4 guest pause/reopen, cancel, quota, abort, retry, two books, idempotency, remote resume, guest source intact 1
+R4/R5 offline local copy, conflicting guest, export, delete failure and retry, explicit erase
+R-S20 guest { tail: 400, frozen: 0 } { tail: 3608, frozen: 0 }
+R-S20 account { tail: 0, frozen: 0 } { tail: 0, frozen: 3272 }
+R-S20 stopped API, guest F-B and authorized F-A rendered locally
+R-S03 final request count 391 matches 0
+[conflict]
+{"utc":"2026-12-30T20:48:16.995Z","privateSource":true,"contentBytes":21625385,"serverBooks":0}
+{"utc":"2026-12-30T20:48:22.556Z","rapid":"in-flight mode and later edit confirmed"}
+{"utc":"2026-12-30T20:48:26.478Z","cas":"E35 A offline edit retained, B deletion preserved, conflict visible"}
+{"utc":"2026-12-30T20:48:42.365Z","loop":"E22","starts":3,"frames":359424,"cursor":0,"outbox":0}
+{"utc":"2026-12-30T20:48:42.365Z","pass":"audio"}
+[library]
+{"utc":"2026-12-30T20:48:43.711Z","privateSource":true,"contentBytes":21625385,"serverBooks":0}
+{"utc":"2026-12-30T20:48:48.190Z","levels":"independent default, book, draft, current"}
+{"utc":"2026-12-30T20:48:52.246Z","modeBytes":618,"modeRows":1}
+{"utc":"2026-12-30T20:48:52.246Z","modes":"E12–14 edited, copied, sorted, starred, deleted while playing, templates restored"}
+{"utc":"2026-12-30T20:48:52.246Z","pass":"audio"}
