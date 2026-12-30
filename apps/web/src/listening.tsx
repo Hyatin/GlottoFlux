@@ -1,3 +1,5 @@
+import {Seconds} from './refine.tsx'
+import {overrides} from '@glottoflux/contracts'
 import { toTree, flatten, type Item } from './tree.ts';
 import { Glyph } from './blue.tsx';
 import { due, type Alarm } from './boundary.ts';
@@ -70,6 +72,9 @@ const fmt = (ms?: number) =>
 type Draft = { p: Policy; set: (p: Policy) => void; t: T };
 export function Layers({ p, set, t }: Draft) {
   const root = toTree(p);
+ const [edit,select]=useState('')
+ function all(show:boolean){document.querySelectorAll<HTMLDetailsElement>('.editor .layers .children').forEach(el=>el.open=show);select('')}
+
   const save = () => {
     const q = flatten(p, root);
     if (
@@ -93,7 +98,11 @@ export function Layers({ p, set, t }: Draft) {
   function draw(items: Item[], depth: number, parent?: (n: Item) => void): React.ReactNode {
     return items.map((n, i) => {
       const branch = 'group' in n;
-      const before = items[i - 1];
+      const before = items[i - 1]
+ const id=branch?'b'+depth+'-'+n.group.lo:n.id
+ const g=branch?n.group.grain:null
+ const info=g?.kind==='count'?g.sentences:g?.kind==='duration'?g.targetMs/1000+'s':''
+
       function move(d: number) {
         items.splice(i, 1);
         items.splice(i + d, 0, n);
@@ -101,24 +110,21 @@ export function Layers({ p, set, t }: Draft) {
       }
       return (
         <div className="twig" key={branch ? 'g' + i : n.id}>
-          {branch && (
-            <b className="branchLabel">
-              {t('每', 'Each ')}
-              {labels(t)[grains.indexOf(n.group.grain.kind)]} · {n.group.cycles}
-              {t('遍', ' plays')}
-            </b>
-          )}
-          <details className="branchTools">
-            <summary>
-              {branch
-                ? t('调整分组', 'Arrange group')
-                : describe(n, t) +
-                  ' · ' +
-                  (n.rate ?? (n.selector.role === 'target_full' ? p.rates.target : p.rates.native)) +
-                  '×'}
-            </summary>
-            <div className="actions">
-              <button disabled={!i} aria-label="Move branch up" onClick={() => move(-1)}>
+<div className="branchTools">
+ <button className="branchRow" aria-expanded={edit===id} onClick={()=>select(edit===id?'':id)}>
+ {branch?<><b>{t('每','Each ')}{labels(t)[grains.indexOf(n.group.grain.kind)]} {info}</b><span>×{n.group.cycles} · {n.items.length} {t('项','items')}</span></>:<><b>{describe({...n,count:1},t).replace(/ ×1$/,'')}{p.advancement.kind==='explicit'&&p.advancement.stepId===n.id?' ◉':''}</b><span>{n.rate??(n.selector.role==='target_full'?p.rates.target:p.rates.native)}×　×{n.count}</span></>}
+ </button>
+ {edit===id&&<div className="branchEdit">
+ {!branch&&<>
+ <select aria-label="Branch role" value={choices.findIndex(c=>canonical(c)===canonical(n.selector))} onChange={e=>{items[i]={...n,selector:choices[+e.target.value]!};save()}}>{choices.map((selector,k)=><option key={k} value={k}>{describe({...n,selector,count:1},t)}</option>)}</select>
+ <label>{t('遍数','Plays')}<input type="number" min={1} max={100} value={n.count} onChange={e=>{items[i]={...n,count:+e.target.value};save()}}/></label>
+ <label>{t('语速','Speed')}<input type="number" min={0.5} max={2.5} step={0.05} value={n.rate??''} placeholder={t('继承','Inherit')} onChange={e=>{const x={...n};if(e.target.value)x.rate=+e.target.value;else delete x.rate;items[i]=x;save()}}/></label>
+ <label>{t('字幕','Text')}<select aria-label="Step display" value={n.display??''} onChange={e=>{const x={...n};const d=overrides.find(a=>a===e.target.value);if(d)x.display=d;else delete x.display;items[i]=x;save()}}>
+ <option value="">{t('继承显示偏好','Inherit')}</option>{overrides.map((v,k)=><option value={v} key={v}>{[t('双语','Both'),t('仅目标语','Target'),t('仅母语','Native'),t('隐藏','Hidden'),t('点击揭示','Reveal')][k]}</option>)}</select></label>
+ </>}
+ <div className="actions">
+ <button onClick={()=>{items.splice(i+1,0,{id:crypto.randomUUID(),selector:choices[0]!,count:1});save()}}>{t('添加同级步骤','Add sibling')}</button>
+               <button disabled={!i} aria-label="Move branch up" onClick={() => move(-1)}>
                 ↑
               </button>
               <button disabled={i === items.length - 1} aria-label="Move branch down" onClick={() => move(1)}>
@@ -192,10 +198,8 @@ export function Layers({ p, set, t }: Draft) {
                 {t('删除', 'Remove')}
               </button>
             </div>
-          </details>
-          {branch && (
-            <details open>
-              <summary>{t('分组和子步骤', 'Group and children')}</summary>
+ </div>}</div>
+ {branch&&edit===id&&<div className="branchEdit">
               <GrainPicker
                 t={t}
                 g={n.group.grain}
@@ -218,26 +222,17 @@ export function Layers({ p, set, t }: Draft) {
                 />
               </label>
               <details>
-                <summary>{t('组内间隔 · 毫秒，留空继承', 'Group gaps · ms, blank inherits')}</summary>
+                <summary>{t('组内间隔 · 秒，留空继承', 'Group gaps · s, blank inherits')}</summary>
                 {(['repeatGapMs', 'stepGapMs', 'cycleGapMs', 'unitGapMs'] as const).map((key, j) => (
                   <label key={key}>
                     {[t('重复', 'Repeat'), t('步骤', 'Step'), t('周期', 'Cycle'), t('单元', 'Unit')][j]}
-                    <input
-                      type="number"
-                      min={0}
-                      value={n.group[key] ?? ''}
-                      onChange={(e) => {
-                        const g = { ...n.group };
-                        if (e.target.value) g[key] = +e.target.value;
-                        else delete g[key];
-                        n.group = g;
-                        save();
-                      }}
-                    />
-                  </label>
+                    <Seconds optional t={t} label={'Group '+key} v={n.group[key]} set={v=>{const g={...n.group};if(isNaN(v))delete g[key];else g[key]=v;n.group=g;save()}}/>
+ </label>
                 ))}
               </details>
-              {draw(n.items, depth + 1, (x: Item) => items.splice(i + 1, 0, x))}
+              </div>}
+ {branch&&<details className="children" open><summary>{t('子步骤','Children')}</summary>
+ {draw(n.items, depth + 1, (x: Item) => items.splice(i + 1, 0, x))}
               <button
                 onClick={() => {
                   n.items.push({ id: crypto.randomUUID(), selector: choices[0]!, count: 1 });
@@ -247,7 +242,7 @@ export function Layers({ p, set, t }: Draft) {
                 ＋ {t('组内步骤', 'Step inside')}
               </button>
             </details>
-          )}
+          }
         </div>
       );
     });
@@ -257,7 +252,7 @@ export function Layers({ p, set, t }: Draft) {
       <h3>
         {t('播放顺序', 'Playing order')} · {labels(t)[grains.indexOf(p.grain.kind)]}
       </h3>
-      {draw(root, 0)}
+      <div className="fold"><button onClick={()=>all(true)}>{t('展开全部','Expand all')}</button><button onClick={()=>all(false)}>{t('折叠全部','Collapse all')}</button></div>{draw(root, 0)}
       <button
         disabled={
           !root.length ||
@@ -523,7 +518,7 @@ export function Listening({
         show(panel === v ? (location.hash === '#modes' ? 'modes' : '') : v);
       }}
     >
-      {s}
+<Glyph k={v==='modes'?'modes':v==='quick'?'editor':v==='sleep'?'timer':'focus'}/>{s}
     </button>
   );
   const pending = ctrl.returning ?? c.pending;
@@ -544,11 +539,9 @@ export function Listening({
       {createPortal(
         <div className="experience">
           <div className="ribbon">
-            <strong>{label(c.activePolicy)}</strong>{' '}
-            {t('预计剩余 · 单元 / 组 / 章', 'Remaining · unit / group / chapter')} {fmt(active?.unit)} /{' '}
-            {fmt(active?.group)} / {fmt(active?.chapter)}
-            {!active?.chapter && t(' · — 暂不可估', ' · — unavailable')}
-          </div>
+            <button className="modeChip" aria-pressed={panel==="modes"} data-panel="modes" onClick={()=>show('modes')}><Glyph k="modes"/>{label(c.activePolicy)}</button>
+ <details className="remaining"><summary>{t('本章预计剩余 ','Chapter left ')}{fmt(active?.chapter)}</summary>
+ {t('当前单元 ','Unit ')}{fmt(active?.unit)} · {t('当前组 ','Group ')}{fmt(active?.group)}</details></div>
           {pending && (
             <div role="status">
               {t('待生效', 'Pending')} · {label(pending.policy)} ·{' '}
@@ -587,13 +580,12 @@ export function Listening({
               </button>
             </div>
           )}
-          {tab('modes', t('收听模式', 'Listening modes'))}
           {tab('quick', t('快速调整', 'Quick edit'))}
           {tab('focus', t('精听', 'Focus'))}
           <button data-again onClick={() => hear('unit')}>
-            {t('再听', 'Again')}
+            <Glyph k="again"/> {t('再听', 'Again')}
           </button>
-          <button onClick={() => hear('sentence', 1)}>{t('母语全文', 'Native full')}</button>
+          <button onClick={() => hear('sentence', 1)}> <Glyph k="lyrics"/> {t('母语全文', 'Native full')}</button>
           {tab('sleep', alarm?.label ?? t('定时', 'Sleep'))}
           {library.stars
             .map((k) => modes.find((m) => m.id === k))
@@ -774,13 +766,7 @@ export function Listening({
                     />
                   </label>
                   <label>
-                    {t('默认步骤间隔', 'Default step gap')} ms
-                    <input
-                      type="number"
-                      value={p.stepGapMs}
-                      onChange={(e) => set({ ...p, stepGapMs: +e.target.value })}
-                    />
-                  </label>
+                    {t('默认步骤间隔', 'Default step gap')} {t('秒','s')}<Seconds t={t} label="Quick gap" v={p.stepGapMs} set={stepGapMs=>set({...p,stepGapMs})}/></label>
                   <p>{t('按步骤调整，位置所属层级保持不变', 'Steps · each slot keeps its layer')}</p>
                   {p.steps.map((s, i) => (
                     <div key={s.id}>

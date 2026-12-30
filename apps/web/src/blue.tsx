@@ -1,3 +1,4 @@
+import {Rule,type Options} from './refine.tsx'
 import { useState, useEffect, useRef } from 'react';
 import type { SpeechBook } from '@glottoflux/adapters';
 import type { Controller } from './controller.ts';
@@ -5,6 +6,7 @@ import { builtin } from './modes.ts';
 import { account } from './cloud.ts';
 type T = (z: string, e: string) => string;
 const paths = {
+ timer:'M21 13a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M10 1h4 M12 13l3-4',again:'M3 10a9 9 0 1 1 1 8 M3 4v6h6',
   home: 'M3 10l9-8 9 8v11h-7v-7h-4v7H3z',
   player: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M10 8l6 4-6 4z',
   library: 'M4 4v16M9 4v16m5-15 6 14',
@@ -160,14 +162,13 @@ export function sentences(book: SpeechBook, start: number, end: number, role: st
     )
     .join(' ');
 }
-type Props = { ctrl: Controller; book: SpeechBook; t: T; at: number; jump: (n: number) => void };
-export function Reader({ ctrl, book, t, at, jump }: Props) {
-  const [continuous, flow] = useState(false),
-    [language, set] = useState('both'),
-    [size, resize] = useState(24),
-    [lh, spacing] = useState(1.7),
-    [center, align] = useState(false),
-    [free, scroll] = useState(false),
+type Props = {o:Options;canRead:boolean;visible:{target:boolean;tap:boolean};toggleNative:React.ReactNode; ctrl: Controller; book: SpeechBook; t: T; at: number; jump: (n: number) => void };
+export function Reader({o,canRead,visible,toggleNative, ctrl, book, t, at, jump }: Props) {
+ const {local:{view,size,language,spacing:lh,center},update}=o
+ const single=view==='focus', continuous=view==='continuous'
+ const running=ctrl.focused??ctrl.state.cp
+ const slice=running.focus?.job.slice.range
+ const [free, scroll] = useState(false),
     [anchor, pin] = useState(at),
     [choice, choose] = useState<number>();
   const ref = useRef<HTMLDivElement>(null);
@@ -176,18 +177,18 @@ export function Reader({ ctrl, book, t, at, jump }: Props) {
     (s) => s.range.start <= (free ? anchor : at) && s.range.end > (free ? anchor : at),
   );
   useEffect(() => {
-    if (!free) centerLine();
-  }, [free, i, continuous, size, lh, language]);
+    if (!free&&o.local.follow) centerLine();
+  }, [free, i, view, size, lh, language]);
   function centerLine() {
     const el = ref.current,
       line = el?.querySelector<HTMLElement>('.current');
     if (el && line)
       el.scrollTo({
         top: line.offsetTop - (el.clientHeight - line.offsetHeight) / 2,
-        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+        behavior: o.local.reduced||matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
       });
   }
-  const hold = () => {
+  const hold = () => {if(single)return;
     if (!free) {
       pin(at);
       scroll(true);
@@ -196,18 +197,20 @@ export function Reader({ ctrl, book, t, at, jump }: Props) {
   return (
     <section className="reader">
       <div className="readerTools">
-        <button onClick={() => flow(!continuous)}>
+        <button onClick={() => update({view:continuous?'lyrics':'continuous'})}>
           {continuous ? t('沉浸跟读', 'Lyrics') : t('连续阅读', 'Read continuously')}
         </button>
-        <select aria-label="Languages" value={language} onChange={(e) => set(e.target.value)}>
+        <button aria-pressed={single} onClick={()=>{scroll(false);choose(undefined);update({view:single?'lyrics':'focus'})}}>{single?t('沉浸跟读','Lyrics'):t('单句专注','Focus view')}</button>
+ <Rule {...{o,t}}/>{toggleNative}
+ <select aria-label="Languages"  value={language} onChange={(e) => update({language:e.target.value})}>
           <option value="both">{t('双语', 'Bilingual')}</option>
           <option value="target">{t('目标语', 'Target')}</option>
           <option value="native">{t('母语', 'Native')}</option>
         </select>
-        <button onClick={() => resize(Math.max(16, size - 2))}>A−</button>
-        <button onClick={() => resize(Math.min(40, size + 2))}>A+</button>
-        <button onClick={() => spacing(lh === 1.7 ? 2.2 : 1.7)}>{t('行距', 'Spacing')}</button>
-        <button onClick={() => align(!center)}>{t('对齐', 'Align')}</button>
+        <button onClick={() => update({size:Math.max(16,size-2)})}>A−</button>
+        <button onClick={() => update({size:Math.min(40,size+2)})}>A+</button>
+        <button onClick={() => update({spacing:lh===1.7?2.2:1.7})}>{t('行距', 'Spacing')}</button>
+        <button onClick={() => update({center:!center})}>{t('对齐', 'Align')}</button>
         {free && (
           <button
             onClick={() => {
@@ -226,9 +229,9 @@ export function Reader({ ctrl, book, t, at, jump }: Props) {
         onWheel={hold}
         onTouchMove={hold}
         onKeyDown={hold}
-        style={{ fontSize: size, lineHeight: lh, textAlign: center ? 'center' : 'left' }}
+        style={{fontFamily:o.local.font,maxWidth:o.local.width,marginInline:"auto", fontSize: single?size+5:size, lineHeight: lh, textAlign: center ? 'center' : 'left' }}
       >
-        {[-1, 1].map((d) => (
+        {!single&&[-1, 1].map((d) => (
           <button
             key={d}
             className={'pageTurn ' + (d === 1 ? 'bottom' : '')}
@@ -242,7 +245,8 @@ export function Reader({ ctrl, book, t, at, jump }: Props) {
             {d < 0 ? t('上一页', 'Previous page') : t('下一页', 'Next page')}
           </button>
         ))}
-        {ranges.slice(Math.max(0, i - 10), i + 11).map(({ range: r }) => (
+        {single&&slice&&slice.end>(ranges[i]?.range.end??at)&&<small>{t('当前音频覆盖多句，按整段展示','Multi-sentence audio · showing range')}</small>}
+ {(single?(slice&&slice.end>(ranges[i]?.range.end??at)?[{range:slice}]:ranges.slice(i,i+1)):ranges.slice(Math.max(0,i-10),i+11)).map(({ range: r }) => (
           <button
             data-paragraph={book.manifest.structures.some(
               (x) => x.kind === 'paragraph' && x.range.start === r.start,
@@ -254,12 +258,15 @@ export function Reader({ ctrl, book, t, at, jump }: Props) {
               choose(r.start);
             }}
           >
-            {language !== 'native' && sentences(book, r.start, r.end, 'target_full')}
-            {language !== 'target' && <small>{sentences(book, r.start, r.end, 'native_full')}</small>}
+            {visible.target&&language !== 'native' && sentences(book, r.start, r.end, 'target_full')}
+            {canRead&&(!visible.tap||r.start<=at&&at<r.end)&&language !== 'target' && <small>{sentences(book, r.start, r.end, 'native_full')||t('暂无母语内容','No native text')}</small>}
           </button>
         ))}
       </div>
-      {choice !== undefined && (
+      {single&&<div className="readerTools"><button disabled={!ranges[i-1]} onClick={()=>jump(ranges[i-1]!.range.start)}>{t('上一句','Previous')}</button>
+ <button onClick={()=>void ctrl.focus(ranges[i]?.range.start??at,{...builtin(0),grain:{kind:'sentence'}})}>{t('重听本句','Replay sentence')}</button>
+ <button disabled={!ranges[i+1]} onClick={()=>jump(ranges[i+1]!.range.start)}>{t('下一句','Next')}</button></div>}
+ {choice !== undefined && (
         <div className="readerTools actionLine">
           {[0, 1].map((k) => (
             <button

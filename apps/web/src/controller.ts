@@ -1,3 +1,4 @@
+export function countHost(k:string){const probe=(globalThis as {__gfAudit?:Record<string,number>}).__gfAudit;if(probe)probe[k]=(probe[k]??0)+1}
 import type { ContentSource } from './content.ts';
 import { windowFor } from './paging.ts';
 import {
@@ -44,6 +45,7 @@ export class Controller implements PlaybackController {
     path: ContentSource,
     private notify: () => void,
   ) {
+    countHost("controllers")
     this.audio = new Speech(path, (m) => {
       this.mode = m;
       notify();
@@ -70,6 +72,7 @@ export class Controller implements PlaybackController {
     void this.pause();
   };
   close() {
+    countHost("closed")
     clearTimeout(this.reviewTimer);
     this.dead = true;
     this.generation++;
@@ -82,8 +85,9 @@ export class Controller implements PlaybackController {
   }
   subscribe(fn: (s: PlaybackSnapshot) => void) {
     this.listeners.add(fn);
+    countHost("subscriptions")
     fn({ checkpoint: this.state.cp });
-    return () => this.listeners.delete(fn);
+    return () => {if(this.listeners.delete(fn))countHost("unsubscribed")};
   }
   private publish() {
     for (const fn of this.listeners) fn({ checkpoint: this.state.cp });

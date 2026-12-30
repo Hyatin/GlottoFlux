@@ -89,6 +89,7 @@ export async function exit(remove: boolean) {
   if (remove) {
     channel.postMessage(account);
     localStorage.removeItem('gf-modes-'+account);
+    for(const suffix of [".device",".study"])localStorage.removeItem("glottoflux.v1."+account+suffix)
     try {
       await erase(account);
     } catch {

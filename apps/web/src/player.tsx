@@ -1,3 +1,5 @@
+import {Timeline,Preferences,useOptions,Seconds} from './refine.tsx'
+import {display,clock} from './reference.ts'
 import { Cover, Favorite, Navigation, Theme, Reader, Glyph, useView, sentences, starKey } from './blue.tsx';
 import { PrivateShelf } from './private.tsx';
 import { flatten, toTree } from './tree.ts';
@@ -25,12 +27,13 @@ import { type SpeechBook } from '@glottoflux/adapters';
 import type { Policy, Step, Selector, SwitchRequest, Range } from '@glottoflux/contracts';
 import { preview, navigation, effective, compile } from '@glottoflux/core';
 import { Library } from './database.ts';
-import { Controller } from './controller.ts';
+import { countHost,Controller } from './controller.ts';
 import { Icon } from './art.tsx';
 import './style.css';
 import { Listening, Layers } from './listening.tsx';
 import './tokens.css';
 import './blue.css';
+import './refine.css';
 import { leaf } from '@glottoflux/contracts';
 
 const bookId = selected ?? (new URLSearchParams(location.search).get('book') === 'F-B' ? 'F-B' : 'F-A');
@@ -68,8 +71,6 @@ const defaults: Policy = {
   unitGapMs: 600,
   advancement: { kind: 'auto' },
 };
-const pad = (n: number) => String(n).padStart(2, '0');
-const time = (ms: number) => Math.floor(ms / 60000) + ':' + pad(Math.floor(ms / 1000) % 60);
 const span = (r: Range) => r.start + 1 + '–' + r.end;
 type T = (zh: string, en: string) => string;
 const grainNames = (t: T) => [
@@ -98,6 +99,7 @@ function Num({
   step?: number;
   optional?: boolean;
 }) {
+ if(max===60000&&min===0)return <Seconds {...{label,v,set,optional}} t={(z,e)=>document.documentElement.lang==='en'?e:z}/>
   return (
     <input
       aria-label={label}
@@ -280,8 +282,8 @@ function Editor({ ctrl, t, jump }: { ctrl: Controller; t: T; jump: (i: number) =
           />
         </label>
       )}
-      <div className="row">
-        <h3>{t('播放顺序', 'Playback order')}</h3>
+      <Layers {...{ p, set, t }} /><div className="row">
+        <h3>{t('批量调整', 'Batch controls')}</h3>
         <span className="muted">{t('次数含首遍', 'Counts include first play')}</span>
       </div>
       <div className="steps">
@@ -362,7 +364,7 @@ function Editor({ ctrl, t, jump }: { ctrl: Controller; t: T; jump: (i: number) =
                     />
                   </label>
                   <label>
-                    {t('重复间隔', 'Repeat gap')} ms
+                    {t('重复间隔', 'Repeat gap')} {t("秒","s")}
                     <Num
                       label="Repeat override"
                       optional
@@ -371,7 +373,7 @@ function Editor({ ctrl, t, jump }: { ctrl: Controller; t: T; jump: (i: number) =
                     />
                   </label>
                   <label>
-                    {t('步骤后间隔', 'Step gap')} ms
+                    {t('步骤后间隔', 'Step gap')} {t("秒","s")}
                     <Num
                       label="Step override"
                       optional
@@ -451,7 +453,7 @@ function Editor({ ctrl, t, jump }: { ctrl: Controller; t: T; jump: (i: number) =
           ))}
           {(['repeatGapMs', 'stepGapMs', 'cycleGapMs', 'unitGapMs'] as const).map((k, i) => (
             <label key={k}>
-              {[t('重复', 'Repeat'), t('步骤', 'Step'), t('循环', 'Cycle'), t('单元', 'Unit')][i]} ms
+              {[t('重复', 'Repeat'), t('步骤', 'Step'), t('循环', 'Cycle'), t('单元', 'Unit')][i]} {t("秒","s")}
               <Num label={k} v={p[k]} set={(x) => patch({ [k]: x })} />
             </label>
           ))}
@@ -519,7 +521,7 @@ function Editor({ ctrl, t, jump }: { ctrl: Controller; t: T; jump: (i: number) =
       >
         {t('撤销', 'Undo')}
       </button>
-      <Layers {...{ p, set, t }} />
+
       <div className="timing">
         <select
           aria-label="When"
@@ -578,6 +580,7 @@ function Editor({ ctrl, t, jump }: { ctrl: Controller; t: T; jump: (i: number) =
   );
 }
 function App() {
+ useEffect(()=>{countHost("mounts");return ()=>countHost("unmounts")},[])
   const page = useView();
   const [online, network] = useState(navigator.onLine);
   useEffect(() => {
@@ -606,6 +609,11 @@ function App() {
   const [ctrl, attach] = useState<Controller>();
   const [error, warn] = useState('');
   const [authorized, authorize] = useState(!account);
+  const o=useOptions(authorized&&!!ctrl)
+ const [revealed,reveal]=useState('')
+ useEffect(()=>{ctrl?.audio.setVolume(o.local.volume)},[ctrl,o.local.volume])
+ const shownAt=ctrl?.focused?.focus?.job.slice.range.start??ctrl?.state.cp.focus?.job.slice.range.start??ctrl?.state.cp.storyCursor
+ useEffect(()=>reveal(''),[shownAt,o.study.rule])
   const [book, ready] = useState<SpeechBook>();
   const [, refresh] = useState(0);
   const [lib, store] = useState<Library>();
@@ -642,7 +650,7 @@ function App() {
       }
       restored(restore);
       warn('');
-      attach(host);
+      attach(host);return host;
     } catch (e) {
       warn(String(e));
     }
@@ -1009,7 +1017,7 @@ function App() {
     N = b.content.anchorCount,
     at = j?.slice.range.start ?? Math.min(f, N - 1);
   const chapters = b.structures.filter((z) => z.kind === 'chapter');
-  const ch = chapters.findIndex((z) => z.range.start <= at && at < z.range.end);
+  const ch = chapters.findIndex((z) => z.range.start <= (ctrl.focused?.focus?.job.slice.range.start??at) && (ctrl.focused?.focus?.job.slice.range.start??at) < z.range.end);
   const chapter = chapters[ch]!.range;
   const playing = ctrl.focused
     ? ctrl.focused.status === 'playing' || ctrl.focused.status === 'gap'
@@ -1020,7 +1028,7 @@ function App() {
     (ctrl.focused?.cycle ? leaf(ctrl.focused.cycle) : x ? leaf(x) : undefined) ??
     b.structures.find((z) => z.kind === 'sentence' && z.range.start <= at && at < z.range.end)!.range;
   const pct = fc ? Math.floor((f * 100000) / N) / 1000 : Math.round((f * 100) / N);
-  const focus = c.focus;
+
   const mood = {
     playing: t('播放中', 'Playing'),
     ready: t('待播放', 'Ready'),
@@ -1030,8 +1038,11 @@ function App() {
     blocked: t('资源阻塞', 'Blocked'),
     error: t('播放失败', 'Failed'),
   }[c.status];
-  async function jump(to: number, back = false) {
+  async function jump(to: number, back = false, retain=false) {
     if (!ctrl || !lib) return;
+    if(retain&&to<N){
+ try{if(preview(b,p,to).failures.length)throw Error()}catch{window.alert(t('目标位置资源缺失或无法安全切分','Missing media or unsafe boundary'));return}
+ }
     if (!back && to === ctrl.state.cp.storyCursor && ctrl.state.cp.cycle) {
       if (
         !confirm(
@@ -1039,7 +1050,7 @@ function App() {
         )
       )
         return;
-      await ctrl.pause();
+      if(ctrl.reviewing)await ctrl.endFocus();await ctrl.pause();
       await ctrl.requestPolicy({
         id: crypto.randomUUID(),
         requestSequence: ctrl.nextIntent(),
@@ -1061,9 +1072,11 @@ function App() {
       )
     )
       return;
-    await ctrl.pause();
-    if (fork) await connect(lib, false, to);
-    else await ctrl.seekExplicit(to, 'navigation');
+    if(ctrl.reviewing)await ctrl.endFocus()
+ await ctrl.pause()
+ const host=fork?await connect(lib,false,to):(await ctrl.seekExplicit(to,'navigation')).ok?ctrl:undefined
+ if(!host){window.alert(t('定位失败','Seek failed'));return}
+ if(retain&&playing&&to<N)await host.play()
   }
   const shown = ctrl.focused?.focus?.job.slice.range.start ?? at;
   const allowed = ctrl.focused?.cycle ? leaf(ctrl.focused.cycle) : current;
@@ -1126,6 +1139,12 @@ function App() {
   const sentence =
     b.structures.find((z) => z.kind === 'sentence' && z.range.start <= pos && pos < z.range.end)?.range ??
     current;
+  const currentStep=live.activePolicy.steps[live.cycle?.stepIndex??0]!
+ const revealKey=pos+'-'+(source?.range.end??sentence.end)
+ const visible=display(currentStep,live.cycle?.repeatIndex??0,o.study.rule,o.study.after,revealed===revealKey)
+ const canRead=visible.native&&!hide
+ const toggleNative=visible.tap&&!hide?<button className="reveal" onClick={()=>reveal(visible.native?'':revealKey)}>{visible.native?t('收起母语','Hide native'):t('揭示母语','Reveal native')}</button>:null
+ const seek=(n:number)=>void jump(n,false,true)
   const entries = [
     ['F-A', t('雨中的信', 'A Letter in the Rain')],
     ['F-B', t('夜渡', 'The Night Ferry')],
@@ -1142,7 +1161,8 @@ function App() {
   const panel = (key: string) =>
     document.querySelector<HTMLButtonElement>('[data-panel="' + key + '"]')?.click();
   return (
-    <div className="studio" data-view={page}>
+    <div className="studio" data-reduce={o.local.reduced} data-view={page}>
+ <datalist id="gaps">{[0,.25,.5,1,1.5,2,3,5].map(x=><option key={x} value={x}/>)}</datalist>
       {header}
       {!online && (
         <p role="status" className="offline">
@@ -1224,7 +1244,7 @@ function App() {
               />
             </section>
           )}
-          {page === 'lyrics' && <Reader {...{ book, ctrl, t, at: pos, jump }} />}
+          {page === 'lyrics' && <Reader {...{ book, ctrl, t, at: pos, jump:seek,o,canRead,visible,toggleNative }} />}
           <section className="card listen">
             <div className="hero">
               <Cover id={bookId} />
@@ -1283,8 +1303,8 @@ function App() {
             </div>
             <div className="transport">
               <div className="excerpt">
-                <h2>{sentences(book, sentence.start, sentence.end, 'target_full')}</h2>
-                {!hide && <p>{sentences(book, sentence.start, sentence.end, 'native_full')}</p>}
+                {visible.target&&<h2>{sentences(book, sentence.start, sentence.end, 'target_full')}</h2>}{toggleNative}
+                {canRead && <p>{sentences(book, sentence.start, sentence.end, 'native_full')||t('暂无母语内容','Native text unavailable')}</p>}
                 <a href="#lyrics">
                   <Glyph k="lyrics" />
                   {t('同步阅读', 'Read along')}
@@ -1354,20 +1374,11 @@ function App() {
                     min="0"
                     max="1"
                     step=".01"
-                    defaultValue="1"
-                    onChange={(e) => ctrl.audio.setVolume(+e.target.value)}
+                    value={o.local.volume} onChange={e=>o.update({volume:+e.target.value})}
                   />
                 </div>
-                <div className="clipTime">
-                  <span>{time(clip && source ? clip.confirmedMediaMs - source.startMs : 0)}</span>
-                  <progress
-                    aria-label="Clip"
-                    value={clip && source ? clip.confirmedMediaMs - source.startMs : 0}
-                    max={source ? source.endMs - source.startMs : 1}
-                  />
-                  <span>{time(source ? source.endMs - source.startMs : 0)}</span>
-                </div>
-                <div className="controls">
+                <Timeline key={ch} {...{book,ctrl,t,o,r:chapter,ch,step:currentStep,pos,seek,showNative:canRead,showTarget:visible.target}}>
+ <div className="controls">
                   <button
                     aria-label="Replay"
                     title={t('临时重听当前单元', 'Replay unit')}
@@ -1444,7 +1455,7 @@ function App() {
                     {live.focus?.job.rate ?? active.rate ?? (i === 0 ? p.rates.target : p.rates.native)}×
                   </button>
                 </div>
-              </footer>
+              </Timeline></footer>
               <div className="now">
                 <Icon name="wave" size={16} />
                 <b data-testid="status">
@@ -1459,11 +1470,9 @@ function App() {
                       choices.indexOf(value(live.activePolicy.steps[live.cycle?.stepIndex ?? 0]!.selector))
                     ]
                   : roles[i]}{' '}
-                · {t('步骤', 'Step')} {(live.cycle?.stepIndex ?? 0) + 1}/{live.activePolicy.steps.length} ·{' '}
-                {t('重复', 'Repeat')} {(live.cycle?.repeatIndex ?? 0) + 1}/
-                {live.activePolicy.steps[live.cycle?.stepIndex ?? 0]!.count} · {t('循环', 'Cycle')}{' '}
-                {(live.cycle?.cycleIndex ?? 0) + 1}/{live.activePolicy.cycleCount}
-              </div>
+                {currentStep.count>1&&t(' · 第 '+((live.cycle?.repeatIndex??0)+1)+' 遍，共 '+currentStep.count+' 遍',' · Pass '+((live.cycle?.repeatIndex??0)+1)+' of '+currentStep.count)}
+ {ctrl.reviewing&&t(' · 原书进度已保留',' · Story position saved')}
+ </div>
               {heard && (!playing || ctrl.reviewing) && (
                 <button
                   aria-label="Review sentence"
@@ -1475,21 +1484,10 @@ function App() {
                     : t('重听上一完整句 · 目标语，不改进度', 'Replay last sentence · target, keep position')}
                 </button>
               )}
-              <div className="media">
-                {!c.gap && t('当前片段 · ', 'Clip · ')}
-                {c.gap
-                  ? c.gap.kind + ' · ' + c.gap.remainingMs + ' ms'
-                  : focus && j
-                    ? 'A' +
-                      pad(at) +
-                      ' · ' +
-                      time(focus.confirmedMediaMs - j.slice.startMs) +
-                      ' / ' +
-                      time(j.slice.endMs - j.slice.startMs)
-                    : 'A' + pad(at)}{' '}
-                {saved && ' · ' + t('已恢复，点击继续', 'Restored, press play')}
-              </div>
-              <details className="moreNav">
+              <details className="media" data-gap={live.gap?live.gap.kind+' · '+live.gap.remainingMs:''}><summary>{t('收听详情','Listening details')}</summary>
+ {live.gap?t('间隔','Gap')+' '+live.gap.remainingMs/1000+' s':clip&&source?t('当前片段 ','Clip ')+clock(clip.confirmedMediaMs-source.startMs)+' / '+clock(source.endMs-source.startMs):'—'}
+ {saved&&t(' · 已恢复',' · Restored')}</details>
+ <details className="moreNav">
                 <summary>{t('章节与跳转', 'Chapter navigation')}</summary>
                 <button
                   disabled={!b.structures.some((z) => z.kind === 'sentence' && z.range.end <= pos)}
@@ -1583,7 +1581,7 @@ function App() {
                   </button>
                 ))}
               </div>
-              {tab === 'source' ? (
+              {tab === 'source' && visible.target && canRead ? (
                 <p>
                   {b.anchors
                     .filter((a) => a.ordinal >= range.start && a.ordinal < range.end)
@@ -1595,7 +1593,7 @@ function App() {
                     .join('')}
                 </p>
               ) : lines.length ? (
-                lines.map((r) => {
+                lines.filter(r=>r.role==='target_full'?visible.target:canRead&&(!visible.tap||r.range.start<=pos&&pos<r.range.end)).map((r) => {
                   const playingRole =
                     r.role === active.selector.role &&
                     (r.role !== 'native_support' || r.kind === value(active.selector));
@@ -1614,7 +1612,7 @@ function App() {
                         {r.spans
                           .filter(
                             (z) =>
-                              z.range.start < range.end &&
+                              (!visible.tap||z.range.start<=pos&&pos<z.range.end)&&z.range.start < range.end &&
                               range.start < z.range.end &&
                               (r.role !== 'native_support' ||
                                 (z.range.start >= allowed.start && z.range.end <= allowed.end)),
@@ -1638,7 +1636,7 @@ function App() {
               )}
             </section>
           )}
-          <section className="prefs">
+          <section className="prefs"><Preferences {...{o,t}}/>
             <h2>{t('播放设置', 'Playback settings')}</h2>
             <p>{t('当前设备 · 播放与显示', 'On this device · playback and display')}</p>
             <div className="row">
