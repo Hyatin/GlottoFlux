@@ -628,7 +628,7 @@ export function Listening({
         fired = true;
         sleep(undefined);
         if (ctrl.reviewing) void ctrl.endFocus(false);
-        else void ctrl.pause();
+        else if (ctrl.state.cp.status !== 'finished') void ctrl.pause();
       }
     };
     const timer = window.setInterval(check, 250);

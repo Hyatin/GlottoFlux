@@ -80,7 +80,7 @@ const click = (k) => field(k).click();
 const apply = () => page.locator('aside .apply').click();
 const ready = () => field('Play').waitFor({ timeout: 8000 });
 const grain = (k) => page.locator('[data-grain="' + k + '"]').click();
-const set = (k, v) => field(k).fill(String(k.endsWith('GapMs')||k.endsWith('override')?v/1000:v));
+const set = (k, v) => field(k).fill(String(k.endsWith('GapMs') || k.endsWith('override') ? v / 1000 : v));
 async function pure() {
   await view(page, 'editor');
   await click('Remove 3');
@@ -324,7 +324,8 @@ try {
     await view(page, 'player');
     await field('Chapter').selectOption('1');
     await waitFor((s) => s.cp.storyCursor === 7);
-    await click('Next');
+    await page.locator('.moreNav summary').click();
+    await click('Next unit');
     await waitFor((s) => s.cp.storyCursor === 10);
     await click('Play');
     await waitFor(
@@ -333,6 +334,13 @@ try {
         s.cp.status === 'playing' &&
         s.cp.focus.job.stepId === s.cp.activePolicy.steps[1].id,
     );
+    const axis = page.locator('.axis input');
+    await axis.press('Home');
+    await page.locator('.axis output').waitFor();
+    await axis.press('Escape');
+    assert.equal((await snapshot()).cp.storyCursor, 13);
+    await page.locator('[data-panel=sleep]').click();
+    await page.locator('.drawer').getByText('章末', { exact: true }).click();
     await waitFor((s) => s.cp.cycle?.stepIndex === 2);
     await waitFor((s) => s.cp.status === 'finished');
   }
@@ -612,7 +620,8 @@ try {
     await view(page, 'player');
     await field('Chapter').selectOption('1');
     await waitFor((s) => s.cp.storyCursor === 7);
-    await click('Next');
+    await page.locator('.moreNav summary').click();
+    await click('Next unit');
     await waitFor((s) => s.cp.storyCursor === 10);
     // Observe committed transitions in this test page only. No production event history.
     await page.evaluate(() => {

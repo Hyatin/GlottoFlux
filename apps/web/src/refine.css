@@ -498,5 +498,58 @@
     padding-block: 4px;
     gap: 2px;
   }
-  .studio .rail a { min-height: 44px !important; }
+  .studio .rail a {
+    min-height: 44px !important;
+  }
+}
+.studio .prefs .prefSheet {
+  gap: 0;
+  max-width: 610px;
+  margin: auto;
+  padding-top: 0;
+}
+.studio .prefSheet > small {
+  color: var(--muted);
+  font-weight: 600;
+  margin-block: 18px 10px;
+}
+.studio .prefs .prefSheet label {
+  margin: 0;
+  padding-block: 9px;
+  min-height: 52px;
+  justify-content: flex-start;
+}
+.studio .prefSheet label > select:first-of-type {
+  margin-inline-start: auto;
+}
+.studio .axis output {
+  width: min(292px, 80vw);
+  line-height: 1.45;
+}
+.studio .axis output strong {
+  font-size: 15px;
+}
+.studio .axis output small {
+  color: inherit;
+  opacity: 0.88;
+}
+.studio .axis output b {
+  margin-block: 6px;
+  font-size: 14px;
+}
+@media (max-width: 820px) {
+  .studio button[aria-label='Review sentence'] {
+    order: 5;
+    color: var(--muted);
+    font-size: 13px;
+    min-height: 44px;
+  }
+  .studio .experience .modeChip {
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .studio .axis output {
+    bottom: calc(100% + 60px);
+  }
 }
