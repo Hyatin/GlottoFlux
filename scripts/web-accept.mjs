@@ -80,12 +80,12 @@ const click = (k) => field(k).click();
 const apply = () => page.locator('aside .apply').click();
 const ready = () => field('Play').waitFor({ timeout: 8000 });
 const grain = (k) => page.locator('[data-grain="' + k + '"]').click();
-const set = (k, v) => field(k).fill(String(v));
+const set = (k, v) => field(k).fill(String(k.endsWith('GapMs')||k.endsWith('override')?v/1000:v));
 async function pure() {
   await view(page, 'editor');
   await click('Remove 3');
   await click('Remove 2');
-  await page.locator('aside details summary').first().click();
+  await page.locator('aside > details summary').first().click();
   await set('target', 2.5);
   await set('unitGapMs', 0);
   await set('stepGapMs', 0);
@@ -163,7 +163,7 @@ try {
   }
   if (mode === 'gold' || mode === 'preserve') {
     await view(page, 'editor');
-    await page.locator('aside details summary').first().click();
+    await page.locator('aside > details summary').first().click();
     await set('target', 0.9);
     await set('native', 1.5);
     await set('stepGapMs', 150);
@@ -286,7 +286,7 @@ try {
   }
   if (mode === 'gaps') {
     await view(page, 'editor');
-    await page.locator('aside details summary').first().click();
+    await page.locator('aside > details summary').first().click();
     await set('target', 2.5);
     await set('native', 2.5);
     await click('Remove 3');
@@ -556,7 +556,7 @@ try {
     assert(!unstarted.started && !unstarted.evidence.length && !unstarted.prefix);
     await waitFor((s) => s.prefix?.wall > 0 && s.prefix.to === s.cp.focus?.confirmedMediaMs);
     await view(page, 'editor');
-    await page.locator('aside details summary').first().click();
+    await page.locator('aside > details summary').first().click();
     await field('When').selectOption('now');
     await set('target', 1.25);
     await apply();
@@ -573,7 +573,7 @@ try {
   if (mode === 'access') {
     await page.locator('.tools button').click();
     await page.setViewportSize({ width: 360, height: 800 });
-    await page.locator('aside details summary').nth(1).click();
+    await page.locator('aside > details summary').nth(1).click();
     await field('Step 1').selectOption('summary');
     await click('Remove 3');
     await click('Remove 2');
@@ -596,7 +596,7 @@ try {
   }
   if (mode === 'ten') {
     await view(page, 'editor');
-    await page.locator('aside details summary').first().click();
+    await page.locator('aside > details summary').first().click();
     await set('target', 2.5);
     await set('native', 2.5);
     await grain('paragraph');
@@ -725,7 +725,7 @@ try {
       window.gaps = [];
       let current = null;
       const observe = () => {
-        const m = document.querySelector('.media').textContent.match(/^(step|repeat|unit|cycle) · (\d+)/);
+        const m = document.querySelector('.media').dataset.gap.match(/^(step|repeat|unit|cycle) · (\d+)/);
         if (m && !current) current = { kind: m[1], initial: +m[2], start: performance.now() };
         if (!m && current) {
           window.gaps.push({

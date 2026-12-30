@@ -158,14 +158,14 @@ export async function audit(browser, p, url) {
   await view(p, 'editor');
   await click('aside .link');
   const tree = p.locator('aside .layers');
-  const grains = tree.locator('[aria-label="Layer grain"]');
+  const grains = tree.locator('.children');
   const undo = p.locator('aside').getByText('撤销', { exact: true }).first();
   for (let i = 1; i <= 3; i++) {
     await click('aside .layers>button');
     assert.equal(await grains.count(), i);
   }
   const first = tree.locator('.branchTools').first();
-  await first.locator('summary').click();
+  await first.locator('.branchRow').click();
   await first.getByText('复制', { exact: true }).click();
   assert.equal(await grains.count(), 6);
   await first.getByLabel('Move branch down').click();

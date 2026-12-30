@@ -17,8 +17,9 @@ export async function practical({ page, field, click, ready, snapshot, waitFor, 
   const row = layer.locator('.twig:has(>details[open]:not(.branchTools))').first();
   await layer.getByText('将以上步骤分组').click();
   assert.equal(await layer.locator('.twig:has(>details[open]:not(.branchTools))').count(), 2);
-  await layer.locator('.branchTools summary').first().click();
+  await layer.locator('.branchTools .branchRow').first().click();
   await layer.getByText('解组').first().click();
+  if(!await row.locator('input').count())await layer.locator('.branchRow').first().click();
   const count = row.locator('input').first();
   await count.fill('101');
   assert(await editor.locator('.apply').isDisabled());
@@ -27,8 +28,8 @@ export async function practical({ page, field, click, ready, snapshot, waitFor, 
     .getByText(/组内间隔/)
     .first()
     .click();
-  await row.locator('input').nth(1).fill('375');
-  await editor.locator('details summary').nth(1).click();
+  await row.locator('input').nth(1).fill('0.375');
+  await editor.locator(':scope > details summary').nth(1).click();
   await field('Primary').selectOption({ index: 2 });
   assert(!(await editor.locator('.apply').isDisabled()));
   assert(!(await snapshot()).cp.activePolicy.hierarchy);
@@ -121,12 +122,12 @@ export async function practical({ page, field, click, ready, snapshot, waitFor, 
   await page.reload();
   await ready();
   await route(page, 'editor');
-  await layer.locator('.branchTools summary').first().click();
+  await layer.locator('.branchTools .branchRow').first().click();
   await layer.getByText('解组').click();
   await field('Step 1').selectOption('target_full');
-  await page.locator('aside details summary').nth(1).click();
+  await page.locator('aside > details summary').nth(1).click();
   await field('Primary').selectOption({ index: 0 });
-  await page.locator('aside details summary').nth(1).click();
+  await page.locator('aside > details summary').nth(1).click();
   await pure();
   await grain('sentence');
   await apply();
@@ -136,10 +137,11 @@ export async function practical({ page, field, click, ready, snapshot, waitFor, 
   // First F-A sentence ends at 4372 ms in the original FLAC. The first
   // group has no gap or repetition; display precision is whole seconds.
   await page.waitForFunction(() =>
-    document.querySelector('.experience .ribbon')?.textContent.includes('0:01 / 0:01 /'),
+    document.querySelector('.experience .ribbon')?.textContent.includes( '0:01'),
   );
-  const estimate = (await view.innerText()).match(/\d+:\d+/g);
+  await view.locator('summary').click(); const estimate = (await view.innerText()).match(/\d+:\d+/g);
   assert.equal(estimate.length, 3);
+  assert.deepEqual(estimate.slice(-2),['0:01','0:01']);
   console.log('E25 theory step, group and chapter', estimate.join(' / '));
   const alarm = async (label) => {
     await tab('sleep');

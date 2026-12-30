@@ -356,7 +356,7 @@ try {
   await field(a, 'Cycles').fill('2');
   await a.locator('aside details summary').first().click();
   await field(a, 'target').fill('1.25');
-  await field(a, 'repeatGapMs').fill('180');
+  await field(a, 'repeatGapMs').fill('0.18');
   await a.locator('aside .apply').click();
   await wait(a, (c) => c.activePolicy.cycleCount === 2);
   if (process.env.GF_IE) {

@@ -338,7 +338,7 @@ async function plan(grain, roles, rate, repeat, cycles, gap, when = 'now') {
   const details = p.locator('aside details').first();
   if (!(await details.evaluate((x) => x.open))) await details.locator('summary').click();
   await set('target', rate);
-  await set('repeatGapMs', gap);
+  await set('repeatGapMs', gap/1000);
   await button('When').selectOption(when);
   const before = (await read()).cp.activePolicy.revision;
   const approve = p.getByText(/^授权重听前缀/);
@@ -886,9 +886,9 @@ async function day() {
     await panel('quick');
     const layers = p.locator('.drawer .layers');
     await p.locator('.drawer .advanced>summary').click();
-    await layers.locator('.twig .twig .branchTools summary').first().click();
+    await layers.locator('.twig .twig .branchTools .branchRow').first().click();
     await layers.getByText('嵌套', { exact: true }).first().click();
-    await layers.locator('select').nth(1).selectOption('phrase');
+    await layers.locator('.twig .twig .branchRow').first().click();await layers.locator('[aria-label="Layer grain"]').first().selectOption('phrase');
     await set('Quick repeat 1', 2);
     await p.locator('.drawer input[type=number]').first().fill('0.8');
     await set('Mode name', 'Practice ' + i);
