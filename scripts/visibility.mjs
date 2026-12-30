@@ -90,6 +90,28 @@ export async function visibility(url, keep = false) {
     assert.deepEqual(await run('window.changes'), ['hidden', 'visible']);
     assert.equal(await run('document.querySelector(".play").ariaLabel'), 'Play');
     console.log('hidden / frozen / active → paused');
+    if (keep && process.env.GF_IE_SLEEP) {
+      await run('document.querySelector("[data-panel=sleep]").click()');
+      await delay(150);
+      await run(
+        `(()=>{const input=document.querySelector('[aria-label="Sleep minutes"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'0.07');input.dispatchEvent(new Event('input',{bubbles:true}))})()`,
+      );
+      await delay(150);
+      assert(
+        await run(
+          `Array.from(document.querySelectorAll('.drawer button')).some(b=>b.textContent.includes('0.07')&&(b.click(),true))`,
+        ),
+      );
+      await run('document.querySelector(".play").click()');
+      await delay(850);
+      assert.equal(await run('document.querySelector(".play").ariaLabel'), 'Pause');
+      await run("window.open('about:blank','_blank');true");
+      await delay(5000);
+      assert.equal(await run('document.visibilityState'), 'hidden');
+      assert.equal(await run('document.querySelector(".play").ariaLabel'), 'Play');
+      assert.equal(await run('document.querySelector("[data-panel=sleep]").textContent'), '定时');
+      console.log('E40 background timer stopped playback');
+    }
   } finally {
     if (proc.exitCode === null && proc.signalCode === null) {
       const ended = once(proc, 'exit');

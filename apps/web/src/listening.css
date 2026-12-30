@@ -123,3 +123,37 @@
     flex-basis: 100%;
   }
 }
+.night
+  :is(
+    .scopeHint,
+    .now,
+    .media,
+    .planJump,
+    .autoplay,
+    .tabs button,
+    .reading article small,
+    .identity p,
+    .stepmain button:last-child
+  ) {
+  color: #c2d8d6;
+}
+.night :is(.identity dialog, .thumb, .fields, .rate, .count, .grains button:not([aria-pressed='true'])) {
+  color: #e3f3f0;
+  background: #284b4b;
+}
+.night :is(.planJump button, .tabs button[aria-pressed='true'], .reading .lit small) {
+  color: var(--green);
+}
+.night .planJump strong {
+  color: #ffd39e;
+}
+.night :is(.grains button[aria-pressed='true'], .thumbPlay, .identity button.solid, .reading .hit) {
+  background: var(--green);
+  color: #132827;
+}
+.night .reading article.lit {
+  background: var(--light);
+}
+.night .bar {
+  background: var(--line);
+}

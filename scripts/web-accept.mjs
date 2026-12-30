@@ -110,6 +110,10 @@ try {
   page.on('dialog', (d) => d.accept());
   await page.goto(url + (['long', 'gold', 'preserve', 'soak'].includes(mode) ? '/?book=F-B' : ''));
   await ready();
+  if (mode === 'practical')
+    await (
+      await import('./ie-accept.mjs')
+    ).practical({ page, field, click, ready, snapshot, waitFor, pure, apply, grain, set });
   if (mode === 'actions')
     await (await import('./media-actions.mjs')).mediaActions(page, ready, click, waitFor);
   if (mode === 'pages')
