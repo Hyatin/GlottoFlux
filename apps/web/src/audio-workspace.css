@@ -1,0 +1,99 @@
+/* Phase II-3 · Local original audio workspace (Hyatin shallow-blue) */
+.studio:not([data-view='audio']) .audioWorkspace { display: none; }
+.audioWorkspace { width: 100%; max-width: 1120px; margin: 0 auto 28px; color: var(--ink); text-align: left; }
+.audioWorkspace button, .audioWorkspace .awLinkButton { display: inline-flex; align-items: center; justify-content: center; gap: 5px; background: var(--paper); border: 1px solid var(--line); color: var(--green); padding: 0 12px; min-height: 38px; border-radius: 11px; cursor: pointer; text-decoration: none; font: inherit; }
+.audioWorkspace button:hover, .audioWorkspace .awLinkButton:hover { background: var(--light); }
+.audioWorkspace button:disabled { opacity: .45; cursor: not-allowed; }
+.audioWorkspace button.awPrimary { background: var(--blue); color: #fff; border-color: transparent; font-weight: 650; }
+.audioWorkspace button.danger { color: #a33a1e; border-color: #e7b9aa; }
+.audioWorkspace button.link { border: 0; background: transparent; color: var(--blue); padding: 0; min-height: 28px; }
+.audioWorkspace select, .audioWorkspace input:not([type='checkbox']):not([type='file']):not([type='range']) { background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; min-height: 38px; max-width: 100%; }
+.audioWorkspace input[type='file'] { max-width: 100%; }
+.awHeader { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+.awHeader h1 { margin: 4px 0 6px; font-size: clamp(24px, 3vw, 36px); }
+.awHeader small, .awHeader p { color: var(--muted); max-width: 720px; }
+.awKicker { color: var(--green); font-size: 13px; font-weight: 650; }
+.awActions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.awInline { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.awNote { background: linear-gradient(135deg, rgba(158, 205, 232, .22), rgba(231, 244, 252, .5)); border: 1px solid rgba(84, 148, 191, .25); border-radius: 12px; padding: 9px 12px; font-size: 13px; }
+:root.night .awNote { background: linear-gradient(135deg, rgba(38, 77, 106, .35), rgba(24, 44, 63, .6)); }
+.awError, .awWarn { background: #fff1e6; color: #8c3a10; border: 1px solid #f0c4a8; border-radius: 12px; padding: 9px 12px; font-size: 13px; }
+:root.night .awError, :root.night .awWarn { background: #42290f; color: #ffc38a; border-color: #6d431c; }
+.awBookGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+.awBookCard { display: flex; gap: 14px; background: var(--paper); border: 1px solid var(--line); border-radius: 18px; padding: 14px; box-shadow: 0 8px 24px rgba(31, 78, 121, .06); }
+.awCoverBox { flex: 0 0 76px; height: 104px; border-radius: 12px; overflow: hidden; background: linear-gradient(145deg, #d5ecfa, #a8d0ea); display: flex; align-items: center; justify-content: center; color: #245b82; font-size: 30px; font-weight: 700; }
+.awCoverBox img, .awCover { width: 100%; height: 100%; object-fit: cover; border-radius: 8px; }
+.awCover { width: 54px; height: 54px; }
+.awBookInfo { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.awBookInfo h2 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+.awBookInfo small { color: var(--muted); }
+.awCap { display: block; color: var(--blue); font-size: 12px; }
+.awBadges { display: flex; flex-wrap: wrap; gap: 5px; }
+.awBadge { background: var(--light); color: var(--green); border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 600; }
+.awBadge.ok { background: #e6f7ef; color: #0b6b47; }
+.awBadge.warn { background: #fff6d9; color: #7a5900; }
+.awEmpty { background: var(--paper); border: 1px solid var(--line); border-radius: 18px; padding: 26px; text-align: center; }
+.awDrop { border: 1.5px dashed var(--line); border-radius: 16px; padding: 14px; background: var(--light); margin: 10px 0; }
+.awDrop label { display: flex; flex-direction: column; gap: 8px; color: var(--muted); font-size: 13px; }
+.awFileList { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
+.awFormGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin: 10px 0; }
+.awFormGrid label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--muted); }
+.awPreview { background: var(--paper); border: 1px solid var(--line); border-radius: 18px; padding: 16px; margin-top: 12px; }
+.awWarnings { color: #7a5900; font-size: 12px; }
+.awCandidateList { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+.awCandidate { border: 1px solid var(--line); border-radius: 12px; padding: 9px 11px; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; background: var(--paper); }
+.awCandidate.bad { border-color: #e7b9aa; opacity: .8; }
+.awCandidate > div { display: flex; flex-direction: column; gap: 3px; }
+.awCandidate small { color: var(--muted); font-size: 12px; }
+.awProgress { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.awPlayerBox, .awAdvanced { background: var(--paper); border: 1px solid var(--line); border-radius: 18px; padding: 16px; margin: 12px 0; display: flex; flex-direction: column; gap: 10px; }
+.awNow { display: flex; flex-direction: column; gap: 3px; }
+.awNow small { color: var(--muted); }
+.awSubtitle { background: rgba(33, 90, 130, .08); border-left: 3px solid var(--blue); border-radius: 8px; padding: 8px 10px; font-size: 16px; }
+.awControls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.awControls label { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--muted); }
+.awSubPanel { border-top: 1px dashed var(--line); padding-top: 10px; }
+.awCueList { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow: auto; margin-top: 8px; }
+.awCueList button { justify-content: flex-start; text-align: left; font-size: 12px; min-height: 30px; }
+.awCueList button.active { border-color: var(--blue); background: rgba(158, 205, 232, .18); }
+.awAssets { font-size: 12px; color: var(--muted); padding-left: 18px; }
+.awAdvanced h3 { margin: 0; font-size: 17px; }
+.awAdvanced h4 { margin: 6px 0 0; }
+@media (max-width: 820px) {
+  .awHeader { flex-direction: column; }
+  .awBookGrid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 820px) {
+  .studio[data-view='audio'] .rail a {
+    font-size: 9px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .audioWorkspace,
+  .awPlayerBox,
+  .awAdvanced {
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+  .awPlayerBox select,
+  .awPlayerBox input:not([type='range']),
+  .awAdvanced select {
+    max-width: 100%;
+    min-width: 0;
+  }
+  .awControls {
+    min-width: 0;
+  }
+}
+
+@media (min-width: 821px) {
+  .studio .rail {
+    gap: 4px;
+    padding-top: 100px;
+    padding-bottom: 16px;
+  }
+  .studio .rail a {
+    min-height: 44px !important;
+  }
+}

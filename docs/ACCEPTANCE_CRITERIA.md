@@ -281,3 +281,16 @@ Phase I-F · [宿主与路由图](PHASE_I_F_SPECIFICATION.md) · [F01–F34](evi
 |II2-11|浏览器/界面|真实 Chromium 桌面/390×844/明暗/中英/键盘/真实 IDB/真实 Worker；新增 `test:text` 通过；离线 SPA 重开已有书通过，离线冷刷新无 app shell 记 NOT RUN|
 
 详细结果见 [PHASE_II_2](evidence/PHASE_II_2.md)。
+
+## Phase II-3 · 音频来源与本地播放门禁
+
+|验收组|断言|
+|---|---|
+|II3-01|不可变原声资产/范围引用；不按句复制/不默认重编码/不上传；一章多文件/一文件多章/多版本/原声与合成共存模型|
+|II3-02|自然排序、多文件/拖放/预览播放/时长/ID3 元数据封面/重复/取消/失败原因/配额预检；格式按实际能力判定不伪造|
+|II3-03|流式存储（OPFS 优先/IDB Blob 回退）无完整 ArrayBuffer/PCM；暂停释放资源；独立媒体进度；单音频宿主；睡眠/变速/章节/定位/缺失重关联|
+|II3-04|SRT/VTT/LRC 校验：负时间/倒序拒绝、重叠仅展示 trustedSlices=false、偏移/校正/确认/点击；字幕不冒充 ASR|
+|II3-05|关联本地文本仅顺序映射不伪造对齐/双语；替换音源保留范围/字幕/进度；合并仅范围引用|
+|II3-06|隐私哨兵仅本地；网络/API/Outbox/日志无泄漏；原 `.gflux` 播放宿主持续单实例；性能/耐久未运行项如实标记|
+
+详细见 [PHASE_II_2_R](evidence/PHASE_II_2_R.md) 与 [PHASE_II_3](evidence/PHASE_II_3.md)。

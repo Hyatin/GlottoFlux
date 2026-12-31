@@ -1,7 +1,9 @@
 import {
   computeChangeRange,
   invalidateAlignmentsForEdit,
+  recomputeImportDerived,
   type AlignmentLink,
+  type ChapterItem,
   type TextCapabilities,
   type TextImportPreview,
 } from '@glottoflux/application';
@@ -18,6 +20,9 @@ export type TextBookMeta = {
   alignment: 'none' | 'unconfirmed' | 'partial' | 'confirmed';
   capabilities: TextCapabilities;
   contentHash: string;
+  sourceIdentity?: string;
+  structureIdentity?: string;
+  sourceIntegrity?: 'complete' | 'legacy_unverified';
   fileNames: readonly string[];
   targetChars: number;
   nativeChars: number;
@@ -44,8 +49,12 @@ export type StoredChapter = {
   originalTitle: string;
   targetText: string;
   nativeText?: string;
+  nativeOriginalText?: string;
+  sourceSpans?: readonly Readonly<{ cleanStart: number; cleanEnd: number; sourceStart: number; sourceEnd: number }>[];
+  nativeSourceSpans?: readonly Readonly<{ cleanStart: number; cleanEnd: number; sourceStart: number; sourceEnd: number }>[];
   alignments?: AlignmentLink[];
   ignored?: boolean;
+  manualEdited?: boolean;
   updatedAt: number;
 };
 
@@ -223,25 +232,36 @@ export async function saveImportedTextBook(
   try {
     const existingVersion = options.versionOf ? await getTextBook(owner, options.versionOf) : undefined;
     if (options.versionOf && !existingVersion) return { ok: false, error: { code: 'VERSION_TARGET_NOT_FOUND' } };
+    const activeChapters: ChapterItem[] = preview.chapters.filter((c) => !c.ignored);
+    if (!activeChapters.length) return { ok: false, error: { code: 'EMPTY_CONTENT' } };
+    const effectivePreview =
+      activeChapters.length === preview.chapters.length &&
+      preview.sourceIdentity &&
+      preview.structureIdentity
+        ? preview
+        : await recomputeImportDerived(preview, activeChapters);
     const now = Date.now();
     const id = 'text-' + crypto.randomUUID();
     const meta: TextBookMeta = {
       schemaVersion: 1,
       id,
-      title: (options.titleOverride ?? preview.title).trim().slice(0, 160) || 'Untitled',
-      author: (options.authorOverride ?? preview.author).trim().slice(0, 160),
-      sourceFormat: preview.sourceFormat,
-      targetLanguage: preview.targetLanguage,
-      nativeLanguage: preview.nativeLanguage,
-      hasNative: preview.hasNative,
-      alignment: preview.alignment,
-      capabilities: preview.capabilities,
-      contentHash: preview.contentHash,
-      fileNames: preview.fileNames,
-      targetChars: preview.targetChars,
-      nativeChars: preview.nativeChars,
-      chapterCount: preview.chapters.length,
-      chapterTitles: preview.chapters.map((c) => c.title),
+      title: (options.titleOverride ?? effectivePreview.title).trim().slice(0, 160) || 'Untitled',
+      author: (options.authorOverride ?? effectivePreview.author).trim().slice(0, 160),
+      sourceFormat: effectivePreview.sourceFormat,
+      targetLanguage: effectivePreview.targetLanguage,
+      nativeLanguage: effectivePreview.nativeLanguage,
+      hasNative: effectivePreview.hasNative,
+      alignment: effectivePreview.alignment,
+      capabilities: effectivePreview.capabilities,
+      contentHash: effectivePreview.contentHash,
+      sourceIdentity: effectivePreview.sourceIdentity,
+      structureIdentity: effectivePreview.structureIdentity,
+      sourceIntegrity: effectivePreview.sourceIntegrity ?? 'complete',
+      fileNames: effectivePreview.fileNames,
+      targetChars: effectivePreview.targetChars,
+      nativeChars: effectivePreview.nativeChars,
+      chapterCount: activeChapters.length,
+      chapterTitles: activeChapters.map((c) => c.title),
       createdAt: now,
       updatedAt: now,
       lastOpenedAt: now,
@@ -250,9 +270,9 @@ export async function saveImportedTextBook(
       version: existingVersion ? existingVersion.version + 1 : 1,
       ...(existingVersion ? { versionOf: existingVersion.id, duplicateOf: existingVersion.id } : {}),
       ...(options.duplicateOf ? { duplicateOf: options.duplicateOf } : {}),
-      ...(preview.cover ? { cover: preview.cover } : {}),
-      epubToc: preview.epubToc,
-      warnings: preview.warnings,
+      ...(effectivePreview.cover ? { cover: effectivePreview.cover } : {}),
+      epubToc: effectivePreview.epubToc,
+      warnings: effectivePreview.warnings,
     };
     await withTx(owner, ['books', 'chapters', 'originals', 'positions'], 'readwrite', async (tx) => {
       const books = tx.objectStore('books');
@@ -260,8 +280,8 @@ export async function saveImportedTextBook(
       const originals = tx.objectStore('originals');
       const positions = tx.objectStore('positions');
       await request(books.put(meta, id));
-      for (let i = 0; i < preview.chapters.length; i++) {
-        const c = preview.chapters[i]!;
+      for (let i = 0; i < activeChapters.length; i++) {
+        const c = activeChapters[i]!;
         const stored: StoredChapter = {
           bookId: id,
           index: i,
@@ -270,8 +290,10 @@ export async function saveImportedTextBook(
           originalTitle: c.title,
           targetText: c.text,
           ...(c.nativeText !== undefined ? { nativeText: c.nativeText } : {}),
-          ...(c.alignments ? { alignments: c.alignments } : {}),
-          ...(c.ignored ? { ignored: true } : {}),
+          ...(c.nativeOriginalText !== undefined ? { nativeOriginalText: c.nativeOriginalText } : {}),
+          ...(c.sourceSpans ? { sourceSpans: c.sourceSpans } : {}),
+          ...(c.nativeSourceSpans ? { nativeSourceSpans: c.nativeSourceSpans } : {}),
+          ...(c.alignments !== undefined ? { alignments: c.alignments } : {}),
           updatedAt: now,
         };
         await request(chapters.put(stored, key(id, i)));
@@ -341,8 +363,10 @@ export async function updateChapterText(
         ...chapter,
         targetText: newTargetText,
         alignments: inv.kept,
+        manualEdited: true,
         updatedAt: Date.now(),
       };
+      delete (updated as unknown as Record<string, unknown>).sourceSpans;
       await request(chapters.put(updated, key(bookId, index)));
       const alignment: TextBookMeta['alignment'] = meta.hasNative
         ? inv.invalidated > 0
@@ -352,6 +376,7 @@ export async function updateChapterText(
       const nextMeta: TextBookMeta = {
         ...meta,
         revision: meta.revision + 1,
+        contentVersion: meta.contentVersion + 1,
         updatedAt: Date.now(),
         targetChars: Math.max(0, meta.targetChars - chapter.targetText.length + newTargetText.length),
         alignment,
@@ -404,6 +429,330 @@ export async function saveChapterAlignments(
   }
 }
 
+export const TEXT_BACKUP_LIMITS = Object.freeze({
+  maxChapters: 100_000,
+  maxAlignmentsPerChapter: 100_000,
+  maxAlignmentsTotal: 1_000_000,
+  maxTotalChars: 200_000_000,
+  maxJsonBytes: 256 * 1024 * 1024,
+  maxCoverDataUrlChars: 2_000_000,
+  maxWarnings: 1000,
+  maxToc: 10000,
+  maxFileNames: 1000,
+});
+
+type BackupValidation =
+  | Readonly<{ ok: true; value: TextBackup; legacyCompat: boolean }>
+  | Readonly<{ ok: false; error: Readonly<{ code: string; path?: string }> }>;
+
+function isRec(x: unknown): x is Record<string, unknown> {
+  return typeof x === 'object' && x !== null && !Array.isArray(x);
+}
+function bad(code: string, path?: string): BackupValidation {
+  return { ok: false, error: { code, ...(path ? { path } : {}) } };
+}
+function isNonNegInt(x: unknown): x is number {
+  return Number.isSafeInteger(x) && (x as number) >= 0;
+}
+function isPosInt(x: unknown): x is number {
+  return Number.isSafeInteger(x) && (x as number) > 0;
+}
+function isSpanArray(x: unknown, cleanLen: number, sourceLen: number): boolean {
+  if (!Array.isArray(x) || x.length > cleanLen + 1) return false;
+  let prevClean = -1;
+  for (const sp of x) {
+    if (!isRec(sp)) return false;
+    if (!isNonNegInt(sp.cleanStart) || !isNonNegInt(sp.cleanEnd) || !isNonNegInt(sp.sourceStart) || !isNonNegInt(sp.sourceEnd))
+      return false;
+    if (sp.cleanStart > sp.cleanEnd || sp.cleanEnd > cleanLen || sp.sourceStart > sp.sourceEnd || sp.sourceEnd > sourceLen)
+      return false;
+    if (sp.cleanStart < prevClean) return false;
+    prevClean = sp.cleanEnd;
+  }
+  return true;
+}
+
+/**
+ * Pure, complete backup validation before any IndexedDB transaction.
+ * Rejects corrupt/hostile backups; accepts legacy v1 backups missing optional fields by marking
+ * sourceIntegrity='legacy_unverified' (never fabricating lost originals).
+ */
+export function validateTextBackup(input: unknown): BackupValidation {
+  if (!isRec(input)) return bad('INVALID_BACKUP', 'root');
+  const allowedTop = ['schemaVersion', 'exportedAt', 'book', 'chapters', 'originals', 'position'];
+  if (Object.keys(input).some((k) => !allowedTop.includes(k))) return bad('UNKNOWN_BACKUP_FIELD', 'root');
+  if (input.schemaVersion !== 1) return bad('UNSUPPORTED_BACKUP_VERSION', 'schemaVersion');
+  if (!isRec(input.book)) return bad('INVALID_BOOK', 'book');
+  const b = input.book;
+  let legacyCompat = false;
+  if (b.schemaVersion !== 1) return bad(b.schemaVersion === undefined ? 'INVALID_BOOK' : 'UNSUPPORTED_BOOK_VERSION', 'book.schemaVersion');
+  if (typeof b.id !== 'string' || !b.id.trim() || b.id.length > 256) return bad('INVALID_BOOK_ID', 'book.id');
+  if (typeof b.title !== 'string' || b.title.length > 500) return bad('INVALID_BOOK_TITLE', 'book.title');
+  if (typeof b.author !== 'string' || b.author.length > 500) return bad('INVALID_BOOK_AUTHOR', 'book.author');
+  if (typeof b.targetLanguage !== 'string' || !b.targetLanguage.trim() || b.targetLanguage.length > 64)
+    return bad('INVALID_LANGUAGE', 'book.targetLanguage');
+  if (typeof b.nativeLanguage !== 'string' || b.nativeLanguage.length > 64)
+    return bad('INVALID_LANGUAGE', 'book.nativeLanguage');
+  if (typeof b.hasNative !== 'boolean') return bad('INVALID_HAS_NATIVE', 'book.hasNative');
+  if (!['none', 'unconfirmed', 'partial', 'confirmed'].includes(b.alignment as string))
+    return bad('INVALID_ALIGNMENT_STATE', 'book.alignment');
+  if (!isPosInt(b.chapterCount) || b.chapterCount > TEXT_BACKUP_LIMITS.maxChapters)
+    return bad('INVALID_CHAPTER_COUNT', 'book.chapterCount');
+  if (!isPosInt(b.revision) || !isPosInt(b.contentVersion) || !isPosInt(b.version))
+    return bad('INVALID_VERSION_FIELDS', 'book');
+  if (typeof b.contentHash !== 'string' || !b.contentHash) return bad('INVALID_CONTENT_HASH', 'book.contentHash');
+  if (!isNonNegInt(b.targetChars) || !isNonNegInt(b.nativeChars)) return bad('INVALID_CHAR_COUNTS', 'book');
+  if (typeof b.createdAt !== 'number' || !Number.isFinite(b.createdAt) || typeof b.updatedAt !== 'number' || !Number.isFinite(b.updatedAt))
+    return bad('INVALID_TIMESTAMPS', 'book');
+  if (!isRec(b.capabilities)) return bad('INVALID_CAPABILITIES', 'book.capabilities');
+  const caps = b.capabilities;
+  if (caps.textRead !== true) return bad('INVALID_CAPABILITIES', 'book.capabilities.textRead');
+  for (const k of ['audio', 'synthesizedAudio', 'asr', 'translation'])
+    if (typeof caps[k] !== 'boolean') return bad('INVALID_CAPABILITIES', 'book.capabilities.' + k);
+  if (caps.audio !== false || caps.synthesizedAudio !== false || caps.asr !== false || caps.translation !== false)
+    return bad('UNSUPPORTED_CAPABILITY_CLAIM', 'book.capabilities');
+  if (!['none', 'unconfirmed', 'partial', 'confirmed'].includes(caps.alignment as string))
+    return bad('INVALID_CAPABILITIES', 'book.capabilities.alignment');
+  if (b.sourceIntegrity !== undefined && b.sourceIntegrity !== 'complete' && b.sourceIntegrity !== 'legacy_unverified')
+    return bad('INVALID_SOURCE_INTEGRITY', 'book.sourceIntegrity');
+  const sourceIntegrity: 'complete' | 'legacy_unverified' =
+    b.sourceIntegrity === 'complete' ? 'complete' : 'legacy_unverified';
+  if (b.sourceIntegrity === undefined) legacyCompat = true;
+  const rawFileNames = b.fileNames ?? [];
+  if (!Array.isArray(rawFileNames) || rawFileNames.length > TEXT_BACKUP_LIMITS.maxFileNames || rawFileNames.some((x) => typeof x !== 'string' || x.length > 1024))
+    return bad('INVALID_FILE_NAMES', 'book.fileNames');
+  if (b.fileNames === undefined) legacyCompat = true;
+  const rawWarnings = b.warnings ?? [];
+  if (!Array.isArray(rawWarnings) || rawWarnings.length > TEXT_BACKUP_LIMITS.maxWarnings || rawWarnings.some((x) => typeof x !== 'string' || x.length > 1000))
+    return bad('INVALID_WARNINGS', 'book.warnings');
+  if (b.warnings === undefined) legacyCompat = true;
+  const rawToc = b.epubToc ?? [];
+  if (!Array.isArray(rawToc) || rawToc.length > TEXT_BACKUP_LIMITS.maxToc) return bad('INVALID_TOC', 'book.epubToc');
+  const toc: Array<{ title: string; href: string }> = [];
+  for (const item of rawToc) {
+    if (!isRec(item) || typeof item.title !== 'string' || typeof item.href !== 'string' || item.title.length > 500 || item.href.length > 2048)
+      return bad('INVALID_TOC_ITEM', 'book.epubToc');
+    toc.push({ title: item.title, href: item.href });
+  }
+  if (b.epubToc === undefined) legacyCompat = true;
+  let cover: TextBookMeta['cover'];
+  if (b.cover !== undefined) {
+    if (!isRec(b.cover)) return bad('INVALID_COVER', 'book.cover');
+    if (typeof b.cover.mediaType !== 'string' || !/^image\//.test(b.cover.mediaType)) return bad('INVALID_COVER', 'book.cover.mediaType');
+    if (!isNonNegInt(b.cover.bytesLength)) return bad('INVALID_COVER', 'book.cover.bytesLength');
+    if (b.cover.dataUrl !== undefined) {
+      if (typeof b.cover.dataUrl !== 'string' || !/^data:image\//.test(b.cover.dataUrl) || b.cover.dataUrl.length > TEXT_BACKUP_LIMITS.maxCoverDataUrlChars)
+        return bad('INVALID_COVER_DATA', 'book.cover.dataUrl');
+    }
+    if (b.cover.path !== undefined && (typeof b.cover.path !== 'string' || b.cover.path.length > 2048))
+      return bad('INVALID_COVER_PATH', 'book.cover.path');
+    cover = {
+      mediaType: b.cover.mediaType,
+      bytesLength: b.cover.bytesLength,
+      ...(b.cover.dataUrl !== undefined ? { dataUrl: b.cover.dataUrl as string } : {}),
+      ...(b.cover.path !== undefined ? { path: b.cover.path as string } : {}),
+    };
+  }
+  const chapterCount = b.chapterCount;
+  if (!Array.isArray(input.chapters)) return bad('INVALID_CHAPTERS', 'chapters');
+  if (input.chapters.length !== chapterCount) return bad('CHAPTER_COUNT_MISMATCH', 'chapters');
+  let totalChars = 0;
+  let totalAlignments = 0;
+  const indices = new Set<number>();
+  const chapterIds = new Set<string>();
+  const chapters: StoredChapter[] = [];
+  const chapterByIndex = new Map<number, StoredChapter>();
+  for (let i = 0; i < input.chapters.length; i++) {
+    const raw = input.chapters[i];
+    const p = `chapters[${i}]`;
+    if (!isRec(raw)) return bad('INVALID_CHAPTER', p);
+    if (!isNonNegInt(raw.index) || raw.index >= chapterCount) return bad('CHAPTER_INDEX_OUT_OF_RANGE', p + '.index');
+    if (indices.has(raw.index)) return bad('DUPLICATE_CHAPTER_INDEX', p + '.index');
+    indices.add(raw.index);
+    if (typeof raw.id !== 'string' || !raw.id.trim() || raw.id.length > 512) return bad('INVALID_CHAPTER_ID', p + '.id');
+    if (chapterIds.has(raw.id)) return bad('DUPLICATE_CHAPTER_ID', p + '.id');
+    chapterIds.add(raw.id);
+    if (raw.bookId !== undefined && raw.bookId !== b.id) return bad('CHAPTER_BOOK_MISMATCH', p + '.bookId');
+    if (typeof raw.title !== 'string' || raw.title.length > 500) return bad('INVALID_CHAPTER_TITLE', p + '.title');
+    if (typeof raw.originalTitle !== 'string' || raw.originalTitle.length > 500) return bad('INVALID_CHAPTER_TITLE', p + '.originalTitle');
+    if (typeof raw.targetText !== 'string') return bad('INVALID_CHAPTER_TEXT', p + '.targetText');
+    totalChars += raw.targetText.length;
+    if (raw.nativeText !== undefined && typeof raw.nativeText !== 'string') return bad('INVALID_NATIVE_TEXT', p + '.nativeText');
+    if (raw.nativeText !== undefined) totalChars += raw.nativeText.length;
+    if (totalChars > TEXT_BACKUP_LIMITS.maxTotalChars) return bad('BACKUP_TOO_LARGE', 'chapters');
+    if (raw.nativeOriginalText !== undefined && typeof raw.nativeOriginalText !== 'string')
+      return bad('INVALID_NATIVE_ORIGINAL', p + '.nativeOriginalText');
+    if (raw.updatedAt !== undefined && (typeof raw.updatedAt !== 'number' || !Number.isFinite(raw.updatedAt)))
+      return bad('INVALID_CHAPTER_UPDATED_AT', p + '.updatedAt');
+    if (raw.ignored !== undefined && typeof raw.ignored !== 'boolean') return bad('INVALID_IGNORED', p + '.ignored');
+    if (raw.manualEdited !== undefined && typeof raw.manualEdited !== 'boolean') return bad('INVALID_MANUAL_EDITED', p + '.manualEdited');
+    if (raw.alignments !== undefined) {
+      if (!Array.isArray(raw.alignments)) return bad('INVALID_ALIGNMENTS', p + '.alignments');
+      if (raw.alignments.length > TEXT_BACKUP_LIMITS.maxAlignmentsPerChapter) return bad('TOO_MANY_ALIGNMENTS', p + '.alignments');
+      totalAlignments += raw.alignments.length;
+      if (totalAlignments > TEXT_BACKUP_LIMITS.maxAlignmentsTotal) return bad('TOO_MANY_ALIGNMENTS', 'chapters');
+      const linkIds = new Set<string>();
+      for (let j = 0; j < raw.alignments.length; j++) {
+        const l = raw.alignments[j];
+        const lp = `${p}.alignments[${j}]`;
+        if (!isRec(l)) return bad('INVALID_ALIGNMENT', lp);
+        if (typeof l.id !== 'string' || !l.id.trim() || l.id.length > 512 || linkIds.has(l.id)) return bad('INVALID_ALIGNMENT_ID', lp + '.id');
+        linkIds.add(l.id);
+        if (!isNonNegInt(l.targetStart) || !isNonNegInt(l.targetEnd) || l.targetStart > l.targetEnd || l.targetEnd > raw.targetText.length)
+          return bad('ALIGNMENT_TARGET_OUT_OF_RANGE', lp);
+        if (l.nativeStart === null || l.nativeEnd === null) {
+          if (l.nativeStart !== null || l.nativeEnd !== null) return bad('ALIGNMENT_NATIVE_RANGE_INVALID', lp);
+        } else {
+          if (typeof raw.nativeText !== 'string') return bad('ALIGNMENT_NATIVE_TEXT_MISSING', lp);
+          if (!isNonNegInt(l.nativeStart) || !isNonNegInt(l.nativeEnd) || l.nativeStart > l.nativeEnd || l.nativeEnd > raw.nativeText.length)
+            return bad('ALIGNMENT_NATIVE_OUT_OF_RANGE', lp);
+        }
+        if (!['high', 'medium', 'low', 'unconfirmed'].includes(l.confidence as string)) return bad('INVALID_ALIGNMENT_CONFIDENCE', lp + '.confidence');
+        if (l.status !== 'pending' && l.status !== 'confirmed') return bad('INVALID_ALIGNMENT_STATUS', lp + '.status');
+        if (!['alternating-structure', 'two-files-structure', 'manual'].includes(l.source as string)) return bad('INVALID_ALIGNMENT_SOURCE', lp + '.source');
+      }
+    }
+    const stored: StoredChapter = {
+      bookId: b.id,
+      index: raw.index,
+      id: raw.id,
+      title: raw.title,
+      originalTitle: raw.originalTitle,
+      targetText: raw.targetText,
+      ...(raw.nativeText !== undefined ? { nativeText: raw.nativeText as string } : {}),
+      ...(raw.nativeOriginalText !== undefined ? { nativeOriginalText: raw.nativeOriginalText as string } : {}),
+      ...(raw.sourceSpans !== undefined ? { sourceSpans: raw.sourceSpans as NonNullable<StoredChapter['sourceSpans']> } : {}),
+      ...(raw.nativeSourceSpans !== undefined ? { nativeSourceSpans: raw.nativeSourceSpans as NonNullable<StoredChapter['nativeSourceSpans']> } : {}),
+      ...(raw.alignments !== undefined ? { alignments: raw.alignments as AlignmentLink[] } : {}),
+      ...(raw.ignored !== undefined ? { ignored: raw.ignored as boolean } : {}),
+      ...(raw.manualEdited !== undefined ? { manualEdited: raw.manualEdited as boolean } : {}),
+      updatedAt: (raw.updatedAt as number | undefined) ?? (b.updatedAt as number),
+    };
+    chapters.push(stored);
+    chapterByIndex.set(stored.index, stored);
+  }
+  for (let i = 0; i < chapterCount; i++) if (!indices.has(i)) return bad('MISSING_CHAPTER_INDEX', 'chapters');
+  chapters.sort((a, c) => a.index - c.index);
+  // Chapter titles metadata
+  let chapterTitles: string[];
+  if (b.chapterTitles !== undefined) {
+    if (!Array.isArray(b.chapterTitles) || b.chapterTitles.length !== chapterCount || b.chapterTitles.some((x) => typeof x !== 'string' || x.length > 500))
+      return bad('INVALID_CHAPTER_TITLES', 'book.chapterTitles');
+    chapterTitles = (b.chapterTitles as string[]).slice();
+  } else {
+    legacyCompat = true;
+    chapterTitles = chapters.map((c) => c.title);
+  }
+  // Originals / source references
+  if (input.originals !== undefined && !Array.isArray(input.originals)) return bad('INVALID_ORIGINALS', 'originals');
+  const originalsRaw = (input.originals as unknown[] | undefined) ?? [];
+  if (input.originals === undefined) legacyCompat = true;
+  if (originalsRaw.length > chapterCount) return bad('INVALID_ORIGINALS', 'originals');
+  const originalIdx = new Set<number>();
+  const originals: TextBackup['originals'] = [];
+  for (let i = 0; i < originalsRaw.length; i++) {
+    const o = originalsRaw[i];
+    const p = `originals[${i}]`;
+    if (!isRec(o)) return bad('INVALID_ORIGINAL', p);
+    if (!isNonNegInt(o.index) || o.index >= chapterCount || originalIdx.has(o.index)) return bad('INVALID_ORIGINAL_INDEX', p + '.index');
+    originalIdx.add(o.index);
+    if (typeof o.targetOriginal !== 'string') return bad('INVALID_ORIGINAL_TEXT', p + '.targetOriginal');
+    totalChars += o.targetOriginal.length;
+    if (o.nativeOriginal !== undefined && typeof o.nativeOriginal !== 'string') return bad('INVALID_NATIVE_ORIGINAL', p + '.nativeOriginal');
+    if (o.nativeOriginal !== undefined) totalChars += o.nativeOriginal.length;
+    if (totalChars > TEXT_BACKUP_LIMITS.maxTotalChars) return bad('BACKUP_TOO_LARGE', 'originals');
+    originals.push({
+      index: o.index,
+      targetOriginal: o.targetOriginal,
+      ...(o.nativeOriginal !== undefined ? { nativeOriginal: o.nativeOriginal as string } : {}),
+    });
+  }
+  originals.sort((a, c) => a.index - c.index);
+  if (sourceIntegrity === 'complete') {
+    for (let i = 0; i < chapterCount; i++) if (!originalIdx.has(i)) return bad('MISSING_ORIGINAL_SOURCE', 'originals');
+  } else if (originalsRaw.length !== chapterCount) {
+    legacyCompat = true;
+  }
+  // Validate spans against actual originals where present.
+  for (const ch of chapters) {
+    const orig = originals.find((o) => o.index === ch.index);
+    if (ch.sourceSpans) {
+      const sourceLen = orig ? orig.targetOriginal.length : ch.targetText.length;
+      if (!isSpanArray(ch.sourceSpans, ch.targetText.length, Math.max(sourceLen, ch.targetText.length))) return bad('INVALID_SOURCE_SPANS', 'chapters');
+    }
+    if (ch.nativeSourceSpans) {
+      const sourceLen = orig?.nativeOriginal ? orig.nativeOriginal.length : (ch.nativeText?.length ?? 0);
+      if (!ch.nativeText || !isSpanArray(ch.nativeSourceSpans, ch.nativeText.length, Math.max(sourceLen, ch.nativeText.length)))
+        return bad('INVALID_NATIVE_SOURCE_SPANS', 'chapters');
+    }
+  }
+  // Reading position validation
+  let position: ReadingPosition | undefined;
+  if (input.position !== undefined) {
+    const pos = input.position;
+    if (!isRec(pos)) return bad('INVALID_POSITION', 'position');
+    if (pos.bookId !== undefined && pos.bookId !== b.id) return bad('POSITION_BOOK_MISMATCH', 'position.bookId');
+    if (!isNonNegInt(pos.chapterIndex) || pos.chapterIndex >= chapterCount) return bad('POSITION_CHAPTER_OUT_OF_RANGE', 'position.chapterIndex');
+    const ch = chapterByIndex.get(pos.chapterIndex)!;
+    if (!isNonNegInt(pos.charOffset) || pos.charOffset > ch.targetText.length) return bad('POSITION_OFFSET_OUT_OF_RANGE', 'position.charOffset');
+    if (typeof pos.updatedAt !== 'number' || !Number.isFinite(pos.updatedAt)) return bad('INVALID_POSITION', 'position.updatedAt');
+    position = { bookId: b.id, chapterIndex: pos.chapterIndex, charOffset: pos.charOffset, updatedAt: pos.updatedAt };
+  }
+  if (b.sourceIdentity === undefined || b.structureIdentity === undefined) legacyCompat = true;
+  const sourceIdentity =
+    typeof b.sourceIdentity === 'string' && b.sourceIdentity
+      ? b.sourceIdentity
+      : `src:legacy:${b.id}`;
+  const structureIdentity =
+    typeof b.structureIdentity === 'string' && b.structureIdentity
+      ? b.structureIdentity
+      : `struct:legacy:${b.id}`;
+  const book: TextBookMeta = {
+    schemaVersion: 1,
+    id: b.id,
+    title: b.title as string,
+    author: b.author as string,
+    sourceFormat: typeof b.sourceFormat === 'string' ? b.sourceFormat : 'txt',
+    targetLanguage: b.targetLanguage as string,
+    nativeLanguage: b.nativeLanguage as string,
+    hasNative: b.hasNative as boolean,
+    alignment: b.alignment as TextBookMeta['alignment'],
+    capabilities: {
+      textRead: true,
+      audio: false,
+      synthesizedAudio: false,
+      asr: false,
+      translation: false,
+      alignment: caps.alignment as TextBookMeta['alignment'],
+    },
+    contentHash: b.contentHash as string,
+    sourceIdentity,
+    structureIdentity,
+    sourceIntegrity,
+    fileNames: rawFileNames as string[],
+    targetChars: b.targetChars as number,
+    nativeChars: b.nativeChars as number,
+    chapterCount,
+    chapterTitles,
+    createdAt: b.createdAt as number,
+    updatedAt: b.updatedAt as number,
+    ...(typeof b.lastOpenedAt === 'number' && Number.isFinite(b.lastOpenedAt) ? { lastOpenedAt: b.lastOpenedAt } : {}),
+    revision: b.revision as number,
+    contentVersion: b.contentVersion as number,
+    version: b.version as number,
+    ...(typeof b.versionOf === 'string' ? { versionOf: b.versionOf } : {}),
+    ...(typeof b.duplicateOf === 'string' ? { duplicateOf: b.duplicateOf } : {}),
+    ...(cover ? { cover } : {}),
+    epubToc: toc,
+    warnings: rawWarnings as string[],
+  };
+  return {
+    ok: true,
+    legacyCompat,
+    value: { schemaVersion: 1, exportedAt: typeof input.exportedAt === 'number' ? input.exportedAt : 0, book, chapters, originals, ...(position ? { position } : {}) },
+  };
+}
+
 export async function exportTextBook(owner: string, bookId: string): Promise<TextBackup | undefined> {
   const book = await getTextBook(owner, bookId);
   if (!book) return undefined;
@@ -435,53 +784,30 @@ export async function exportTextBook(owner: string, bookId: string): Promise<Tex
 export async function importTextBackup(
   owner: string,
   input: unknown,
-): Promise<{ ok: true; value: TextBookMeta } | { ok: false; error: { code: string } }> {
+): Promise<{ ok: true; value: TextBookMeta; legacyCompat?: boolean } | { ok: false; error: { code: string; path?: string } }> {
+  const validation = validateTextBackup(input);
+  if (!validation.ok) return validation;
   try {
-    if (typeof input !== 'object' || input === null) return { ok: false, error: { code: 'INVALID_BACKUP' } };
-    const b = input as Partial<TextBackup>;
-    if (b.schemaVersion !== 1 || !b.book || !Array.isArray(b.chapters)) return { ok: false, error: { code: 'INVALID_BACKUP' } };
-    const meta = b.book;
-    if (
-      typeof meta.id !== 'string' ||
-      typeof meta.title !== 'string' ||
-      !Number.isSafeInteger(meta.chapterCount) ||
-      meta.chapterCount < 1 ||
-      meta.chapterCount > 100000 ||
-      b.chapters.length !== meta.chapterCount
-    )
-      return { ok: false, error: { code: 'INVALID_BACKUP' } };
+    const backup = validation.value;
     const existing = await listTextBooks(owner);
-    let id = meta.id;
+    let id = backup.book.id;
     if (existing.some((x) => x.id === id)) id = 'text-' + crypto.randomUUID();
-    const nextMeta: TextBookMeta = {
-      ...meta,
-      id,
-      chapterTitles: Array.isArray(meta.chapterTitles)
-        ? [...meta.chapterTitles]
-        : b.chapters!.sort((a, c) => a.index - c.index).map((c) => c.title),
-      fileNames: [...(meta.fileNames ?? [])],
-      epubToc: [...(meta.epubToc ?? [])],
-      warnings: [...(meta.warnings ?? [])],
-    };
+    const meta: TextBookMeta = { ...backup.book, id };
     await withTx(owner, ['books', 'chapters', 'originals', 'positions'], 'readwrite', async (tx) => {
       const books = tx.objectStore('books');
       const chapters = tx.objectStore('chapters');
       const originals = tx.objectStore('originals');
       const positions = tx.objectStore('positions');
-      await request(books.put(nextMeta, id));
-      for (const c of b.chapters!) {
-        if (!Number.isSafeInteger(c.index) || c.index < 0 || typeof c.targetText !== 'string')
-          throw Error('INVALID_BACKUP');
+      await request(books.put(meta, id));
+      for (const c of backup.chapters) {
         await request(chapters.put({ ...c, bookId: id }, key(id, c.index)));
       }
-      for (const o of b.originals ?? []) {
-        if (!Number.isSafeInteger(o.index)) throw Error('INVALID_BACKUP');
+      for (const o of backup.originals) {
         await request(originals.put({ ...o }, key(id, o.index)));
       }
-      if (b.position && Number.isSafeInteger(b.position.chapterIndex) && Number.isSafeInteger(b.position.charOffset))
-        await request(positions.put({ ...b.position, bookId: id }, id));
+      if (backup.position) await request(positions.put({ ...backup.position, bookId: id }, id));
     });
-    return { ok: true, value: nextMeta };
+    return { ok: true, value: meta, ...(validation.legacyCompat ? { legacyCompat: true } : {}) };
   } catch (e) {
     return { ok: false, error: { code: errorCode(e) } };
   }

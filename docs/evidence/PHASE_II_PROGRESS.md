@@ -2,6 +2,11 @@
 
 起点 `e49e7e3cd9964725d5e31c0455820fc14b137d3d`，分支 `phase-ii/content-and-direct-services`。
 
+## 2026-12-31 · II-2-R 评审修复与 Phase II-3 原声音频（完成可执行范围，存在 NOT RUN 项）
+
+- 已完成：T-R01 不可变来源/跨度映射；T-R02 双语切分合并统一领域操作与对齐重映射；T-R03 备份完整校验与原子导入（基线 Chromium 复现损坏备份成功→修复拒绝）；T-R04 source/content/structure 身份重算与忽略语义；T-R05 对齐分页/检索/句子窗口；II-3.0–3.4 音频来源/导入/OPFS-IDB 流式存储/播放/字幕/关联/隐私与 15 项 Chromium 音频验收。
+- 验证：lint/typecheck、全量测试 28 文件 373 项、build、diff check、`direct-probe --self-test`、`test:browser -- smoke`、`test:account`、`test:services`、`test:text`（32 项）、`test:text-perf`、`test:audio`（15 项，9 张截图）。
+- 未运行/部分：1M–10M 浏览器文本全链路、100/1000 对齐浏览器 UI、备份并发/中止注入、>256MiB 音频浏览器导入、30 分钟真实时间耐久、物理听感、真实 ASR/翻译/TTS；OPFS 本轮 headless 回退 IDB Blob。详见 PHASE_II_2_R / PHASE_II_3。
 ## 2026-12-31 · II-1C-R 独立评审修复与 Phase II-2 文本导入里程碑（完成，停止等待独立评审）
 
 - 当前阶段：C-R01–C-R04 独立评审修复与 Phase II-2 本地文本导入/内容工作区交付完成；未进入 II-3、Phase III，未合并 main、未部署、未调用真实付费/外部 AI 服务。

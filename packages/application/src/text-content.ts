@@ -229,6 +229,233 @@ export function cleanText(text: string, options: CleanupOptions = {}): CleanupRe
   };
 }
 
+export type SourceSpan = Readonly<{
+  cleanStart: number;
+  cleanEnd: number;
+  sourceStart: number;
+  sourceEnd: number;
+}>;
+
+export type MappedCleanupResult = CleanupResult &
+  Readonly<{ spans?: readonly SourceSpan[] }>;
+
+/**
+ * Cleanup with a compact clean→original source range map. Original source text is never
+ * mutated or truncated; only the returned cleaned string omits removed lines/characters.
+ */
+export function cleanTextMapped(text: string, options: CleanupOptions = {}): MappedCleanupResult {
+  const base = cleanText(text, options);
+  if (options.normalizeNewlines === false || base.cleaned === text) {
+    // Still provide identity spans when cleanup made no change.
+    if (base.cleaned === text)
+      return { ...base, spans: [{ cleanStart: 0, cleanEnd: text.length, sourceStart: 0, sourceEnd: text.length }] };
+    return base;
+  }
+  // Parse original lines with exact source positions (supports CRLF/CR/LF normalization).
+  type Line = { content: string; contentStart: number; contentEnd: number; term: string; termStart: number; termEnd: number };
+  const lines: Line[] = [];
+  const re = /([^\r\n]*)(\r\n|\r|\n|$)/g;
+  let pos = 0;
+  while (pos <= text.length) {
+    re.lastIndex = pos;
+    const m = re.exec(text);
+    if (!m || (m[0] === '' && m.index === text.length)) {
+      // Add trailing empty line only when text ends with a newline or is empty.
+      if (pos === text.length && (text.length === 0 || /\r|\n$/.test(text)))
+        lines.push({ content: '', contentStart: text.length, contentEnd: text.length, term: '', termStart: text.length, termEnd: text.length });
+      break;
+    }
+    const content = m[1] ?? '';
+    const term = m[2] ?? '';
+    const contentStart = m.index;
+    const contentEnd = contentStart + content.length;
+    lines.push({ content, contentStart, contentEnd, term, termStart: contentEnd, termEnd: contentEnd + term.length });
+    pos = contentEnd + term.length;
+    if (term === '' || pos > text.length) break;
+    if (pos === text.length) {
+      lines.push({ content: '', contentStart: text.length, contentEnd: text.length, term: '', termStart: text.length, termEnd: text.length });
+      break;
+    }
+  }
+  const fixed = new Set((options.removeFixedLines ?? []).map((x) => x.trim()).filter(Boolean));
+  const kept: Array<{ content: string; line: Line; srcContentStart: number; srcContentEnd: number }> = [];
+  let inBlankRun = 0;
+  for (const line of lines) {
+    let content = line.content;
+    const srcContentStart = line.contentStart;
+    let srcContentEnd = line.contentEnd;
+    if (options.trimTrailingSpaces) {
+      const trimmed = content.replace(/[ \t\u3000]+$/u, '');
+      srcContentEnd = srcContentStart + trimmed.length;
+      content = trimmed;
+    }
+    const trimmed = content.trim();
+    if (fixed.size && fixed.has(trimmed)) {
+      continue;
+    }
+    if (
+      options.removePageHeadersFooters &&
+      (/^第\s*\d+\s*页(?:\s*\/\s*\d+)?$/.test(trimmed) ||
+        /^Page\s+\d+(?:\s+of\s+\d+)?$/i.test(trimmed) ||
+        /^-\s*\d+\s*-$/.test(trimmed))
+    ) {
+      continue;
+    }
+    if (options.removeBlankLines && !trimmed) {
+      continue;
+    }
+    if (!trimmed) {
+      if (options.collapseBlankLines) {
+        inBlankRun++;
+        if (inBlankRun > 1) {
+              continue;
+        }
+      }
+    } else {
+      inBlankRun = 0;
+    }
+    kept.push({ content, line, srcContentStart, srcContentEnd });
+  }
+  // Build cleaned string and spans; newlines are inserted between kept lines like cleanText().
+  let cleaned = '';
+  const spans: SourceSpan[] = [];
+  for (let i = 0; i < kept.length; i++) {
+    const item = kept[i]!;
+    if (item.content.length > 0) {
+      const cleanStart = cleaned.length;
+      cleaned += item.content;
+      spans.push({
+        cleanStart,
+        cleanEnd: cleaned.length,
+        sourceStart: item.srcContentStart,
+        sourceEnd: item.srcContentEnd,
+      });
+    }
+    if (i < kept.length - 1) {
+      const cleanStart = cleaned.length;
+      cleaned += '\n';
+      const srcStart = item.line.termStart;
+      const srcEnd = item.line.termEnd > item.line.termStart ? item.line.termEnd : item.srcContentEnd;
+      // Map normalized newline to its original terminator range (or zero-width boundary).
+      spans.push({ cleanStart, cleanEnd: cleaned.length, sourceStart: srcStart, sourceEnd: Math.max(srcStart, srcEnd) });
+    }
+  }
+  if (cleaned !== base.cleaned) {
+    // Fallback: behavior mismatch should never silently corrupt mapping; keep base text with identity if equal length.
+    if (base.cleaned.length === text.length)
+      return { ...base, spans: [{ cleanStart: 0, cleanEnd: text.length, sourceStart: 0, sourceEnd: text.length }] };
+    return { ...base };
+  }
+  return { ...base, spans };
+}
+
+function mapSpanRange(
+  spans: readonly SourceSpan[] | undefined,
+  cleanStart: number,
+  cleanEnd: number,
+  fallbackSourceLen: number,
+): { sourceStart: number; sourceEnd: number } {
+  if (!spans || !spans.length) {
+    return {
+      sourceStart: Math.max(0, Math.min(fallbackSourceLen, cleanStart)),
+      sourceEnd: Math.max(0, Math.min(fallbackSourceLen, cleanEnd)),
+    };
+  }
+  const mapPoint = (offset: number, end: boolean): number => {
+    if (offset <= 0) return end ? 0 : 0;
+    for (const sp of spans) {
+      if (offset >= sp.cleanStart && offset <= sp.cleanEnd) {
+        if (sp.cleanEnd === sp.cleanStart) return sp.sourceStart;
+        const ratio = (offset - sp.cleanStart) / (sp.cleanEnd - sp.cleanStart);
+        return Math.round(sp.sourceStart + ratio * (sp.sourceEnd - sp.sourceStart));
+      }
+    }
+    let prev: SourceSpan | undefined;
+    for (const sp of spans) {
+      if (sp.cleanEnd <= offset) prev = sp;
+      else break;
+    }
+    if (prev) return prev.sourceEnd;
+    return spans[0]?.sourceStart ?? 0;
+  };
+  const a = mapPoint(cleanStart, false);
+  const b = mapPoint(cleanEnd, true);
+  return { sourceStart: Math.min(a, b), sourceEnd: Math.max(a, b) };
+}
+
+function clipSpansToRange(
+  spans: readonly SourceSpan[] | undefined,
+  cleanStart: number,
+  cleanEnd: number,
+  sourceStart: number,
+  sourceEnd: number,
+): SourceSpan[] | undefined {
+  if (!spans?.length) return undefined;
+  const out: SourceSpan[] = [];
+  for (const sp of spans) {
+    if (sp.cleanEnd <= cleanStart || sp.cleanStart >= cleanEnd) continue;
+    const c0 = Math.max(sp.cleanStart, cleanStart);
+    const c1 = Math.min(sp.cleanEnd, cleanEnd);
+    const cLen = sp.cleanEnd - sp.cleanStart;
+    const sLen = sp.sourceEnd - sp.sourceStart;
+    const map = (c: number) => (cLen <= 0 ? sp.sourceStart : sp.sourceStart + Math.round(((c - sp.cleanStart) / cLen) * sLen));
+    const s0 = Math.max(sourceStart, Math.min(sourceEnd, map(c0)));
+    const s1 = Math.max(sourceStart, Math.min(sourceEnd, map(c1)));
+    if (c1 > c0) out.push({ cleanStart: c0 - cleanStart, cleanEnd: c1 - cleanStart, sourceStart: s0 - sourceStart, sourceEnd: s1 - sourceStart });
+  }
+  return out;
+}
+
+function attachChapterSource(
+  chapters: readonly ChapterItem[],
+  cleanedText: string,
+  spans: readonly SourceSpan[] | undefined,
+  rawOriginal: string,
+): ChapterItem[] {
+  if (!chapters.length) return [...chapters];
+  const cleanTotal = cleanedText.length;
+  if (chapters.length === 1) {
+    const c = chapters[0]!;
+    const sourceSpans = spans ? clipSpansToRange(spans, 0, cleanTotal, 0, rawOriginal.length) : undefined;
+    return [
+      {
+        ...c,
+        originalText: rawOriginal,
+        ...(sourceSpans ? { sourceSpans } : {}),
+      },
+    ];
+  }
+  return chapters.map((c) => {
+    const bs = c.bodyStart ?? c.sourceStart ?? 0;
+    const be = c.bodyEnd ?? c.sourceEnd ?? Math.min(cleanedText.length, bs + c.text.length);
+    const mapped = spans?.length
+      ? mapSpanRange(spans, bs, Math.min(cleanTotal, be), rawOriginal.length)
+      : { sourceStart: bs, sourceEnd: be };
+    // Include removed lines within this chapter's source range (between first/last kept span)
+    const clipped = spans ? clipSpansToRange(spans, bs, Math.min(cleanTotal, be), 0, rawOriginal.length) : undefined;
+    let sourceStart = Math.min(mapped.sourceStart, clipped?.length ? clipped[0]!.sourceStart : mapped.sourceStart);
+    let sourceEnd = Math.max(mapped.sourceEnd, clipped?.length ? clipped[clipped.length - 1]!.sourceEnd : mapped.sourceEnd);
+    if (!spans?.length) {
+      sourceStart = Math.max(0, Math.min(rawOriginal.length, sourceStart));
+      sourceEnd = Math.max(sourceStart, Math.min(rawOriginal.length, sourceEnd));
+    }
+    const originalText = rawOriginal.slice(sourceStart, sourceEnd);
+    const sourceSpans = clipped
+      ? clipped.map((sp) => ({
+          cleanStart: sp.cleanStart,
+          cleanEnd: sp.cleanEnd,
+          sourceStart: sp.sourceStart - sourceStart,
+          sourceEnd: sp.sourceEnd - sourceStart,
+        }))
+      : undefined;
+    return {
+      ...c,
+      originalText,
+      ...(sourceSpans ? { sourceSpans } : {}),
+    };
+  });
+}
+
 export type ChapterItem = {
   id: string;
   title: string;
@@ -240,7 +467,15 @@ export type ChapterItem = {
   /** Optional native-language counterpart and structural/manual alignment links (stored per chapter). */
   nativeText?: string;
   nativeOriginalText?: string;
+  nativeSourceSpans?: readonly SourceSpan[];
+  /** Compact cleaned-range → immutable original-source range map (never overwrites originalText). */
+  sourceSpans?: readonly SourceSpan[];
+  /** Body range in the detected/cleaned input text (used to map immutable original slices). */
+  bodyStart?: number;
+  bodyEnd?: number;
   alignments?: AlignmentLink[];
+  /** Marker allowing exact reversible merge of split halves. */
+  splitFrom?: string;
 };
 
 export type ChapterDetectionMode = 'auto' | 'line' | 'blank' | 'manual';
@@ -284,6 +519,8 @@ export function detectChapters(
     originalText: body,
     sourceStart,
     sourceEnd,
+    bodyStart: sourceStart,
+    bodyEnd: sourceEnd,
   });
   if (mode === 'line') {
     const chapters: ChapterItem[] = [];
@@ -357,6 +594,7 @@ export function detectChapters(
     const end = i + 1 < headings.length ? headings[i + 1]!.start : text.length;
     const raw = text.slice(start, end);
     const body = raw.replace(/^[^\n]*\n?/, '').replace(/^\n+/, '');
+    const bodyStart = start + (raw.length - body.length);
     // Keep original chapter body (without heading line) like other modes; heading is preserved in title.
     chapters.push({
       id: `ch-${chapters.length + 1}`,
@@ -365,6 +603,8 @@ export function detectChapters(
       originalText: body,
       sourceStart: start,
       sourceEnd: end,
+      bodyStart,
+      bodyEnd: end,
     });
   }
   if (!chapters.length) chapters.push(mk(options.defaultTitle || 'Text', text, 0, text.length, 0));
@@ -387,47 +627,337 @@ export function reorderChapters(chapters: readonly ChapterItem[], from: number, 
   out.splice(to, 0, item!);
   return renumberChapters(out);
 }
-export function mergeChapters(chapters: readonly ChapterItem[], index: number): ChapterItem[] {
-  if (index < 0 || index + 1 >= chapters.length) return [...chapters];
+function splitSide(
+  text: string,
+  originalText: string,
+  spans: readonly SourceSpan[] | undefined,
+  cut: number,
+): { textLeft: string; textRight: string; origLeft: string; origRight: string; spansLeft?: SourceSpan[]; spansRight?: SourceSpan[] } {
+  const cleanLen = text.length;
+  const origLen = originalText.length;
+  const sourceCut =
+    spans && spans.length
+      ? mapSpanRange(spans, cut, cut, origLen).sourceStart
+      : originalText === text
+        ? cut
+        : Math.max(0, Math.min(origLen, Math.round((cut / Math.max(1, cleanLen)) * origLen)));
+  const clampedCut = Math.max(1, Math.min(cleanLen - 1, cut));
+  const origLeft = originalText.slice(0, sourceCut);
+  const origRight = originalText.slice(sourceCut);
+  const spansLeft = spans?.length
+    ? clipSpansToRange(spans, 0, clampedCut, 0, sourceCut)
+    : undefined;
+  const spansRight = spans?.length
+    ? clipSpansToRange(spans, clampedCut, cleanLen, sourceCut, origLen)
+    : undefined;
+  return {
+    textLeft: text.slice(0, clampedCut),
+    textRight: text.slice(clampedCut),
+    origLeft,
+    origRight,
+    ...(spansLeft ? { spansLeft } : {}),
+    ...(spansRight ? { spansRight } : {}),
+  };
+}
+
+export type SplitChapterResult =
+  | Readonly<{ ok: true; chapters: ChapterItem[]; pendingRelink: boolean }>
+  | Readonly<{ ok: false; error: Readonly<{ code: string; detail?: string }> }>;
+
+function trustedNativeCut(chapter: ChapterItem, targetCut: number): number | undefined {
+  const links = chapter.alignments ?? [];
+  if (!links.length || !chapter.nativeText) return undefined;
+  // A trusted cut must coincide with a confirmed/high-confidence link boundary and not split any link.
+  for (const l of links) {
+    if (l.status !== 'confirmed' || l.confidence !== 'high') continue;
+    if (l.targetEnd === targetCut && l.nativeEnd !== null && l.nativeEnd > 0 && l.nativeEnd < chapter.nativeText.length) {
+      if (!links.some((x) => x.targetStart < targetCut && x.targetEnd > targetCut))
+        return l.nativeEnd;
+    }
+    if (l.targetStart === targetCut && l.nativeStart !== null && l.nativeStart > 0 && l.nativeStart < chapter.nativeText.length) {
+      if (!links.some((x) => x.targetStart < targetCut && x.targetEnd > targetCut))
+        return l.nativeStart;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Split a chapter with immutable source ranges and bilingual alignment remapping.
+ * Untrusted bilingual splits are blocked unless the user explicitly supplies a native cut;
+ * crossed alignments are dropped (pending relink) while unaffected links keep their confirmed state.
+ */
+export function splitChapterOperation(
+  chapters: readonly ChapterItem[],
+  index: number,
+  targetCut: number,
+  options: Readonly<{ nativeCut?: number; allowPending?: boolean }> = {},
+): SplitChapterResult {
+  const c = chapters[index];
+  if (!c) return { ok: false, error: { code: 'CHAPTER_NOT_FOUND' } };
+  const cut = Math.floor(targetCut);
+  if (!Number.isFinite(cut) || cut <= 0 || cut >= c.text.length)
+    return { ok: false, error: { code: 'INVALID_SPLIT_OFFSET' } };
+  const target = splitSide(c.text, c.originalText, c.sourceSpans, cut);
+  let nativeCut: number | undefined;
+  let nativeSide:
+    | ReturnType<typeof splitSide>
+    | undefined;
+  if (c.nativeText !== undefined) {
+    const manual = options.nativeCut !== undefined;
+    if (manual) {
+      nativeCut = Math.floor(options.nativeCut!);
+      if (!Number.isFinite(nativeCut) || nativeCut <= 0 || nativeCut >= c.nativeText.length)
+        return { ok: false, error: { code: 'INVALID_NATIVE_SPLIT_OFFSET' } };
+    } else {
+      nativeCut = trustedNativeCut(c, cut);
+      if (nativeCut === undefined)
+        return {
+          ok: false,
+          error: {
+            code: 'BILINGUAL_SPLIT_REQUIRES_NATIVE_CUT',
+            detail: 'alignment_not_trusted_at_cut',
+          },
+        };
+    }
+    nativeSide = splitSide(c.nativeText, c.nativeOriginalText ?? c.nativeText, c.nativeSourceSpans, nativeCut);
+  }
+  const links = c.alignments ?? [];
+  const needTarget = (l: AlignmentLink) => l.targetStart < cut && l.targetEnd > cut;
+  const needNative = (l: AlignmentLink) =>
+    nativeCut !== undefined &&
+    l.nativeStart !== null &&
+    l.nativeEnd !== null &&
+    l.nativeStart < nativeCut &&
+    l.nativeEnd > nativeCut;
+  const crossing = (l: AlignmentLink) => needTarget(l) || needNative(l);
+  // If a link is partially before/after in a mismatched way (e.g., target left but native right), treat crossing.
+  const mismatched = (l: AlignmentLink): boolean => {
+    if (nativeCut === undefined) return false;
+    const tLeft = l.targetEnd <= cut;
+    const tRight = l.targetStart >= cut;
+    const nLeft = l.nativeEnd !== null && l.nativeEnd <= nativeCut;
+    const nRight = l.nativeStart !== null && l.nativeStart >= nativeCut;
+    return !((tLeft && nLeft) || (tRight && nRight));
+  };
+  const affected = links.filter((l) => crossing(l) || mismatched(l));
+  if (affected.length > 0 && options.nativeCut === undefined && !options.allowPending)
+    return { ok: false, error: { code: 'ALIGNMENT_CROSSES_SPLIT', detail: affected.map((l) => l.id).join(',') } };
+  const leftLinks: AlignmentLink[] = [];
+  const rightLinks: AlignmentLink[] = [];
+  for (const l of links) {
+    if (affected.includes(l)) continue;
+    if (l.targetEnd <= cut && (nativeCut === undefined || (l.nativeEnd !== null && l.nativeEnd <= nativeCut))) {
+      leftLinks.push(l);
+    } else if (
+      l.targetStart >= cut &&
+      (nativeCut === undefined || (l.nativeStart !== null && l.nativeStart >= nativeCut))
+    ) {
+      rightLinks.push({
+        ...l,
+        targetStart: l.targetStart - cut,
+        targetEnd: l.targetEnd - cut,
+        nativeStart: l.nativeStart !== null && nativeCut !== undefined ? l.nativeStart - nativeCut : l.nativeStart,
+        nativeEnd: l.nativeEnd !== null && nativeCut !== undefined ? l.nativeEnd - nativeCut : l.nativeEnd,
+      });
+    }
+  }
+  const leftTitle = c.title;
+  const splitFrom = c.splitFrom ?? c.id;
+  const left: ChapterItem = {
+    ...c,
+    id: `${c.id}-a`,
+    splitFrom,
+    title: leftTitle,
+    text: target.textLeft,
+    originalText: target.origLeft,
+    ...(target.spansLeft ? { sourceSpans: target.spansLeft } : {}),
+    ...(c.nativeText !== undefined && nativeSide
+      ? {
+          nativeText: nativeSide.textLeft,
+          nativeOriginalText: nativeSide.origLeft,
+          ...(nativeSide.spansLeft ? { nativeSourceSpans: nativeSide.spansLeft } : {}),
+        }
+      : {}),
+    alignments: leftLinks,
+  };
+  const right: ChapterItem = {
+    ...c,
+    id: `${c.id}-b`,
+    splitFrom,
+    title: `${c.title} (2)`,
+    text: target.textRight,
+    originalText: target.origRight,
+    ...(target.spansRight ? { sourceSpans: target.spansRight } : {}),
+    ...(c.nativeText !== undefined && nativeSide
+      ? {
+          nativeText: nativeSide.textRight,
+          nativeOriginalText: nativeSide.origRight,
+          ...(nativeSide.spansRight ? { nativeSourceSpans: nativeSide.spansRight } : {}),
+        }
+      : {}),
+    alignments: rightLinks,
+  };
+  const out = chapters.map((x, i) => (i === index ? left : x));
+  out.splice(index + 1, 0, right);
+  return { ok: true, chapters: renumberChapters(out), pendingRelink: affected.length > 0 };
+}
+
+export function splitChapter(chapters: readonly ChapterItem[], index: number, charOffsetInChapter: number): ChapterItem[] {
+  const res = splitChapterOperation(chapters, index, charOffsetInChapter);
+  if (!res.ok) throw Error(res.error.code);
+  return res.chapters;
+}
+
+export type MergeChapterResult =
+  | Readonly<{ ok: true; chapters: ChapterItem[] }>
+  | Readonly<{ ok: false; error: Readonly<{ code: string }> }>;
+
+export function mergeChaptersOperation(chapters: readonly ChapterItem[], index: number): MergeChapterResult {
+  if (index < 0 || index + 1 >= chapters.length) return { ok: false, error: { code: 'CHAPTER_NOT_FOUND' } };
   const a = chapters[index]!;
   const b = chapters[index + 1]!;
+  const aHasNative = a.nativeText !== undefined;
+  const bHasNative = b.nativeText !== undefined;
+  if (aHasNative !== bHasNative) return { ok: false, error: { code: 'BILINGUAL_NATIVE_MISMATCH' } };
+  const reversible = a.splitFrom !== undefined && a.splitFrom === b.splitFrom;
+  const sepTarget = reversible || a.text.endsWith('\n') || !a.text ? '' : '\n';
+  const targetText = a.text + sepTarget + b.text;
+  const tShift = targetText.length - b.text.length;
+  const targetOriginal = a.originalText + sepTarget + b.originalText;
+  const tOrigShift = targetOriginal.length - b.originalText.length;
+  const mergeSpans = (
+    aSpans: readonly SourceSpan[] | undefined,
+    bSpans: readonly SourceSpan[] | undefined,
+    cleanShift: number,
+    origShift: number,
+  ): SourceSpan[] | undefined => {
+    if (!aSpans && !bSpans) return undefined;
+    return [
+      ...(aSpans ?? []),
+      ...(bSpans ?? []).map((sp) => ({
+        cleanStart: sp.cleanStart + cleanShift,
+        cleanEnd: sp.cleanEnd + cleanShift,
+        sourceStart: sp.sourceStart + origShift,
+        sourceEnd: sp.sourceEnd + origShift,
+      })),
+    ];
+  };
+  const sourceSpans = mergeSpans(a.sourceSpans, b.sourceSpans, tShift, tOrigShift);
+  let nativeText: string | undefined;
+  let nativeOriginalText: string | undefined;
+  let nativeSourceSpans: SourceSpan[] | undefined;
+  let nShift = 0;
+  if (aHasNative && bHasNative) {
+    const sepNative = reversible || a.nativeText!.endsWith('\n') || !a.nativeText ? '' : '\n';
+    nativeText = a.nativeText! + sepNative + b.nativeText!;
+    nShift = nativeText.length - b.nativeText!.length;
+    const aNatOrig = a.nativeOriginalText ?? a.nativeText!;
+    const bNatOrig = b.nativeOriginalText ?? b.nativeText!;
+    nativeOriginalText = aNatOrig + sepNative + bNatOrig;
+    const nOrigShift = nativeOriginalText.length - bNatOrig.length;
+    nativeSourceSpans = mergeSpans(a.nativeSourceSpans, b.nativeSourceSpans, nShift, nOrigShift);
+  }
+  const alignments = [
+    ...(a.alignments ?? []),
+    ...(b.alignments ?? []).map((l) => ({
+      ...l,
+      targetStart: l.targetStart + tShift,
+      targetEnd: l.targetEnd + tShift,
+      nativeStart: l.nativeStart !== null ? l.nativeStart + nShift : null,
+      nativeEnd: l.nativeEnd !== null ? l.nativeEnd + nShift : null,
+    })),
+  ];
   const merged: ChapterItem = {
     ...a,
     title: a.title,
-    text: a.text + (a.text.endsWith('\n') || !a.text ? '' : '\n') + b.text,
-    originalText: a.originalText + (a.originalText.endsWith('\n') || !a.originalText ? '' : '\n') + b.originalText,
+    text: targetText,
+    originalText: targetOriginal,
+    ...(sourceSpans ? { sourceSpans } : {}),
+    ...(nativeText !== undefined
+      ? {
+          nativeText,
+          ...(nativeOriginalText !== undefined ? { nativeOriginalText } : {}),
+          ...(nativeSourceSpans ? { nativeSourceSpans } : {}),
+        }
+      : {}),
+    alignments,
     ...(b.sourceEnd !== undefined ? { sourceEnd: b.sourceEnd } : {}),
   };
   const out = chapters.map((c, i) => (i === index ? merged : c));
   out.splice(index + 1, 1);
-  return renumberChapters(out);
+  return { ok: true, chapters: renumberChapters(out) };
 }
-export function splitChapter(chapters: readonly ChapterItem[], index: number, charOffsetInChapter: number): ChapterItem[] {
-  const c = chapters[index];
-  if (!c) return [...chapters];
-  const off = Math.max(1, Math.min(c.text.length - 1, Math.floor(charOffsetInChapter)));
-  if (c.text.length < 2) return [...chapters];
-  const left: ChapterItem = { ...c, text: c.text.slice(0, off), originalText: c.originalText.slice(0, off) };
-  const right: ChapterItem = {
-    ...c,
-    id: 'ch-split',
-    title: `${c.title} (2)`,
-    text: c.text.slice(off),
-    originalText: c.originalText.slice(off),
-  };
-  const out = chapters.map((x, i) => (i === index ? left : x));
-  out.splice(index + 1, 0, right);
-  return renumberChapters(out);
+
+export function mergeChapters(chapters: readonly ChapterItem[], index: number): ChapterItem[] {
+  const res = mergeChaptersOperation(chapters, index);
+  if (!res.ok) throw Error(res.error.code);
+  return res.chapters;
 }
+
+export function validateAlignmentLinks(chapter: Pick<ChapterItem, 'text' | 'nativeText' | 'alignments'>): string[] {
+  const errors: string[] = [];
+  const ids = new Set<string>();
+  for (const l of chapter.alignments ?? []) {
+    if (!l.id || ids.has(l.id)) errors.push('DUPLICATE_ALIGNMENT_ID');
+    ids.add(l.id);
+    if (!Number.isInteger(l.targetStart) || !Number.isInteger(l.targetEnd) || l.targetStart < 0 || l.targetEnd < l.targetStart || l.targetEnd > chapter.text.length)
+      errors.push('TARGET_RANGE_OUT_OF_BOUNDS');
+    if (l.nativeStart === null || l.nativeEnd === null) {
+      if (l.nativeStart !== l.nativeEnd) errors.push('NATIVE_RANGE_INVALID');
+      if (l.nativeStart !== null || l.nativeEnd !== null) errors.push('NATIVE_RANGE_INVALID');
+    } else {
+      if (!chapter.nativeText) errors.push('NATIVE_TEXT_MISSING');
+      else if (!Number.isInteger(l.nativeStart) || !Number.isInteger(l.nativeEnd) || l.nativeStart < 0 || l.nativeEnd < l.nativeStart || l.nativeEnd > chapter.nativeText.length)
+        errors.push('NATIVE_RANGE_OUT_OF_BOUNDS');
+    }
+  }
+  return errors;
+}
+
 export function restoreOriginalChapter(chapters: readonly ChapterItem[], index: number): ChapterItem[] {
-  return chapters.map((c, i) => (i === index ? { ...c, text: c.originalText } : c));
+  return chapters.map((c, i) => {
+    if (i !== index) return c;
+    const nextText = c.originalText;
+    const hasNative = c.nativeText !== undefined;
+    const nextNative = hasNative ? (c.nativeOriginalText ?? c.nativeText) : undefined;
+    const changed = nextText !== c.text || (hasNative && nextNative !== c.nativeText);
+    const rest: ChapterItem = { ...c, text: nextText, alignments: changed ? [] : (c.alignments ?? []) };
+    const rawRest = rest as unknown as Record<string, unknown>;
+    delete rawRest.sourceSpans;
+    delete rawRest.bodyStart;
+    delete rawRest.bodyEnd;
+    if (hasNative && nextNative !== undefined) {
+      rest.nativeText = nextNative;
+      delete rawRest.nativeSourceSpans;
+    }
+    return rest;
+  });
 }
 export function cleanupChapters(chapters: readonly ChapterItem[], options: CleanupOptions): { chapters: ChapterItem[]; removedLines: number } {
   let removedLines = 0;
   const out = chapters.map((c) => {
-    const r = cleanText(c.text, options);
+    // Original source text is immutable: derive cleaned text + span map relative to original.
+    const raw = c.originalText;
+    const r = cleanTextMapped(raw, options);
     removedLines += r.removedLines;
-    return { ...c, text: r.cleaned };
+    const spans = r.spans;
+    const base: ChapterItem = {
+      ...c,
+      text: r.cleaned,
+      originalText: raw,
+      ...(spans ? { sourceSpans: spans } : {}),
+      // Cleanup may change target offsets; validate alignments and drop out-of-range ones.
+      alignments: (c.alignments ?? []).filter(
+        (l) =>
+          l.targetEnd <= r.cleaned.length &&
+          (!c.nativeText || (l.nativeEnd !== null && l.nativeEnd <= c.nativeText.length)),
+      ),
+    };
+    const rawBase = base as unknown as Record<string, unknown>;
+    delete rawBase.bodyStart;
+    delete rawBase.bodyEnd;
+    return base;
   });
   return { chapters: out, removedLines };
 }
@@ -945,6 +1475,100 @@ export function computeChangeRange(
   };
 }
 
+export type AlignmentPage = Readonly<{
+  items: readonly Readonly<{ link: AlignmentLink; index: number }>[];
+  offset: number;
+  limit: number;
+  total: number;
+  hasPrev: boolean;
+  hasNext: boolean;
+}>;
+
+/** Bounded pagination for alignment editing; does not load the whole chapter's links at once. */
+export function alignmentPage(
+  links: readonly AlignmentLink[],
+  offset: number,
+  limit = 20,
+): AlignmentPage {
+  const boundedLimit = Math.max(1, Math.min(50, Math.floor(limit)));
+  const total = links.length;
+  const maxOffset = Math.max(0, Math.ceil(total / boundedLimit) - 1) * boundedLimit;
+  const off = Math.max(0, Math.min(maxOffset, Math.floor(offset / boundedLimit) * boundedLimit));
+  const items = links.slice(off, off + boundedLimit).map((link, i) => ({ link, index: off + i }));
+  return {
+    items,
+    offset: off,
+    limit: boundedLimit,
+    total,
+    hasPrev: off > 0,
+    hasNext: off + boundedLimit < total,
+  };
+}
+
+/** Locate the alignment page containing a target character offset (or nearest link). */
+export function alignmentPageForTargetOffset(
+  links: readonly AlignmentLink[],
+  targetOffset: number,
+  limit = 20,
+): { pageOffset: number; linkIndex: number } {
+  let idx = links.findIndex((l) => l.targetStart <= targetOffset && l.targetEnd >= targetOffset);
+  if (idx < 0) {
+    idx = links.findIndex((l) => l.targetStart >= targetOffset);
+    if (idx < 0) idx = links.length - 1;
+  }
+  if (idx < 0) return { pageOffset: 0, linkIndex: -1 };
+  const boundedLimit = Math.max(1, Math.min(50, Math.floor(limit)));
+  return { pageOffset: Math.floor(idx / boundedLimit) * boundedLimit, linkIndex: idx };
+}
+
+export type AlignmentSearchHit = Readonly<{
+  index: number;
+  linkId: string;
+  targetSnippet: string;
+  nativeSnippet: string;
+}>;
+
+/** Search alignment links by target/native substring with bounded results. */
+export function searchAlignmentLinks(
+  links: readonly AlignmentLink[],
+  targetText: string,
+  nativeText: string | undefined,
+  query: string,
+  options: Readonly<{ offset?: number; limit?: number }> = {},
+): { hits: AlignmentSearchHit[]; offset: number; limit: number; total: number; hasMore: boolean } {
+  const q = query.trim().toLowerCase();
+  const limit = Math.max(1, Math.min(50, Math.floor(options.limit ?? 20)));
+  const offset = Math.max(0, Math.floor(options.offset ?? 0));
+  const hits: AlignmentSearchHit[] = [];
+  if (!q) return { hits, offset, limit, total: 0, hasMore: false };
+  let total = 0;
+  for (let i = 0; i < links.length; i++) {
+    const l = links[i]!;
+    const t = targetText.slice(l.targetStart, l.targetEnd);
+    const n =
+      nativeText && l.nativeStart !== null && l.nativeEnd !== null
+        ? nativeText.slice(l.nativeStart, l.nativeEnd)
+        : '';
+    if (!t.toLowerCase().includes(q) && !n.toLowerCase().includes(q)) continue;
+    if (total >= offset && hits.length < limit)
+      hits.push({ index: i, linkId: l.id, targetSnippet: t.slice(0, 80), nativeSnippet: n.slice(0, 80) });
+    total++;
+  }
+  return { hits, offset, limit, total, hasMore: offset + limit < total };
+}
+
+/** Bounded target/native sentence window for manual relinking at any chapter position. */
+export function boundedSentenceWindow(
+  text: string,
+  chapterId: string,
+  startOffset: number,
+  maxChars = 2200,
+  segmenter: SentenceSegmenter = localBasicSegmenter,
+): { start: number; end: number; hasMore: boolean; sentences: readonly SentenceRange[] } {
+  const w = segmentWindow(text, chapterId, startOffset, maxChars, segmenter);
+  return { start: w.start, end: w.end, hasMore: w.hasMore, sentences: w.result.sentences };
+}
+
 /** Invalidate only alignments overlapping the edited range; unrelated alignments remain. */
 export function invalidateAlignmentsForEdit(
   links: readonly AlignmentLink[],
@@ -1310,6 +1934,9 @@ export type TextImportPreview = Readonly<{
   targetChars: number;
   nativeChars: number;
   contentHash: string;
+  sourceIdentity: string;
+  structureIdentity: string;
+  sourceIntegrity: 'complete' | 'legacy_unverified';
   fileNames: readonly string[];
   cover?: Readonly<{ mediaType: string; dataUrl?: string; bytesLength: number; path?: string }>;
   epubToc: readonly Readonly<{ title: string; href: string }>[];
@@ -1331,6 +1958,105 @@ export function chapterTargetCharCount(chapters: readonly ChapterItem[]): number
  * detects chapters, and returns previewable drafts plus a content hash (no private content
  * enters keys or logs).
  */
+function attachNativeChapterSource(
+  chapters: readonly ChapterItem[],
+  nativeChapters: readonly ChapterItem[] | undefined,
+  nativeCleaned: string,
+  nativeSpans: readonly SourceSpan[] | undefined,
+  nativeRaw: string,
+): ChapterItem[] {
+  if (!nativeChapters || !nativeChapters.length) return [...chapters];
+  const attachedNative = attachChapterSource(nativeChapters, nativeCleaned, nativeSpans, nativeRaw);
+  if (chapters.length === attachedNative.length) {
+    return chapters.map((c, i) => {
+      const n = attachedNative[i]!;
+      return {
+        ...c,
+        nativeText: n.text,
+        nativeOriginalText: n.originalText,
+        ...(n.sourceSpans ? { nativeSourceSpans: n.sourceSpans } : {}),
+      };
+    });
+  }
+  return chapters.map((c, i) =>
+    i === 0
+      ? {
+          ...c,
+          nativeText: nativeCleaned,
+          nativeOriginalText: nativeRaw,
+          ...(nativeSpans ? { nativeSourceSpans: nativeSpans } : {}),
+        }
+      : c,
+  );
+}
+
+function sortedSourceLines(text: string): string[] {
+  return text
+    .split('\n')
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .sort();
+}
+
+export async function recomputeImportDerived(
+  preview: TextImportPreview,
+  chapters: readonly ChapterItem[],
+): Promise<TextImportPreview> {
+  const active = chapters.filter((c) => !c.ignored);
+  const targetChars = active.reduce((n, c) => n + c.text.length, 0);
+  const nativeChars = active.reduce((n, c) => n + (c.nativeText?.length ?? 0), 0);
+  const hasNative = active.some((c) => c.nativeText !== undefined);
+  const links = active.flatMap((c) => c.alignments ?? []);
+  let alignment: TextImportPreview['alignment'];
+  if (!hasNative) alignment = 'none';
+  else if (!links.length) alignment = 'unconfirmed';
+  else if (links.every((l) => l.status === 'confirmed')) alignment = 'confirmed';
+  else if (links.some((l) => l.status === 'confirmed')) alignment = 'partial';
+  else alignment = 'unconfirmed';
+  const capabilities: TextCapabilities = { ...preview.capabilities, alignment };
+  const contentLines = [
+    ...active.flatMap((c) => sortedSourceLines(c.text)),
+    ...active.flatMap((c) => (c.nativeText ? sortedSourceLines(c.nativeText) : [])),
+  ].sort();
+  const contentHash = await contentIdentity(
+    contentLines.join('\n'),
+    preview.targetLanguage + '\u0000' + preview.nativeLanguage,
+  );
+  const sourceLines = [
+    ...chapters.flatMap((c) => sortedSourceLines(c.originalText)),
+    ...chapters.flatMap((c) => (c.nativeOriginalText ? sortedSourceLines(c.nativeOriginalText) : [])),
+  ].sort();
+  const sourceIdentity = 'src:' + (await sha256Hex(
+    [preview.targetLanguage, preview.nativeLanguage, preview.sourceFormat, ...sourceLines].join('\n'),
+  ));
+  const structureMaterial = [
+    preview.targetLanguage,
+    preview.nativeLanguage,
+    ...chapters.map((c) =>
+      JSON.stringify({
+        title: c.title,
+        t: c.text.length,
+        n: c.nativeText?.length ?? 0,
+        ignored: c.ignored === true,
+        links: (c.alignments ?? []).length,
+      }),
+    ),
+  ].join('\n');
+  const structureIdentity = 'struct:' + (await sha256Hex(structureMaterial));
+  return {
+    ...preview,
+    chapters,
+    targetChars,
+    nativeChars,
+    hasNative,
+    alignment,
+    capabilities,
+    contentHash,
+    sourceIdentity,
+    structureIdentity,
+  };
+}
+
 export async function prepareTextImport(input: TextImportInput): Promise<{ ok: true; value: TextImportPreview } | { ok: false; error: { code: string } }> {
   try {
     if (!input.targetLanguage.trim() || !input.nativeLanguage.trim())
@@ -1384,15 +2110,17 @@ export async function prepareTextImport(input: TextImportInput): Promise<{ ok: t
       encodingLabel = `${decT.encoding}+${decN.encoding}`;
       encodingUncertain = decT.uncertain || decN.uncertain;
       encodingConfidence = decT.uncertain || decN.uncertain ? 'heuristic' : decT.confidence;
-      const tClean = cleanText(decT.text, input.cleanup ?? {});
-      const nClean = cleanText(decN.text, input.cleanup ?? {});
-      const tChapters = detectChapters(tClean.cleaned, { mode: input.chapterMode ?? 'auto', ...(input.manualBoundaries ? { manualBoundaries: input.manualBoundaries } : {}), defaultTitle: title || input.files[0]!.name }).chapters;
-      const nChapters = detectChapters(nClean.cleaned, { mode: input.chapterMode ?? 'auto', defaultTitle: title || input.files[1]!.name }).chapters;
+      const tClean = cleanTextMapped(decT.text, input.cleanup ?? {});
+      const nClean = cleanTextMapped(decN.text, input.cleanup ?? {});
+      const tChaptersRaw = detectChapters(tClean.cleaned, { mode: input.chapterMode ?? 'auto', ...(input.manualBoundaries ? { manualBoundaries: input.manualBoundaries } : {}), defaultTitle: title || input.files[0]!.name }).chapters;
+      const nChaptersRaw = detectChapters(nClean.cleaned, { mode: input.chapterMode ?? 'auto', defaultTitle: title || input.files[1]!.name }).chapters;
+      const tAttached = attachChapterSource(tChaptersRaw, tClean.cleaned, tClean.spans, decT.text);
+      const nAttached = attachChapterSource(nChaptersRaw, nClean.cleaned, nClean.spans, decN.text);
       targetText = tClean.cleaned;
       nativeText = nClean.cleaned;
-      if (tChapters.length === nChapters.length) {
-        chapters = tChapters.map((c, i) => {
-          const nativeChapter = nChapters[i]!;
+      if (tAttached.length === nAttached.length) {
+        chapters = tAttached.map((c, i) => {
+          const nativeChapter = nAttached[i]!;
           const links = buildAlignmentLinks(
             c.text,
             nativeChapter.text,
@@ -1405,18 +2133,14 @@ export async function prepareTextImport(input: TextImportInput): Promise<{ ok: t
             ...c,
             nativeText: nativeChapter.text,
             nativeOriginalText: nativeChapter.originalText,
+            ...(nativeChapter.sourceSpans ? { nativeSourceSpans: nativeChapter.sourceSpans } : {}),
             ...(links.length ? { alignments: links } : {}),
           };
         });
         warnings.push('two_file_chapter_counts_match_structural_unconfirmed');
       } else {
         warnings.push('two_file_chapter_count_mismatch_unpaired');
-        chapters = [...tChapters];
-        if (chapters[0])
-          chapters[0] = {
-            ...chapters[0],
-            nativeText: nChapters.map((c) => c.text).join('\n\n'),
-          };
+        chapters = attachNativeChapterSource(tAttached, nAttached, nClean.cleaned, nClean.spans, decN.text);
       }
       warnings.push('alignment_requires_confirmation');
       if (tClean.removedLines + nClean.removedLines)
@@ -1439,10 +2163,14 @@ export async function prepareTextImport(input: TextImportInput): Promise<{ ok: t
         nativeLanguage: input.nativeLanguage,
       });
       warnings.push(...parse.warnings);
-      targetText = cleanText(parse.targetText, input.cleanup ?? {}).cleaned;
-      nativeText = cleanText(parse.nativeText, input.cleanup ?? {}).cleaned;
-      const tCh = detectChapters(targetText, { mode: input.chapterMode ?? 'auto', defaultTitle: title || 'Text' }).chapters;
-      const nCh = detectChapters(nativeText, { mode: input.chapterMode ?? 'auto', defaultTitle: title || 'Text' }).chapters;
+      const tMapped = cleanTextMapped(parse.targetText, input.cleanup ?? {});
+      const nMapped = cleanTextMapped(parse.nativeText, input.cleanup ?? {});
+      targetText = tMapped.cleaned;
+      nativeText = nMapped.cleaned;
+      const tChRaw = detectChapters(targetText, { mode: input.chapterMode ?? 'auto', defaultTitle: title || 'Text' }).chapters;
+      const nChRaw = detectChapters(nativeText, { mode: input.chapterMode ?? 'auto', defaultTitle: title || 'Text' }).chapters;
+      const tCh = attachChapterSource(tChRaw, targetText, tMapped.spans, parse.targetText);
+      const nCh = attachChapterSource(nChRaw, nativeText, nMapped.spans, parse.nativeText);
       if (tCh.length === nCh.length && tCh.length > 0) {
         chapters = tCh.map((c, i) => {
           const nativeChapter = nCh[i]!;
@@ -1479,15 +2207,13 @@ export async function prepareTextImport(input: TextImportInput): Promise<{ ok: t
             ...c,
             nativeText: nativeChapter.text,
             nativeOriginalText: nativeChapter.originalText,
+            ...(nativeChapter.sourceSpans ? { nativeSourceSpans: nativeChapter.sourceSpans } : {}),
             alignments: links,
           };
         });
       } else {
         warnings.push('bilingual_chapter_count_mismatch');
-        chapters = tCh.map((c, i) => ({
-          ...c,
-          ...(i === 0 ? { nativeText: nCh.map((x) => x.text).join('\n\n') } : {}),
-        }));
+        chapters = attachNativeChapterSource(tCh, nCh, nativeText, nMapped.spans, parse.nativeText);
       }
       warnings.push('alignment_requires_confirmation');
     } else {
@@ -1514,74 +2240,77 @@ export async function prepareTextImport(input: TextImportInput): Promise<{ ok: t
         encodingConfidence = 'manual';
       } else raw = input.pastedText ?? '';
       if (!raw.trim()) return { ok: false, error: { code: 'EMPTY_TEXT' } };
-      const cleaned = cleanText(raw, input.cleanup ?? {});
-      if (cleaned.removedLines) warnings.push(`cleaned_lines:${cleaned.removedLines}`);
       if (input.files.length > 1) {
+        let totalRemoved = 0;
+        let combinedCleaned = '';
         chapters = input.files.map((f, i) => {
           const dec = decodeTextBytes(f.bytes, input.encoding ?? 'auto');
-          const body = dec.ok ? cleanText(dec.text, input.cleanup ?? {}).cleaned : '';
+          const rawFile = dec.ok ? dec.text : '';
+          const mapped = cleanTextMapped(rawFile, input.cleanup ?? {});
+          totalRemoved += mapped.removedLines;
+          if (combinedCleaned) combinedCleaned += '\n\n';
+          combinedCleaned += mapped.cleaned;
           return {
             id: `ch-${i + 1}`,
             title: f.name.replace(/\.[^.]+$/, '').slice(0, 120) || `Chapter ${i + 1}`,
-            text: body,
-            originalText: body,
+            text: mapped.cleaned,
+            originalText: rawFile,
+            ...(mapped.spans ? { sourceSpans: mapped.spans } : {}),
           };
         });
-        targetText = chapters.map((c) => c.text).join('\n\n');
+        targetText = combinedCleaned;
+        if (totalRemoved) warnings.push(`cleaned_lines:${totalRemoved}`);
       } else {
+        const cleaned = cleanTextMapped(raw, input.cleanup ?? {});
+        if (cleaned.removedLines) warnings.push(`cleaned_lines:${cleaned.removedLines}`);
         const detected = detectChapters(cleaned.cleaned, {
           mode: input.chapterMode ?? 'auto',
           ...(input.manualBoundaries ? { manualBoundaries: input.manualBoundaries } : {}),
           defaultTitle: title || 'Text',
         });
-        chapters = [...detected.chapters];
+        chapters = attachChapterSource(detected.chapters, cleaned.cleaned, cleaned.spans, raw);
         warnings.push(...detected.warnings);
         targetText = cleaned.cleaned;
       }
     }
     if (!title) title = 'Untitled';
     if (!chapters.length) return { ok: false, error: { code: 'EMPTY_CONTENT' } };
-    const hasNative =
-      nativeText !== undefined ||
-      chapters.some((c) => c.nativeText !== undefined);
-    const totalAlignments = chapters.reduce((n, c) => n + (c.alignments?.length ?? 0), 0);
-    const alignment: TextImportPreview['alignment'] = hasNative ? (totalAlignments ? 'unconfirmed' : 'unconfirmed') : 'none';
-    const contentHash = await contentIdentity(
-      targetText + (nativeText ? '\u0001' + nativeText : ''),
-      input.targetLanguage + '\u0000' + input.nativeLanguage,
-    );
-    return {
-      ok: true,
-      value: {
-        title: title.slice(0, 160),
-        author: author.slice(0, 160),
-        sourceFormat: input.format,
-        encoding: encodingLabel,
-        encodingUncertain,
-        encodingConfidence,
-        chapters,
-        warnings: [...new Set(warnings)],
-        cleanupRemovedLines: 0,
-        targetLanguage: input.targetLanguage,
-        nativeLanguage: input.nativeLanguage,
-        hasNative,
-        alignment,
-        capabilities: {
-          textRead: true,
-          audio: false,
-          synthesizedAudio: false,
-          asr: false,
-          translation: false,
-          alignment,
-        },
-        targetChars: chapterTargetCharCount(chapters),
-        nativeChars: nativeText?.length ?? (hasNative ? chapters.reduce((n, c) => n + (c.nativeText?.length ?? 0), 0) : 0),
-        contentHash,
-        fileNames,
-        ...(cover ? { cover } : {}),
-        epubToc,
+    const basePreview: TextImportPreview = {
+      title: title.slice(0, 160),
+      author: author.slice(0, 160),
+      sourceFormat: input.format,
+      encoding: encodingLabel,
+      encodingUncertain,
+      encodingConfidence,
+      chapters,
+      warnings: [...new Set(warnings)],
+      cleanupRemovedLines: 0,
+      targetLanguage: input.targetLanguage,
+      nativeLanguage: input.nativeLanguage,
+      hasNative: false,
+      alignment: 'none',
+      capabilities: {
+        textRead: true,
+        audio: false,
+        synthesizedAudio: false,
+        asr: false,
+        translation: false,
+        alignment: 'none',
       },
+      targetChars: 0,
+      nativeChars: 0,
+      contentHash: '',
+      sourceIdentity: '',
+      structureIdentity: '',
+      sourceIntegrity: 'complete',
+      fileNames,
+      ...(cover ? { cover } : {}),
+      epubToc,
     };
+    const value = await recomputeImportDerived(basePreview, chapters);
+    void targetText;
+    void nativeText;
+    return { ok: true, value };
   } catch (e) {
     const code = e instanceof Error && /^[A-Z_]+$/.test(e.message) ? e.message : 'IMPORT_FAILED';
     return { ok: false, error: { code } };

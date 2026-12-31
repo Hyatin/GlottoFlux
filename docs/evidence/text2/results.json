@@ -119,7 +119,7 @@
     {
       "name": "large 300k-char text imports via Worker, jumps chapters, window scrolls bounded, cold restore works",
       "status": "PASS",
-      "detail": "import=486ms storageEstimate+=48KiB idbLogical=1764KiB jump=33ms cold=98ms"
+      "detail": "import=870ms storageEstimate+=52KiB idbLogical=1770KiB jump=20ms cold=131ms"
     },
     {
       "name": "privacy markers stay in local text IDB; no network/API/storage/outbox/session/log leak",
@@ -179,14 +179,14 @@
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4298/assets/index-BpjyeuEC.js",
+      "url": "http://127.0.0.1:4298/assets/index-B7XpKKGO.js",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4298/assets/player-D3hM1Zyl.js",
+      "url": "http://127.0.0.1:4298/assets/player-O1oFgYXm.js",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
@@ -200,7 +200,7 @@
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4298/assets/player-CwBhw3ql.css",
+      "url": "http://127.0.0.1:4298/assets/player-pNN2im5W.css",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
@@ -228,7 +228,7 @@
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4298/assets/text-worker-snqZHrYX.js",
+      "url": "http://127.0.0.1:4298/assets/text-worker-D34SARb0.js",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
@@ -249,14 +249,14 @@
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4298/assets/index-BpjyeuEC.js",
+      "url": "http://127.0.0.1:4298/assets/index-B7XpKKGO.js",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4298/assets/player-D3hM1Zyl.js",
+      "url": "http://127.0.0.1:4298/assets/player-O1oFgYXm.js",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
@@ -270,7 +270,7 @@
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4298/assets/player-CwBhw3ql.css",
+      "url": "http://127.0.0.1:4298/assets/player-pNN2im5W.css",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
@@ -291,56 +291,56 @@
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4298/assets/text-worker-snqZHrYX.js",
+      "url": "http://127.0.0.1:4298/assets/text-worker-D34SARb0.js",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4298/assets/text-worker-snqZHrYX.js",
+      "url": "http://127.0.0.1:4298/assets/text-worker-D34SARb0.js",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4298/assets/text-worker-snqZHrYX.js",
+      "url": "http://127.0.0.1:4298/assets/text-worker-D34SARb0.js",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4298/assets/text-worker-snqZHrYX.js",
+      "url": "http://127.0.0.1:4298/assets/text-worker-D34SARb0.js",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4298/assets/text-worker-snqZHrYX.js",
+      "url": "http://127.0.0.1:4298/assets/text-worker-D34SARb0.js",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4298/assets/text-worker-snqZHrYX.js",
+      "url": "http://127.0.0.1:4298/assets/text-worker-D34SARb0.js",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4298/assets/text-worker-snqZHrYX.js",
+      "url": "http://127.0.0.1:4298/assets/text-worker-D34SARb0.js",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4298/assets/text-worker-snqZHrYX.js",
+      "url": "http://127.0.0.1:4298/assets/text-worker-D34SARb0.js",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
@@ -361,14 +361,14 @@
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4298/assets/index-BpjyeuEC.js",
+      "url": "http://127.0.0.1:4298/assets/index-B7XpKKGO.js",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4298/assets/player-D3hM1Zyl.js",
+      "url": "http://127.0.0.1:4298/assets/player-O1oFgYXm.js",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
@@ -382,7 +382,7 @@
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4298/assets/player-CwBhw3ql.css",
+      "url": "http://127.0.0.1:4298/assets/player-pNN2im5W.css",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
@@ -403,28 +403,28 @@
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4298/assets/text-worker-snqZHrYX.js",
+      "url": "http://127.0.0.1:4298/assets/text-worker-D34SARb0.js",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4298/assets/text-worker-snqZHrYX.js",
+      "url": "http://127.0.0.1:4298/assets/text-worker-D34SARb0.js",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4298/assets/text-worker-snqZHrYX.js",
+      "url": "http://127.0.0.1:4298/assets/text-worker-D34SARb0.js",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4298/assets/text-worker-snqZHrYX.js",
+      "url": "http://127.0.0.1:4298/assets/text-worker-D34SARb0.js",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
@@ -445,14 +445,14 @@
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4298/assets/index-BpjyeuEC.js",
+      "url": "http://127.0.0.1:4298/assets/index-B7XpKKGO.js",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4298/assets/player-D3hM1Zyl.js",
+      "url": "http://127.0.0.1:4298/assets/player-O1oFgYXm.js",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
@@ -466,7 +466,7 @@
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4298/assets/player-CwBhw3ql.css",
+      "url": "http://127.0.0.1:4298/assets/player-pNN2im5W.css",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
@@ -508,14 +508,14 @@
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4298/assets/index-BpjyeuEC.js",
+      "url": "http://127.0.0.1:4298/assets/index-B7XpKKGO.js",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4298/assets/player-D3hM1Zyl.js",
+      "url": "http://127.0.0.1:4298/assets/player-O1oFgYXm.js",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
@@ -529,7 +529,7 @@
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4298/assets/player-CwBhw3ql.css",
+      "url": "http://127.0.0.1:4298/assets/player-pNN2im5W.css",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
@@ -557,7 +557,7 @@
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4298/assets/text-worker-snqZHrYX.js",
+      "url": "http://127.0.0.1:4298/assets/text-worker-D34SARb0.js",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
@@ -620,14 +620,14 @@
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4298/assets/index-BpjyeuEC.js",
+      "url": "http://127.0.0.1:4298/assets/index-B7XpKKGO.js",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4298/assets/player-D3hM1Zyl.js",
+      "url": "http://127.0.0.1:4298/assets/player-O1oFgYXm.js",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
@@ -641,7 +641,7 @@
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4298/assets/player-CwBhw3ql.css",
+      "url": "http://127.0.0.1:4298/assets/player-pNN2im5W.css",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
@@ -676,14 +676,14 @@
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4298/assets/index-BpjyeuEC.js",
+      "url": "http://127.0.0.1:4298/assets/index-B7XpKKGO.js",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4298/assets/player-D3hM1Zyl.js",
+      "url": "http://127.0.0.1:4298/assets/player-O1oFgYXm.js",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
@@ -697,7 +697,7 @@
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4298/assets/player-CwBhw3ql.css",
+      "url": "http://127.0.0.1:4298/assets/player-pNN2im5W.css",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
@@ -805,47 +805,47 @@
   "screenshots": [
     {
       "name": "01-text-library-empty",
-      "bytes": 79671
+      "bytes": 81896
     },
     {
       "name": "02-text-import-preview",
-      "bytes": 102555
+      "bytes": 108643
     },
     {
       "name": "03-text-library",
-      "bytes": 88282
+      "bytes": 91320
     },
     {
       "name": "04-text-reader",
-      "bytes": 75342
+      "bytes": 76514
     },
     {
       "name": "05-text-duplicate-version",
-      "bytes": 111620
+      "bytes": 111552
     },
     {
       "name": "06-text-bilingual-alignment",
-      "bytes": 102648
+      "bytes": 111310
     },
     {
       "name": "07-text-dark",
-      "bytes": 101908
+      "bytes": 105242
     },
     {
       "name": "08-text-english",
-      "bytes": 112566
+      "bytes": 117986
     },
     {
       "name": "09-text-mobile-library",
-      "bytes": 59854
+      "bytes": 61431
     },
     {
       "name": "10-text-mobile-reader",
-      "bytes": 48506
+      "bytes": 48674
     },
     {
       "name": "11-text-import-error",
-      "bytes": 113698
+      "bytes": 114778
     }
   ],
   "privacy": {
@@ -867,7 +867,7 @@
   },
   "playback": {
     "startRevision": 1,
-    "beforeNavRevision": 7,
+    "beforeNavRevision": 6,
     "afterNavRevision": 12,
     "status": "playing",
     "auditBefore": {
@@ -897,16 +897,16 @@
   "large": {
     "sourceChars": 300057,
     "chapters": 71,
-    "browserImportAndStoreMs": 486,
-    "destinationStorageDeltaBytes": 49152,
-    "idbStoredLogicalBytes": 1806160,
-    "firstReadableOpenMs": 88,
-    "jumpChapterMs": 33,
-    "coldRestoreOpenMs": 98,
+    "browserImportAndStoreMs": 870,
+    "destinationStorageDeltaBytes": 53248,
+    "idbStoredLogicalBytes": 1812191,
+    "firstReadableOpenMs": 97,
+    "jumpChapterMs": 20,
+    "coldRestoreOpenMs": 131,
     "heapTrendBytes": {
-      "start": 20953437,
-      "after12Windows": 22238694,
-      "delta": 1285257
+      "start": 17623413,
+      "after12Windows": 18581758,
+      "delta": 958345
     },
     "positionSamplePresent": true,
     "positionBytes": 113

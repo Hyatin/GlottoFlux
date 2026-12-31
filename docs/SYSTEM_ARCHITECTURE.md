@@ -172,3 +172,7 @@ flowchart LR
 ```
 
 文本领域保持纯函数（无 DOM/网络/存储/时钟依赖），Web 仅负责 Worker 调度、IndexedDB 原子事务、窗口化阅读与界面。文本库与既有 `.gflux` 私人语音库分离共存；账户删除清理账户文本分区。免费直连 P0 与本阶段独立，保持 BLOCKED。
+
+## Phase II-3 · 原声音频（ADR-030）
+
+不可变 AudioAsset（OPFS 流式 / IDB Blob 回退）→ MediaRange → AudioChapter/Track；字幕 SubtitleTrack 区分展示与可信切片；本地 HTMLAudioElement 单宿主（播放前暂停故事宿主，暂停释放资源）；独立媒体进度，不伪造语义锚点；文本关联仅顺序、未验证对齐；未来 ASR/对齐/翻译/TTS 经统一服务中心执行器，可跳过/复用/局部重做，当前不自动外呼。

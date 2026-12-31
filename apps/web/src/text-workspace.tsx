@@ -1,13 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TextImportPreview, TextEncodingChoice, ChapterDetectionMode, CleanupOptions, ChapterItem, AlignmentLink, TextImportInput } from '@glottoflux/application';
 import {
+  alignmentPage,
+  alignmentPageForTargetOffset,
+  boundedSentenceWindow,
   confirmAlignmentLinks,
-  prepareTextImport,
-  localBasicSegmenter,
+  ignoreChapter,
   mergeAlignmentLinks,
+  mergeChaptersOperation,
+  prepareTextImport,
+  recomputeImportDerived,
   relinkAlignment,
+  reorderChapters,
+  restoreOriginalChapter,
+  searchAlignmentLinks,
   segmentWindow,
   splitAlignmentLink,
+  splitChapterOperation,
   unlinkAlignment,
 } from '@glottoflux/application';
 import {
@@ -142,6 +151,9 @@ export function TextWorkspace({ t, owner }: { t: T; owner: string }) {
   const [importError, setImportError] = useState('');
   const [duplicate, setDuplicate] = useState<TextBookMeta>();
   const [linkVersion, setLinkVersion] = useState(false);
+  const [splitTargets, setSplitTargets] = useState<Record<number, string>>({});
+  const [splitNatives, setSplitNatives] = useState<Record<number, string>>({});
+  const previewSeq = useRef(0);
   const [saving, setSaving] = useState(false);
   const workerRef = useRef<Worker | null>(null);
   const workerJob = useRef(0);
@@ -161,6 +173,11 @@ export function TextWorkspace({ t, owner }: { t: T; owner: string }) {
   const [editNotice, setEditNotice] = useState('');
   const [selTarget, setSelTarget] = useState(0);
   const [selNative, setSelNative] = useState(0);
+  const [alignPageOffset, setAlignPageOffset] = useState(0);
+  const [alignQuery, setAlignQuery] = useState('');
+  const [alignSearchOffset, setAlignSearchOffset] = useState(0);
+  const [targetWinOffset, setTargetWinOffset] = useState(0);
+  const [nativeWinOffset, setNativeWinOffset] = useState(0);
   const [backupError, setBackupError] = useState('');
 
   useEffect(() => {
@@ -348,11 +365,12 @@ export function TextWorkspace({ t, owner }: { t: T; owner: string }) {
         setImportError(errLabel(failure ?? 'IMPORT_FAILED', t));
         return;
       }
+      const dup = await findDuplicateTextBook(owner, result.contentHash);
       setTitleInput(result.title);
       setAuthorInput(result.author);
+      setDuplicate(dup);
+      if (!dup) setLinkVersion(false);
       setPreviewState({ preview: result, sourceMode: m, ...(fs[0] ? { fileName: fs[0].name } : {}) });
-      const dup = await findDuplicateTextBook(owner, result.contentHash);
-      if (dup) setDuplicate(dup);
       void activePreview;
     } catch (e) {
       if (workerCancelled.current) return;
@@ -362,17 +380,48 @@ export function TextWorkspace({ t, owner }: { t: T; owner: string }) {
   }
 
   function updatePreviewChapters(chapters: ChapterItem[]) {
-    setPreviewState((p) => (p ? { ...p, preview: { ...p.preview, chapters } } : p));
+    const ps = previewRef.current;
+    if (!ps) return;
+    const seq = ++previewSeq.current;
+    setPreviewState({ ...ps, preview: { ...ps.preview, chapters } });
+    void recomputeImportDerived(ps.preview, chapters).then((derived) => {
+      if (seq !== previewSeq.current) return;
+      setPreviewState((prev) => (prev ? { ...prev, preview: derived } : prev));
+    });
   }
+
+  // Recompute duplicate/content detection whenever derived content identity changes.
+  useEffect(() => {
+    const p = previewState?.preview;
+    if (!p) {
+      setDuplicate(undefined);
+      return;
+    }
+    let alive = true;
+    void findDuplicateTextBook(owner, p.contentHash).then((dup) => {
+      if (!alive) return;
+      setDuplicate(dup);
+      if (!dup) setLinkVersion(false);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [owner, previewState?.preview.contentHash]);
 
   async function confirmImport() {
     const ps = previewState;
     if (!ps) return;
-    const p = ps.preview;
-    if (p.encodingUncertain && encoding === 'auto') {
+    const p0 = ps.preview;
+    if (p0.encodingUncertain && encoding === 'auto') {
       setImportError(t('编码无法可靠识别：请预览并手动选择正确的编码后再导入，禁止生成乱码书籍。', 'Encoding is uncertain: preview and choose the correct encoding manually before importing.'));
       return;
     }
+    const activeChapters = p0.chapters.filter((c) => !c.ignored);
+    if (!activeChapters.length) {
+      setImportError(t('所有章节均被忽略，没有可导入内容', 'All chapters are ignored; nothing to import'));
+      return;
+    }
+    const p = await recomputeImportDerived(p0, activeChapters);
     setSaving(true);
     setImportError('');
     try {
@@ -449,6 +498,11 @@ export function TextWorkspace({ t, owner }: { t: T; owner: string }) {
     setReaderWindow(segmentWindow(chapter.targetText, chapter.id, clamped, 2200));
     setEditMode(false);
     setEditNotice('');
+    setAlignPageOffset(0);
+    setAlignQuery('');
+    setAlignSearchOffset(0);
+    setTargetWinOffset(0);
+    setNativeWinOffset(0);
     if (save) {
       const position: ReadingPosition = { bookId: book.id, chapterIndex: index, charOffset: clamped, updatedAt: Date.now() };
       await saveReadingPosition(owner, position);
@@ -520,11 +574,20 @@ export function TextWorkspace({ t, owner }: { t: T; owner: string }) {
   }
 
   const targetWindowSentences = readerWindow?.result.sentences ?? [];
-  const nativeSentences = useMemo(() => {
-    if (!readerChapter?.nativeText) return [];
-    if (readerChapter.nativeText.length > 400000) return [];
-    return localBasicSegmenter.segment(readerChapter.nativeText, `${readerChapter.id}:native`).sentences;
-  }, [readerChapter]);
+  const alignTargetWindow = useMemo(
+    () =>
+      readerChapter
+        ? boundedSentenceWindow(readerChapter.targetText, `${readerChapter.id}:align-t`, targetWinOffset, 2200)
+        : { start: 0, end: 0, hasMore: false, sentences: [] },
+    [readerChapter, targetWinOffset],
+  );
+  const alignNativeWindow = useMemo(
+    () =>
+      readerChapter?.nativeText
+        ? boundedSentenceWindow(readerChapter.nativeText, `${readerChapter.id}:align-n`, nativeWinOffset, 2200)
+        : { start: 0, end: 0, hasMore: false, sentences: [] },
+    [readerChapter, nativeWinOffset],
+  );
 
   async function deleteBook(book: TextBookMeta) {
     if (!confirm(t(`删除本机文本《${book.title}》？章节与阅读位置将删除，无法恢复；请先导出备份。`, `Delete local text "${book.title}"? Chapters and reading position will be removed; export a backup first.`)))
@@ -560,11 +623,18 @@ export function TextWorkspace({ t, owner }: { t: T; owner: string }) {
       const parsed: unknown = JSON.parse(await file.text());
       const r = await importTextBackup(owner, parsed);
       if (!r.ok) {
-        setBackupError(errLabel(r.error.code, t));
+        setBackupError(errLabel(r.error.code, t) + (r.error.path ? ' · ' + r.error.path : ''));
         return;
       }
       await refreshLibrary();
-      setNotice(t('已从备份恢复本地文本（新记录保留原版本）', 'Local text restored from backup'));
+      setNotice(
+        r.legacyCompat
+          ? t(
+              '已从旧版备份恢复本地文本；来源完整性标记为“旧版本未验证”，不会伪造已丢失的原稿。',
+              'Legacy backup restored; source integrity marked "legacy unverified" and lost originals are not fabricated.',
+            )
+          : t('已从备份恢复本地文本（新记录保留原版本）', 'Local text restored from backup'),
+      );
     } catch {
       setBackupError(t('备份文件不是有效 JSON', 'Backup file is not valid JSON'));
     }
@@ -608,6 +678,9 @@ export function TextWorkspace({ t, owner }: { t: T; owner: string }) {
         </div>
         <p className="twNote" role="note">
           {t('纯文本阅读可用。音频尚未生成，不可播放；翻页与阅读不会增加有效收听时间。', 'Text reading available. Audio is not generated and not playable; reading does not add listening time.')}
+          {book.sourceIntegrity !== 'complete' && (
+            <strong> {t('来源完整性：旧版本未验证（可能仅保留清理后文本，不会伪造恢复已丢失原稿）。', 'Source integrity: legacy unverified (lost originals are not fabricated).')}</strong>
+          )}
         </p>
         {error && <p role="alert" className="twError">{error}</p>}
         <div className="twReaderToolbar">
@@ -729,99 +802,190 @@ export function TextWorkspace({ t, owner }: { t: T; owner: string }) {
                 </div>
               </div>
             )}
-            {hasNative && (
-              <div className="twAlignPanel">
-                <h4>
-                  {t('双语对齐', 'Bilingual alignment')} · {book.alignment} · {links.length}
-                </h4>
-                <p className="twMuted">
-                  {t(
-                    '按行/段结构得到的配对默认“待确认”，不代表可信语义对齐。可逐条确认、解除、合并、拆分或重新关联。',
-                    'Structural line/block pairing is pending by default and is not trusted semantic alignment. Confirm, unlink, merge, split or relink each item.',
-                  )}
-                </p>
-                <div className="twActions">
-                  <button onClick={() => void persistAlignments(confirmAlignmentLinks(links))}>{t('确认全部对齐', 'Confirm all')}</button>
-                </div>
-                <ul className="twAlignList">
-                  {links.slice(0, 100).map((l, idx) => (
-                    <li key={l.id}>
-                      <div>
-                        <b>
-                          {l.status} · {l.confidence}
-                        </b>
-                        <div>
-                          <small>T: {chapter.targetText.slice(l.targetStart, l.targetEnd).slice(0, 60)}</small>
-                          <br />
-                          <small>
-                            N:{' '}
-                            {l.nativeStart !== null && l.nativeEnd !== null && chapter.nativeText
-                              ? chapter.nativeText.slice(l.nativeStart, l.nativeEnd).slice(0, 60)
-                              : '—'}
-                          </small>
-                        </div>
-                      </div>
-                      <div className="twActions">
-                        <button onClick={() => void persistAlignments(confirmAlignmentLinks(links, l.id))}>{t('确认', 'Confirm')}</button>
-                        <button onClick={() => void persistAlignments(unlinkAlignment(links, l.id))}>{t('解除', 'Unlink')}</button>
-                        {idx + 1 < links.length && (
-                          <button onClick={() => void persistAlignments(mergeAlignmentLinks(links, l.id, links[idx + 1]!.id, chapter.id))}>
-                            {t('合并下一项', 'Merge next')}
-                          </button>
-                        )}
-                        <button
-                          onClick={() => {
-                            const mid = Math.floor((l.targetStart + l.targetEnd) / 2);
-                            if (mid > l.targetStart && mid < l.targetEnd)
-                              void persistAlignments(splitAlignmentLink(links, l.id, mid, chapter.id));
-                          }}
-                        >
-                          {t('拆分', 'Split')}
-                        </button>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-                {links.length > 100 && (
-                  <p className="twMuted">{t(`仅显示前 100 条（共 ${links.length} 条）；其余保持未改动。`, `Showing first 100 of ${links.length}; the rest are unchanged.`)}</p>
-                )}
-                {windowSentences.length > 0 && nativeSentences.length > 0 && (
+            {hasNative && (() => {
+              const page = alignmentPage(links, alignPageOffset, 20);
+              const search = alignQuery.trim()
+                ? searchAlignmentLinks(links, chapter.targetText, chapter.nativeText, alignQuery, {
+                    offset: alignSearchOffset,
+                    limit: 20,
+                  })
+                : undefined;
+              return (
+                <div className="twAlignPanel">
+                  <h4>
+                    {t('双语对齐', 'Bilingual alignment')} · {book.alignment} · {links.length}
+                  </h4>
+                  <p className="twMuted">
+                    {t(
+                      '按行/段结构得到的配对默认“待确认”，不代表可信语义对齐。可逐条确认、解除、合并、拆分或重新关联；长章对齐分页、检索并只读取局部句子窗口。',
+                      'Structural line/block pairing is pending by default and is not trusted semantic alignment. Confirm, unlink, merge, split or relink; long chapters paginate/search and load bounded sentence windows only.',
+                    )}
+                  </p>
+                  <div className="twActions">
+                    <button onClick={() => void persistAlignments(confirmAlignmentLinks(links))}>{t('确认全部对齐', 'Confirm all')}</button>
+                    <button disabled={!page.hasPrev} onClick={() => { setAlignPageOffset(Math.max(0, page.offset - page.limit)); setTargetWinOffset(links[Math.max(0, page.offset - page.limit)]?.targetStart ?? 0); const n = links[Math.max(0, page.offset - page.limit)]?.nativeStart; setNativeWinOffset(n ?? 0); }}>
+                      {t('上一页', 'Prev page')}
+                    </button>
+                    <span className="twMuted" aria-label="Alignment page info">
+                      {page.total ? `${page.offset + 1}–${Math.min(page.total, page.offset + page.limit)} / ${page.total}` : '0 / 0'}
+                    </span>
+                    <button disabled={!page.hasNext} onClick={() => { setAlignPageOffset(page.offset + page.limit); setTargetWinOffset(links[page.offset + page.limit]?.targetStart ?? 0); const n = links[page.offset + page.limit]?.nativeStart; setNativeWinOffset(n ?? 0); }}>
+                      {t('下一页', 'Next page')}
+                    </button>
+                  </div>
                   <div className="twRelink">
                     <label>
-                      {t('目标句', 'Target sentence')}
-                      <select aria-label="Relink target" value={selTarget} onChange={(e) => setSelTarget(Number(e.target.value))}>
-                        {windowSentences.slice(0, 80).map((s, i) => (
-                          <option key={s.id} value={i}>
-                            {i}: {s.text.slice(0, 40)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      {t('母语句', 'Native sentence')}
-                      <select aria-label="Relink native" value={selNative} onChange={(e) => setSelNative(Number(e.target.value))}>
-                        {nativeSentences.slice(0, 80).map((s, i) => (
-                          <option key={s.id} value={i}>
-                            {i}: {s.text.slice(0, 40)}
-                          </option>
-                        ))}
-                      </select>
+                      {t('按目标字符位置定位页', 'Locate page by target offset')}
+                      <input
+                        aria-label="Alignment locate offset"
+                        type="number"
+                        min={0}
+                        max={chapter.targetText.length}
+                        value={targetWinOffset}
+                        onChange={(e) => setTargetWinOffset(Math.max(0, Number(e.target.value) || 0))}
+                      />
                     </label>
                     <button
                       onClick={() => {
-                        const ts = windowSentences[Math.min(windowSentences.length - 1, selTarget)]!;
-                        const ns = nativeSentences[Math.min(nativeSentences.length - 1, selNative)]!;
-                        void persistAlignments(
-                          relinkAlignment(links, { start: ts.start, end: ts.end }, { start: ns.start, end: ns.end }, chapter.id),
-                        );
+                        const loc = alignmentPageForTargetOffset(links, targetWinOffset, page.limit);
+                        setAlignPageOffset(loc.pageOffset);
+                        const l = links[loc.linkIndex];
+                        if (l) {
+                          setTargetWinOffset(l.targetStart);
+                          setNativeWinOffset(l.nativeStart ?? 0);
+                        }
                       }}
                     >
-                      {t('重新关联所选', 'Relink selected')}
+                      {t('定位页', 'Locate page')}
                     </button>
+                    <label>
+                      {t('搜索对齐（目标/母语）', 'Search alignment (target/native)')}
+                      <input aria-label="Alignment search" value={alignQuery} onChange={(e) => { setAlignQuery(e.target.value); setAlignSearchOffset(0); }} placeholder={t('输入关键词', 'keyword')} />
+                    </label>
                   </div>
-                )}
-              </div>
-            )}
+                  {search && (
+                    <div className="twSearchResults">
+                      <small>
+                        {t('搜索结果：', 'Matches: ')} {search.total}
+                      </small>
+                      {search.hits.map((hit) => (
+                        <button
+                          key={hit.linkId}
+                          onClick={() => {
+                            const loc = alignmentPageForTargetOffset(links, links[hit.index]!.targetStart, page.limit);
+                            setAlignPageOffset(loc.pageOffset);
+                            setTargetWinOffset(links[hit.index]!.targetStart);
+                            setNativeWinOffset(links[hit.index]!.nativeStart ?? 0);
+                            setSelTarget(0);
+                            setSelNative(0);
+                          }}
+                        >
+                          #{hit.index + 1} T: {hit.targetSnippet.slice(0, 24)} · N: {hit.nativeSnippet.slice(0, 24)}
+                        </button>
+                      ))}
+                      <div className="twActions">
+                        <button disabled={search.offset <= 0} onClick={() => setAlignSearchOffset(Math.max(0, search.offset - search.limit))}>{t('上一组结果', 'Prev matches')}</button>
+                        <button disabled={!search.hasMore} onClick={() => setAlignSearchOffset(search.offset + search.limit)}>{t('下一组结果', 'Next matches')}</button>
+                      </div>
+                    </div>
+                  )}
+                  <ul className="twAlignList">
+                    {page.items.map(({ link: l, index: idx }) => (
+                      <li key={l.id} data-alignment-index={idx}>
+                        <div>
+                          <b>
+                            #{idx + 1} · {l.status} · {l.confidence}
+                          </b>
+                          <div>
+                            <small>T: {chapter.targetText.slice(l.targetStart, l.targetEnd).slice(0, 60)}</small>
+                            <br />
+                            <small>
+                              N:{' '}
+                              {l.nativeStart !== null && l.nativeEnd !== null && chapter.nativeText
+                                ? chapter.nativeText.slice(l.nativeStart, l.nativeEnd).slice(0, 60)
+                                : '—'}
+                            </small>
+                          </div>
+                        </div>
+                        <div className="twActions">
+                          <button onClick={() => void persistAlignments(confirmAlignmentLinks(links, l.id))}>{t('确认', 'Confirm')}</button>
+                          <button onClick={() => void persistAlignments(unlinkAlignment(links, l.id))}>{t('解除', 'Unlink')}</button>
+                          {idx + 1 < links.length && (
+                            <button onClick={() => void persistAlignments(mergeAlignmentLinks(links, l.id, links[idx + 1]!.id, chapter.id))}>
+                              {t('合并下一项', 'Merge next')}
+                            </button>
+                          )}
+                          <button
+                            onClick={() => {
+                              const mid = Math.floor((l.targetStart + l.targetEnd) / 2);
+                              if (mid > l.targetStart && mid < l.targetEnd)
+                                void persistAlignments(splitAlignmentLink(links, l.id, mid, chapter.id));
+                            }}
+                          >
+                            {t('拆分', 'Split')}
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                  {alignTargetWindow.sentences.length > 0 && alignNativeWindow.sentences.length > 0 && (
+                    <div className="twRelink">
+                      <div className="twActions">
+                        <button disabled={alignTargetWindow.start <= 0} onClick={() => { setTargetWinOffset(Math.max(0, alignTargetWindow.start - 2200)); setSelTarget(0); }}>
+                          {t('目标句窗口前移', 'Target window prev')}
+                        </button>
+                        <small>
+                          T {alignTargetWindow.start}–{alignTargetWindow.end} / {chapter.targetText.length}
+                        </small>
+                        <button disabled={!alignTargetWindow.hasMore} onClick={() => { setTargetWinOffset(alignTargetWindow.end); setSelTarget(0); }}>
+                          {t('目标句窗口后移', 'Target window next')}
+                        </button>
+                        <button disabled={alignNativeWindow.start <= 0} onClick={() => { setNativeWinOffset(Math.max(0, alignNativeWindow.start - 2200)); setSelNative(0); }}>
+                          {t('母语句窗口前移', 'Native window prev')}
+                        </button>
+                        <small>
+                          N {alignNativeWindow.start}–{alignNativeWindow.end} / {chapter.nativeText?.length ?? 0}
+                        </small>
+                        <button disabled={!alignNativeWindow.hasMore} onClick={() => { setNativeWinOffset(alignNativeWindow.end); setSelNative(0); }}>
+                          {t('母语句窗口后移', 'Native window next')}
+                        </button>
+                      </div>
+                      <label>
+                        {t('目标句', 'Target sentence')}
+                        <select aria-label="Relink target" value={selTarget} onChange={(e) => setSelTarget(Number(e.target.value))}>
+                          {alignTargetWindow.sentences.slice(0, 80).map((s, i) => (
+                            <option key={s.id} value={i}>
+                              {i}: {s.text.slice(0, 40)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        {t('母语句', 'Native sentence')}
+                        <select aria-label="Relink native" value={selNative} onChange={(e) => setSelNative(Number(e.target.value))}>
+                          {alignNativeWindow.sentences.slice(0, 80).map((s, i) => (
+                            <option key={s.id} value={i}>
+                              {i}: {s.text.slice(0, 40)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <button
+                        onClick={() => {
+                          const ts = alignTargetWindow.sentences[Math.min(alignTargetWindow.sentences.length - 1, selTarget)]!;
+                          const ns = alignNativeWindow.sentences[Math.min(alignNativeWindow.sentences.length - 1, selNative)]!;
+                          void persistAlignments(
+                            relinkAlignment(links, { start: ts.start, end: ts.end }, { start: ns.start, end: ns.end }, chapter.id),
+                          );
+                        }}
+                      >
+                        {t('重新关联所选', 'Relink selected')}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         )}
       </section>
@@ -1117,7 +1281,14 @@ export function TextWorkspace({ t, owner }: { t: T; owner: string }) {
                 {t('编码：', 'Encoding: ')} {preview.encoding} ({preview.encodingConfidence})
               </span>
               <span>
-                {t('章节：', 'Chapters: ')} {preview.chapters.length}
+                {t('章节：', 'Chapters: ')} {preview.chapters.filter((c) => !c.ignored).length}
+                {preview.chapters.some((c) => c.ignored) ? ` (${t('忽略', 'ignored')} ${preview.chapters.filter((c) => c.ignored).length})` : ''}
+              </span>
+              <span>
+                {t('对齐：', 'Alignment: ')} {preview.alignment}
+              </span>
+              <span>
+                {t('来源完整性：', 'Source integrity: ')} {preview.sourceIntegrity === 'complete' ? t('完整（原始来源已保留）', 'complete (original source preserved)') : t('旧版本未验证', 'legacy unverified')}
               </span>
               <span>
                 {t('目标字符：', 'Target chars: ')} {preview.targetChars}
@@ -1185,66 +1356,110 @@ export function TextWorkspace({ t, owner }: { t: T; owner: string }) {
                     <button
                       disabled={i === 0}
                       aria-label={`Move chapter up ${i + 1}`}
-                      onClick={() => {
-                        const next = [...preview.chapters];
-                        [next[i - 1], next[i]] = [next[i]!, next[i - 1]!];
-                        updatePreviewChapters(next.map((x, j) => ({ ...x, id: `ch-${j + 1}` })));
-                      }}
+                      onClick={() => updatePreviewChapters(reorderChapters(preview.chapters, i, i - 1))}
                     >
                       ↑
                     </button>
                     <button
                       disabled={i === preview.chapters.length - 1}
                       aria-label={`Move chapter down ${i + 1}`}
-                      onClick={() => {
-                        const next = [...preview.chapters];
-                        [next[i + 1], next[i]] = [next[i]!, next[i + 1]!];
-                        updatePreviewChapters(next.map((x, j) => ({ ...x, id: `ch-${j + 1}` })));
-                      }}
+                      onClick={() => updatePreviewChapters(reorderChapters(preview.chapters, i, i + 1))}
                     >
                       ↓
                     </button>
-                    <button
-                      aria-label={`Split chapter ${i + 1}`}
-                      disabled={c.text.length < 2}
-                      onClick={() => {
-                        const mid = Math.floor(c.text.length / 2);
-                        const left = { ...c, text: c.text.slice(0, mid), originalText: c.originalText.slice(0, mid) };
-                        const right = { ...c, id: 'ch-split', title: `${c.title} (2)`, text: c.text.slice(mid), originalText: c.originalText.slice(mid) };
-                        const next = preview.chapters.map((x, j) => (j === i ? left : x));
-                        next.splice(i + 1, 0, right);
-                        updatePreviewChapters(next.map((x, j) => ({ ...x, id: `ch-${j + 1}` })));
-                      }}
-                    >
-                      {t('拆分', 'Split')}
-                    </button>
+                    {!c.ignored && (
+                      <>
+                        <label className="twInlineCheck">
+                          {t('拆分目标位置', 'Split target')}
+                          <input
+                            aria-label={`Split target ${i + 1}`}
+                            type="number"
+                            min={1}
+                            max={Math.max(1, c.text.length - 1)}
+                            style={{ width: 82 }}
+                            value={splitTargets[i] ?? ''}
+                            placeholder={String(Math.floor(c.text.length / 2))}
+                            onChange={(e) => setSplitTargets({ ...splitTargets, [i]: e.target.value })}
+                          />
+                        </label>
+                        {c.nativeText !== undefined && (
+                          <label className="twInlineCheck">
+                            {t('母语切点', 'Native cut')}
+                            <input
+                              aria-label={`Split native ${i + 1}`}
+                              type="number"
+                              min={1}
+                              max={Math.max(1, c.nativeText.length - 1)}
+                              style={{ width: 82 }}
+                              value={splitNatives[i] ?? ''}
+                              placeholder={t('需可信对齐或手填', 'trusted or manual')}
+                              onChange={(e) => setSplitNatives({ ...splitNatives, [i]: e.target.value })}
+                            />
+                          </label>
+                        )}
+                        <button
+                          aria-label={`Split chapter ${i + 1}`}
+                          disabled={c.text.length < 2}
+                          onClick={() => {
+                            const rawCut = splitTargets[i];
+                            const cut = rawCut !== undefined && rawCut !== '' ? Math.floor(Number(rawCut)) : Math.floor(c.text.length / 2);
+                            const rawNative = splitNatives[i];
+                            const nativeCut = rawNative !== undefined && rawNative !== '' ? Math.floor(Number(rawNative)) : undefined;
+                            const res = splitChapterOperation(preview.chapters, i, cut, nativeCut !== undefined ? { nativeCut } : {});
+                            if (!res.ok) {
+                              setImportError(
+                                res.error.code === 'BILINGUAL_SPLIT_REQUIRES_NATIVE_CUT'
+                                  ? t('该双语切点没有可信对齐边界：请人工填写母语切点后再拆分，避免丢失或重复母语内容。', 'No trusted alignment boundary at this cut: enter a manual native cut to split without losing or duplicating native text.')
+                                  : res.error.code === 'ALIGNMENT_CROSSES_SPLIT'
+                                    ? t('对齐范围跨越拆分点：请调整切点或填写母语切点（跨越对齐将转为待重新关联）。', 'An alignment crosses the split: adjust the cut or provide a native cut (crossing links become pending relink).')
+                                    : res.error.code,
+                              );
+                              return;
+                            }
+                            setImportError('');
+                            setSplitTargets({});
+                            setSplitNatives({});
+                            updatePreviewChapters(res.chapters);
+                            if (res.pendingRelink)
+                              setNotice(t('拆分完成；跨越切点的对齐已移除，需要重新关联，其余确认结果保留。', 'Split applied; crossed alignments were removed for relinking while unaffected confirmations remain.'));
+                          }}
+                        >
+                          {t('拆分', 'Split')}
+                        </button>
+                      </>
+                    )}
                     <button
                       aria-label={`Merge chapter ${i + 1}`}
                       disabled={i === preview.chapters.length - 1}
                       onClick={() => {
-                        const a = c;
-                        const b = preview.chapters[i + 1]!;
-                        const merged = {
-                          ...a,
-                          text: a.text + (a.text.endsWith('\n') ? '' : '\n') + b.text,
-                          originalText: a.originalText + (a.originalText.endsWith('\n') ? '' : '\n') + b.originalText,
-                        };
-                        const next = preview.chapters.map((x, j) => (j === i ? merged : x));
-                        next.splice(i + 1, 1);
-                        updatePreviewChapters(next.map((x, j) => ({ ...x, id: `ch-${j + 1}` })));
+                        const res = mergeChaptersOperation(preview.chapters, i);
+                        if (!res.ok) {
+                          setImportError(
+                            res.error.code === 'BILINGUAL_NATIVE_MISMATCH'
+                              ? t('双语与单语章节不能直接合并，请先统一母语内容。', 'Bilingual and single-language chapters cannot be merged directly.')
+                              : res.error.code,
+                          );
+                          return;
+                        }
+                        setImportError('');
+                        updatePreviewChapters(res.chapters);
                       }}
                     >
                       {t('合并下一章', 'Merge next')}
                     </button>
                     <button
                       aria-label={`Ignore chapter ${i + 1}`}
-                      onClick={() => updatePreviewChapters(preview.chapters.map((x, j) => (j === i ? { ...x, ignored: !x.ignored } : x)))}
+                      onClick={() => updatePreviewChapters(ignoreChapter(preview.chapters, i, !c.ignored))}
                     >
                       {c.ignored ? t('取消忽略', 'Unignore') : t('忽略', 'Ignore')}
                     </button>
                     <button
                       aria-label={`Restore chapter ${i + 1}`}
-                      onClick={() => updatePreviewChapters(preview.chapters.map((x, j) => (j === i ? { ...x, text: x.originalText } : x)))}
+                      onClick={() => {
+                        const restored = restoreOriginalChapter(preview.chapters, i);
+                        setImportError('');
+                        updatePreviewChapters(restored);
+                      }}
                     >
                       {t('恢复原始文本', 'Restore original')}
                     </button>
@@ -1289,6 +1504,7 @@ export function TextWorkspace({ t, owner }: { t: T; owner: string }) {
           <button className="twPrimary" onClick={() => { setNotice(''); setImportError(''); setPreviewState(undefined); setView('import'); }}>
             + {t('导入书籍', 'Import book')}
           </button>
+          <a className="twLinkButton" href="#audio">{t('导入音频', 'Import audio')}</a>
           <label className="twLinkButton">
             {t('导入备份', 'Import backup')}
             <input
@@ -1354,6 +1570,9 @@ export function TextWorkspace({ t, owner }: { t: T; owner: string }) {
                         {book.alignment === 'confirmed' ? t('已确认', 'confirmed') : book.alignment === 'partial' ? t('部分/待确认', 'partial/pending') : t('待确认', 'pending')}
                       </span>
                     ) : null}
+                    <span className={`twBadge ${book.sourceIntegrity === 'complete' ? 'ok' : 'warn'}`}>
+                      {book.sourceIntegrity === 'complete' ? t('来源完整', 'source preserved') : t('来源旧版未验证', 'legacy source unverified')}
+                    </span>
                   </div>
                   <small className="twCap">{capabilityLabel(book, t)}</small>
                   <small>

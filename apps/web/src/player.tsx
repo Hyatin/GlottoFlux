@@ -4,6 +4,7 @@ import { Cover, Favorite, Navigation, Theme, Reader, Glyph, useView, sentences, 
 import { PrivateShelf } from './private.tsx';
 import { ServiceCenter } from './services.tsx';
 import { TextWorkspace } from './text-workspace.tsx';
+import { AudioWorkspace } from './audio-workspace.tsx';
 import { flatten, toTree } from './tree.ts';
 import { selected, privateKey } from './private.tsx';
 import { PublicDemoSource, LocalPrivateSource } from './content.ts';
@@ -999,7 +1000,7 @@ function App() {
       )}{' '}
     </header>
   );
-  if ((page === 'services' || page === 'texts') && (!ctrl || !book || !lib)) {
+  if ((page === 'services' || page === 'texts' || page === 'audio') && (!ctrl || !book || !lib)) {
     // Local configuration/import UI remains usable even when another tab owns playback
     // (READ_ONLY) and never rebuilds or takes over the playback host.
     return (
@@ -1016,8 +1017,17 @@ function App() {
                     await ctrl.pause();
                 }}
               />
-            ) : (
+            ) : page === 'texts' ? (
               <TextWorkspace t={t} owner={account} />
+            ) : (
+              <AudioWorkspace
+                t={t}
+                owner={account}
+                pausePlayback={async () => {
+                  if (ctrl && (ctrl.reviewing || ['playing', 'gap'].includes(ctrl.state.cp.status)))
+                    await ctrl.pause();
+                }}
+              />
             )}
           </div>
         </main>
@@ -1253,6 +1263,16 @@ function App() {
             />
           )}
           {page === 'texts' && <TextWorkspace t={t} owner={account} />}
+          {page === 'audio' && (
+            <AudioWorkspace
+              t={t}
+              owner={account}
+              pausePlayback={async () => {
+                if (ctrl && (ctrl.reviewing || ['playing', 'gap'].includes(ctrl.state.cp.status)))
+                  await ctrl.pause();
+              }}
+            />
+          )}
           {page === 'home' && (
             <section className="landing">
               <h1>{t('听见故事', 'Listen in')}</h1>
@@ -1291,6 +1311,10 @@ function App() {
                 <a href="#texts">
                   <Glyph k="texts" />
                   {t('导入文本小说', 'Import text novels')}
+                </a>
+                <a href="#audio">
+                  <Glyph k="audio" />
+                  {t('导入原声音频', 'Import original audio')}
                 </a>
               </div>
             </section>
@@ -1335,6 +1359,10 @@ function App() {
               <p>
                 <a href="#texts">
                   {t('导入/阅读本地文本小说（TXT/EPUB，无需联网或 AI）', 'Import/read local text novels (TXT/EPUB, no network/AI)')}
+                </a>
+                {' · '}
+                <a href="#audio">
+                  {t('导入/收听本地原声音频（MP3/WAV/FLAC/M4A 等）', 'Import/listen local original audio (MP3/WAV/FLAC/M4A etc.)')}
                 </a>
               </p>
             </section>
