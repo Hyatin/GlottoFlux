@@ -10,3 +10,4 @@ export * from './profiles.ts';
 export * from './processing.ts';
 export * from './governance.ts';
 export * from './timeline.ts';
+export * from './service-center.ts';

@@ -59,7 +59,15 @@ export type AiServiceProfile = Readonly<{
   cost: ServiceCost;
   limits: Readonly<{ maxInputBytes?: number; ratePerMinute?: number; concurrency?: number }>;
   endpointHost?: string;
+  /** Full custom endpoint (https, or http only for loopback); no credentials in URL. */
+  endpointUrl?: string;
   licenseRef: Id;
+  enabled?: boolean;
+  selectedModelId?: Id;
+  timeoutMs?: number;
+  maxRetries?: number;
+  customPrompt?: string;
+  customParams?: Readonly<Record<string, string | number | boolean>>;
 }>;
 
 export type ProcessingOutput =
@@ -120,7 +128,9 @@ function aiServiceProfile(x: unknown): void {
   const p = 'serviceProfile',
     o = rec(x, p, [
       'schemaVersion', 'id', 'version', 'revision', 'providerId', 'instanceName', 'connection',
-      'capabilities', 'models', 'languages', 'credentialRef', 'cost', 'limits', 'endpointHost', 'licenseRef',
+      'capabilities', 'models', 'languages', 'credentialRef', 'cost', 'limits', 'endpointHost',
+      'endpointUrl', 'licenseRef', 'enabled', 'selectedModelId', 'timeoutMs', 'maxRetries',
+      'customPrompt', 'customParams',
     ]);
   schemaOne(o.schemaVersion, p + '.schemaVersion');
   id(o.id, p + '.id');
@@ -137,6 +147,7 @@ function aiServiceProfile(x: unknown): void {
   const caps = list(o.capabilities, p + '.capabilities', 32).map((v, i) => capability(v, p + '.capabilities.' + i));
   if (!caps.length) fail('EMPTY_CAPABILITIES', p + '.capabilities');
   unique(caps, p + '.capabilities');
+  const modelIds: string[] = [];
   const models = list(o.models, p + '.models', 64).map((m, i) => {
     const q = p + '.models.' + i,
       mo = rec(m, q, ['id', 'version', 'capabilities', 'languages']);
@@ -150,15 +161,74 @@ function aiServiceProfile(x: unknown): void {
     for (const c of mc) if (!caps.includes(c)) fail('MODEL_CAPABILITY_OUTSIDE_SERVICE', q + '.capabilities');
     if (Object.hasOwn(mo, 'languages'))
       list(mo.languages, q + '.languages', 256).forEach((v, j) => lang(v, q + '.languages.' + j));
+    modelIds.push(mo.id as string);
     return mo.id as string;
   });
   unique(models, p + '.models');
+  opt(o, 'enabled', bool, p);
+  if (Object.hasOwn(o, 'selectedModelId')) {
+    const selected = id(o.selectedModelId, p + '.selectedModelId');
+    if (!modelIds.includes(selected)) fail('UNKNOWN_MODEL', p + '.selectedModelId');
+  }
+  opt(o, 'timeoutMs', (v, q) => int(v, q, 1000, 120_000), p);
+  opt(o, 'maxRetries', (v, q) => int(v, q, 0, 5), p);
+  if (Object.hasOwn(o, 'customPrompt')) {
+    const text = o.customPrompt;
+    if (
+      typeof text !== 'string' ||
+      text.length > 4000 ||
+      /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(text)
+    )
+      fail('INVALID_CUSTOM_PROMPT', p + '.customPrompt');
+  }
+  if (Object.hasOwn(o, 'customParams')) {
+    const params = rec(o.customParams, p + '.customParams');
+    const keys = Object.keys(params);
+    if (keys.length > 16) fail('TOO_MANY_CUSTOM_PARAMS', p + '.customParams');
+    for (const k of keys) {
+      if (!/^[a-zA-Z0-9_.-]{1,64}$/.test(k)) fail('INVALID_CUSTOM_PARAM_KEY', p + '.customParams.' + k);
+      const val = params[k];
+      if (
+        !(
+          typeof val === 'boolean' ||
+          (typeof val === 'string' && val.length <= 1000) ||
+          (typeof val === 'number' && Number.isFinite(val))
+        )
+      )
+        fail('INVALID_CUSTOM_PARAM_VALUE', p + '.customParams.' + k);
+    }
+  }
   list(o.languages, p + '.languages', 256).forEach((v, i) => lang(v, p + '.languages.' + i));
   opt(o, 'credentialRef', id, p);
   if (Object.hasOwn(o, 'endpointHost')) {
     const host = id(o.endpointHost, p + '.endpointHost');
     if (!/^(?=.{1,253}$)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/i.test(host))
       fail('INVALID_ENDPOINT_HOST', p + '.endpointHost');
+  }
+  if (Object.hasOwn(o, 'endpointUrl')) {
+    if (typeof o.endpointUrl !== 'string' || !o.endpointUrl.trim() || o.endpointUrl.length > 512)
+      fail('INVALID_ENDPOINT_URL', p + '.endpointUrl');
+    let parsed: URL;
+    try {
+      parsed = new URL(o.endpointUrl);
+    } catch {
+      fail('INVALID_ENDPOINT_URL', p + '.endpointUrl');
+    }
+    const loopback =
+      parsed.hostname === 'localhost' ||
+      parsed.hostname === '127.0.0.1' ||
+      parsed.hostname === '[::1]';
+    if (
+      !(parsed.protocol === 'https:' || (parsed.protocol === 'http:' && loopback)) ||
+      parsed.username ||
+      parsed.password ||
+      parsed.search ||
+      parsed.hash ||
+      !parsed.hostname
+    )
+      fail('INVALID_ENDPOINT_URL', p + '.endpointUrl');
+    if (Object.hasOwn(o, 'endpointHost') && o.endpointHost !== parsed.hostname)
+      fail('ENDPOINT_HOST_MISMATCH', p + '.endpointUrl');
   }
   id(o.licenseRef, p + '.licenseRef');
   const cost = rec(o.cost, p + '.cost', ['kind', 'currency', 'unit', 'unitPriceMinor', 'freeQuota']);
