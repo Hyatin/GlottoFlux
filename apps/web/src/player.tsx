@@ -909,7 +909,7 @@ function App() {
           <span>
             <img width="36" src="./flux.svg" alt="" />
           </span>
-          GlottoFlux <small>语漾</small>
+          GlottoFlux <small>语样</small>
         </a>
         <div className="tools">
           <Theme t={t} />
@@ -1802,6 +1802,13 @@ function App() {
                 <pre tabIndex={0}>{ctrl.diagnostics()}</pre>
               </section>
             )}
+            <h2>{t('关于语样', 'About GlottoFlux')}</h2>
+            <p>
+              {t(
+                'GlottoFlux · 语样，早期中文名为「语漾」。逐句精听或整章连听，随时切换，接着上次的故事听。',
+                'GlottoFlux · 语样 (formerly 语漾). Switch between sentence practice and full chapters without losing your place.',
+              )}
+            </p>
           </section>{' '}
         </div>
         <Editor key={c.journeyId} ctrl={ctrl} t={t} jump={(a) => jump(a, a <= f)} />

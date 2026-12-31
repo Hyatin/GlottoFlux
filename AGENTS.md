@@ -1,4 +1,6 @@
-# GlottoFlux · 语漾 — repository instructions
+# GlottoFlux · 语样 — repository instructions
+
+中文品牌统一为「语样」（繁体「語樣」）。早期名称「语漾」保留在项目介绍和历史记录中。英文名、技术标识和用户数据键保持不变。
 
 > [I-D-R.1 最高架构原则](docs/ARCHITECTURE_PRINCIPLES.md) 优先于旧版。例外须新 ADR 和所有者确认。
 

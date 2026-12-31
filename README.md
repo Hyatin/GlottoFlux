@@ -1,4 +1,8 @@
-# GlottoFlux · 语漾
+# GlottoFlux · 语样
+
+GlottoFlux 的早期中文名为「语漾」，现名「语样」。你可以用同一本书逐句精听、分段复习，也可以整章连听。切换收听方式时，故事进度始终接续。
+
+GlottoFlux’s Chinese name is 语样 (formerly 语漾). Switch between sentence practice and continuous listening without losing your place.
 
 > [I-D-R.1 最高架构原则](docs/ARCHITECTURE_PRINCIPLES.md) 优先于旧版。例外须新 ADR 和所有者确认。
 
