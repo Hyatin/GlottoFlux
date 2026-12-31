@@ -1,0 +1,282 @@
+/**
+ * Phase II progressive processing contracts: versioned windows, chapter availability,
+ * artifacts with dependency fingerprints and reuse keys independent of playback settings.
+ */
+import type { Digest, Id, Range, Role } from './model.ts';
+import type { Result } from './ports.ts';
+import { fail, rec, list, id, int, one, bool, lang, opt, unique, parse, range, schemaOne } from './guards.ts';
+import type { SourceInputRef, SourceLineage } from './sources.ts';
+
+export type ProcessingStage =
+  | 'import'
+  | 'vad'
+  | 'asr'
+  | 'segmentation'
+  | 'alignment'
+  | 'translation'
+  | 'auxiliary'
+  | 'synthesis'
+  | 'proofreading';
+export type StageStatus = 'pending' | 'running' | 'done' | 'failed' | 'cancelled' | 'paused';
+export type StageProgress = Readonly<{
+  stage: ProcessingStage;
+  status: StageStatus;
+  doneUnits: number;
+  totalUnits: number;
+  failure?: Id;
+}>;
+export type ProcessingWindowState =
+  | 'queued'
+  | 'running'
+  | 'paused'
+  | 'cancelled'
+  | 'partial'
+  | 'complete'
+  | 'failed';
+export type ProcessingWindow = Readonly<{
+  schemaVersion: 1;
+  id: Id;
+  version: Id;
+  contentVersionId: Id;
+  chapterId: Id;
+  range: Range;
+  inputRefs: readonly SourceInputRef[];
+  processingProfile: Readonly<{ id: Id; version: Id }>;
+  stages: readonly StageProgress[];
+  state: ProcessingWindowState;
+  completedRanges: readonly Range[];
+  resumeToken?: Id;
+  failureReason?: Id;
+}>;
+
+export type ChapterAvailability = Readonly<{
+  originalAudioPlayable: boolean;
+  transcriptReady: boolean;
+  alignmentTrusted: boolean;
+  translationReadable: boolean;
+  speechPlayable: boolean;
+  failureReason?: Id;
+}>;
+
+export type ArtifactKind = 'transcript' | 'translation' | 'auxiliary' | 'speech' | 'alignment';
+export type ProcessingArtifactRef = Readonly<{ artifactId: Id; artifactVersion: Id; fingerprint: string }>;
+export type ProcessingArtifact = Readonly<{
+  id: Id;
+  version: Id;
+  kind: ArtifactKind;
+  contentVersionId: Id;
+  range: Range;
+  language?: string;
+  role?: Role;
+  sourceRefs: readonly SourceInputRef[];
+  dependencies: readonly ProcessingArtifactRef[];
+  serviceProfile?: Readonly<{ id: Id; version: Id }>;
+  processingProfile: Readonly<{ id: Id; version: Id }>;
+  processorRef: Id;
+  paramsVersion: Id;
+  promptRef?: Id;
+  glossaryRef?: Id;
+  voiceRef?: Id;
+  modelRef?: Id;
+  fingerprint: string;
+  state: 'ready' | 'stale';
+  lineage: SourceLineage;
+  manualEdit?: boolean;
+}>;
+
+/** Reuse key inputs. Playback rate/grain/repetition/theme/device are deliberately absent. */
+export type ReuseKeyInput = Readonly<{
+  kind: ArtifactKind;
+  inputs: readonly Readonly<{ ref: Id; version: Id; digest?: Digest; range?: Range }>[];
+  range: Range;
+  languagePair?: Readonly<{ source: string; target: string }>;
+  targetLanguage?: string;
+  role?: Role;
+  contextRefs?: readonly Id[];
+  algorithm: Id;
+  processorRef: Id;
+  paramsVersion: Id;
+  promptRef?: Id;
+  glossaryRef?: Id;
+  voiceRef?: Id;
+  modelRef?: Id;
+  processingProfile?: Readonly<{ id: Id; version: Id }>;
+  serviceProfile?: Readonly<{ id: Id; version: Id }>;
+}>;
+
+const STAGES: readonly ProcessingStage[] = [
+  'import', 'vad', 'asr', 'segmentation', 'alignment', 'translation', 'auxiliary', 'synthesis', 'proofreading',
+];
+const WINDOW_STATES: readonly ProcessingWindowState[] = [
+  'queued', 'running', 'paused', 'cancelled', 'partial', 'complete', 'failed',
+];
+const ARTIFACT_KINDS: readonly ArtifactKind[] = ['transcript', 'translation', 'auxiliary', 'speech', 'alignment'];
+const ROLES: readonly Role[] = ['target_full', 'native_full', 'native_support'];
+
+function sourceInputRef(x: unknown, p: string): SourceInputRef {
+  const o = rec(x, p, ['assetId', 'assetVersion', 'digest']);
+  id(o.assetId, p + '.assetId');
+  id(o.assetVersion, p + '.assetVersion');
+  opt(o, 'digest', (v, q) => {
+    if (typeof v !== 'string' || !/^sha256:[0-9a-f]{64}$/.test(v)) fail('INVALID_DIGEST', q);
+    return v;
+  }, p);
+  return o as SourceInputRef;
+}
+function profileRef(x: unknown, p: string): { id: Id; version: Id } {
+  const o = rec(x, p, ['id', 'version']);
+  id(o.id, p + '.id');
+  id(o.version, p + '.version');
+  return o as { id: Id; version: Id };
+}
+function rangeWithin(x: unknown, p: string, version: string, start: number, end: number): void {
+  const r = range(x, p);
+  if (r.contentVersionId !== version || r.start < start || r.end > end)
+    fail('RANGE_VERSION_OR_BOUNDS', p);
+}
+
+export function validateProcessingWindow(x: unknown): Result<ProcessingWindow> {
+  return parse(x, (v) => {
+    const p = 'processingWindow',
+      o = rec(v, p, [
+        'schemaVersion', 'id', 'version', 'contentVersionId', 'chapterId', 'range', 'inputRefs',
+        'processingProfile', 'stages', 'state', 'completedRanges', 'resumeToken', 'failureReason',
+      ]);
+    schemaOne(o.schemaVersion, p + '.schemaVersion');
+    id(o.id, p + '.id');
+    id(o.version, p + '.version');
+    const cv = id(o.contentVersionId, p + '.contentVersionId');
+    id(o.chapterId, p + '.chapterId');
+    const r = range(o.range, p + '.range');
+    if (r.contentVersionId !== cv) fail('RANGE_VERSION_OR_BOUNDS', p + '.range');
+    const inputs = list(o.inputRefs, p + '.inputRefs', 64).map((x, i) =>
+      sourceInputRef(x, p + '.inputRefs.' + i),
+    );
+    if (!inputs.length) fail('EMPTY_INPUTS', p + '.inputRefs');
+    unique(inputs.map((i) => i.assetId + '@' + i.assetVersion), p + '.inputRefs');
+    profileRef(o.processingProfile, p + '.processingProfile');
+    const stages = list(o.stages, p + '.stages', STAGES.length).map((s, i) => {
+      const q = p + '.stages.' + i,
+        so = rec(s, q, ['stage', 'status', 'doneUnits', 'totalUnits', 'failure']);
+      one(so.stage, STAGES, q + '.stage');
+      const status = one(so.status, ['pending', 'running', 'done', 'failed', 'cancelled', 'paused'], q + '.status');
+      const total = int(so.totalUnits, q + '.totalUnits', 1);
+      const done = int(so.doneUnits, q + '.doneUnits', 0, total);
+      if (status === 'done' && done !== total) fail('INCOMPLETE_STAGE_UNITS', q + '.doneUnits');
+      if (status === 'pending' && done !== 0) fail('PENDING_STAGE_HAS_PROGRESS', q + '.doneUnits');
+      if (status === 'failed') {
+        if (!Object.hasOwn(so, 'failure')) fail('MISSING_STAGE_FAILURE', q + '.failure');
+        id(so.failure, q + '.failure');
+      } else if (Object.hasOwn(so, 'failure')) fail('UNEXPECTED_STAGE_FAILURE', q + '.failure');
+      return { stage: so.stage, status } as StageProgress;
+    });
+    if (!stages.length) fail('EMPTY_SEQUENCE', p + '.stages');
+    unique(stages.map((s) => s.stage), p + '.stages');
+    const state = one(o.state, WINDOW_STATES, p + '.state');
+    if (state === 'queued' && stages.some((s) => s.status !== 'pending')) fail('INVALID_WINDOW_STATE', p + '.state');
+    if (state === 'running' && stages.some((s) => s.status === 'cancelled' || s.status === 'failed'))
+      fail('INVALID_WINDOW_STATE', p + '.state');
+    if (state === 'running' && !stages.some((s) => s.status === 'running')) fail('INVALID_WINDOW_STATE', p + '.state');
+    if (state === 'paused' && stages.some((s) => s.status === 'running')) fail('INVALID_WINDOW_STATE', p + '.state');
+    if (state === 'complete' && stages.some((s) => s.status !== 'done')) fail('INVALID_WINDOW_STATE', p + '.state');
+    if (state === 'partial' && !(stages.some((s) => s.status === 'done') && stages.some((s) => s.status !== 'done')))
+      fail('INVALID_WINDOW_STATE', p + '.state');
+    if (state === 'failed' && !(Object.hasOwn(o, 'failureReason') || stages.some((s) => s.status === 'failed')))
+      fail('MISSING_FAILURE_REASON', p + '.failureReason');
+    opt(o, 'resumeToken', id, p);
+    opt(o, 'failureReason', id, p);
+    const completed = list(o.completedRanges, p + '.completedRanges', 100_000).map((c, i) =>
+      (rangeWithin(c, p + '.completedRanges.' + i, cv, r.start, r.end), c),
+    );
+    let lastEnd = r.start;
+    for (const c of [...completed].sort((a, b) => (a as Range).start - (b as Range).start)) {
+      const rr = c as Range;
+      if (rr.start < lastEnd) fail('OVERLAPPING_COMPLETED_RANGE', p + '.completedRanges');
+      lastEnd = rr.end;
+    }
+  });
+}
+
+export function validateProcessingArtifact(x: unknown): Result<ProcessingArtifact> {
+  return parse(x, (v) => {
+    const p = 'artifact',
+      o = rec(v, p, [
+        'id', 'version', 'kind', 'contentVersionId', 'range', 'language', 'role', 'sourceRefs',
+        'dependencies', 'serviceProfile', 'processingProfile', 'processorRef', 'paramsVersion',
+        'promptRef', 'glossaryRef', 'voiceRef', 'modelRef', 'fingerprint', 'state', 'lineage', 'manualEdit',
+      ]);
+    id(o.id, p + '.id');
+    id(o.version, p + '.version');
+    one(o.kind, ARTIFACT_KINDS, p + '.kind');
+    const cv = id(o.contentVersionId, p + '.contentVersionId');
+    const r = range(o.range, p + '.range');
+    if (r.contentVersionId !== cv) fail('RANGE_VERSION_OR_BOUNDS', p + '.range');
+    opt(o, 'language', lang, p);
+    opt(o, 'role', (w, q) => one(w, ROLES, q), p);
+    list(o.sourceRefs, p + '.sourceRefs', 64).forEach((s, i) => sourceInputRef(s, p + '.sourceRefs.' + i));
+    const deps = list(o.dependencies, p + '.dependencies', 64).map((d, i) => {
+      const q = p + '.dependencies.' + i,
+        d_o = rec(d, q, ['artifactId', 'artifactVersion', 'fingerprint']);
+      id(d_o.artifactId, q + '.artifactId');
+      id(d_o.artifactVersion, q + '.artifactVersion');
+      if (typeof d_o.fingerprint !== 'string' || !d_o.fingerprint || d_o.fingerprint.length > 4096)
+        fail('INVALID_FINGERPRINT', q + '.fingerprint');
+      return d_o;
+    });
+    unique(deps.map((d) => (d.artifactId as string) + '@' + d.artifactVersion), p + '.dependencies');
+    if (Object.hasOwn(o, 'serviceProfile')) profileRef(o.serviceProfile, p + '.serviceProfile');
+    profileRef(o.processingProfile, p + '.processingProfile');
+    id(o.processorRef, p + '.processorRef');
+    id(o.paramsVersion, p + '.paramsVersion');
+    for (const k of ['promptRef', 'glossaryRef', 'voiceRef', 'modelRef']) opt(o, k, id, p);
+    if (typeof o.fingerprint !== 'string' || !o.fingerprint || o.fingerprint.length > 4096)
+      fail('INVALID_FINGERPRINT', p + '.fingerprint');
+    one(o.state, ['ready', 'stale'], p + '.state');
+    opt(o, 'manualEdit', bool, p);
+    const lin = rec(o.lineage, p + '.lineage', ['kind', 'inputs', 'processorRef', 'paramsVersion', 'scope', 'language']);
+    id(lin.processorRef, p + '.lineage.processorRef');
+    id(lin.paramsVersion, p + '.lineage.paramsVersion');
+    list(lin.inputs, p + '.lineage.inputs', 64);
+  });
+}
+
+export function validateReuseKeyInput(x: unknown): Result<ReuseKeyInput> {
+  return parse(x, (v) => {
+    const p = 'reuseKey',
+      o = rec(v, p, [
+        'kind', 'inputs', 'range', 'languagePair', 'targetLanguage', 'role', 'contextRefs', 'algorithm',
+        'processorRef', 'paramsVersion', 'promptRef', 'glossaryRef', 'voiceRef', 'modelRef',
+        'processingProfile', 'serviceProfile',
+      ]);
+    one(o.kind, ARTIFACT_KINDS, p + '.kind');
+    const inputs = list(o.inputs, p + '.inputs', 64);
+    if (!inputs.length) fail('EMPTY_INPUTS', p + '.inputs');
+    inputs.forEach((i, ix) => {
+      const q = p + '.inputs.' + ix,
+        io = rec(i, q, ['ref', 'version', 'digest', 'range']);
+      id(io.ref, q + '.ref');
+      id(io.version, q + '.version');
+      opt(io, 'digest', (w, wq) => {
+        if (typeof w !== 'string' || !/^sha256:[0-9a-f]{64}$/.test(w)) fail('INVALID_DIGEST', wq);
+        return w;
+      }, q);
+      opt(io, 'range', (w, wq) => range(w, wq), q);
+    });
+    range(o.range, p + '.range');
+    if (Object.hasOwn(o, 'languagePair')) {
+      const lp = rec(o.languagePair, p + '.languagePair', ['source', 'target']);
+      lang(lp.source, p + '.languagePair.source');
+      lang(lp.target, p + '.languagePair.target');
+    }
+    opt(o, 'targetLanguage', lang, p);
+    opt(o, 'role', (w, q) => one(w, ROLES, q), p);
+    if (Object.hasOwn(o, 'contextRefs')) {
+      const refs = list(o.contextRefs, p + '.contextRefs', 64).map((w, i) => id(w, p + '.contextRefs.' + i));
+      unique(refs, p + '.contextRefs');
+    }
+    for (const k of ['algorithm', 'processorRef', 'paramsVersion']) id(o[k], p + '.' + k);
+    for (const k of ['promptRef', 'glossaryRef', 'voiceRef', 'modelRef']) opt(o, k, id, p);
+    if (Object.hasOwn(o, 'processingProfile')) profileRef(o.processingProfile, p + '.processingProfile');
+    if (Object.hasOwn(o, 'serviceProfile')) profileRef(o.serviceProfile, p + '.serviceProfile');
+  });
+}

@@ -10,7 +10,10 @@ import type {
 } from './model.ts';
 import type { DomainEvent, AudioCommand, SchedulerInput, CommitResult, Result } from './ports.ts';
 import { validateCheckpoint, validateRange } from './validation.ts';
-export type Book = Pick<ContentManifest, 'context' | 'content' | 'representations' | 'assets' | 'structures'>;
+export type Book = Pick<
+  ContentManifest,
+  'context' | 'content' | 'representations' | 'assets' | 'structures'
+> & Pick<ContentManifest, 'tracks' | 'referenceTracks'>;
 export type Input =
   | Exclude<SchedulerInput, { kind: 'play' | 'pause' | 'gap_elapsed' }>
   | { kind: 'play' | 'pause' | 'retry' }

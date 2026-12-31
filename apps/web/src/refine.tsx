@@ -348,6 +348,8 @@ export function Timeline({
   const b = book.manifest,
     p = o.study;
   const axis = useMemo(() => reference(b, r), [b, r.start, r.end, b.assets, b.representations]);
+  const stepTrack = 'trackVersion' in step.selector ? step.selector.trackVersion : undefined;
+  const alternateTrack = !!axis.trackVersion && !!stepTrack && stepTrack !== axis.trackVersion;
   const [draft, set] = useState<number>(),
     [hover, hint] = useState<number>(),
     [error, block] = useState('');
@@ -530,6 +532,9 @@ export function Timeline({
         </div>
         <span>{stamp(axis.total)}</span>
         <small>{axis.timed ? t('本章原速', 'Chapter · 1×') : t('本章位置', 'Chapter position')}</small>
+        {alternateTrack && (
+          <small>{t('本步音轨与章节参考轴不同', 'Step track differs from chapter reference')}</small>
+        )}
         {error && (
           <button className="edge" onClick={() => block('')}>
             {error} ×

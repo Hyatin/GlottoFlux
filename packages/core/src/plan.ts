@@ -10,6 +10,11 @@ import type {
   Step,
 } from '@glottoflux/contracts';
 import { validateRange, validateStrategyTree } from '@glottoflux/contracts';
+import {
+  matchingRepresentations,
+  resolveSelectorTrack,
+  selectAssetForRepresentation,
+} from '@glottoflux/contracts';
 import { selectPrimary } from './index.ts';
 
 export type { Book } from '@glottoflux/contracts';
@@ -66,79 +71,80 @@ export function first(b: Book, s: Selector, q: Range) {
   const c = b.context;
   if (c.contentVersionId !== b.content.id || !validateRange(q, b.content.id, b.content.anchorCount).ok)
     throw new Block('incompatible', q);
+  let trackVersion: string | undefined;
+  if (s.role !== 'native_support') {
+    const resolved = resolveSelectorTrack(b, s, q);
+    if (!resolved.ok) throw new Block('incompatible', q);
+    trackVersion = resolved.value.trackVersion;
+  }
   let failure = new Block('missing_representation', q);
-  for (const r of b.representations) {
-    if (
-      r.role !== s.role ||
-      r.kind !== (s.role === 'native_support' ? s.supportKind : 'full') ||
-      r.range.start > q.start ||
-      r.range.end <= q.start
-    )
-      continue;
+  const candidates = matchingRepresentations(b, s, q, trackVersion)
+    .filter((r) => r.range.start <= q.start && r.range.end > q.start)
+    .sort((a, z) => a.range.start - z.range.start || a.id.localeCompare(z.id));
+  if (s.representationVersion !== undefined && !candidates.length) {
+    const { representationVersion: _rv, ...restSelector } = s;
+    void _rv;
+    const anyVersion = matchingRepresentations(b, restSelector as Selector, q, trackVersion).filter(
+      (r) => r.range.start <= q.start && r.range.end > q.start,
+    );
+    if (anyVersion.length) failure = new Block('incompatible', q);
+  }
+  for (const r of candidates) {
     if (
       r.quality !== 'reviewed' ||
       r.range.contentVersionId !== c.contentVersionId ||
-      (s.representationVersion && s.representationVersion !== r.version) ||
-      (r.role !== 'native_support' &&
-        r.trackVersion !== (r.role === 'target_full' ? c.targetTrackVersion : c.nativeTrackVersion)) ||
       r.contextRanges.some((x) => x.end > q.end)
     ) {
       failure = new Block('incompatible', q);
       continue;
     }
     failure = new Block('missing_audio', q);
-    for (const a of b.assets) {
-      if (a.representationId !== r.id) continue;
-      if (
-        a.contentVersionId !== c.contentVersionId ||
-        a.representationVersion !== r.version ||
-        a.textDigest !== r.textDigest ||
-        !Number.isSafeInteger(a.durationMs) ||
-        a.durationMs <= 0
-      ) {
-        failure = new Block('incompatible', q);
-        continue;
-      }
-      // A timestamp cannot prove a semantic cut through a spanning or reordered text mapping.
-      const cuts = a.boundaries
-        .filter((x) => x.status === 'trusted')
-        .filter(({ ordinal }) => {
-          let right = false;
-          for (const span of r.spans) {
-            if (span.range.start >= ordinal) right = true;
-            else if (right || span.range.end > ordinal) return false;
-          }
-          return true;
-        });
-      const lo = cuts.findLast((x) => x.ordinal <= q.start),
-        hi = cuts.find((x) => x.ordinal > q.start);
-      if (
-        !lo ||
-        !hi ||
-        lo.ordinal !== q.start ||
-        hi.ordinal > q.end ||
-        hi.mediaMs <= lo.mediaMs ||
-        hi.mediaMs > a.durationMs
-      ) {
-        failure = new Block(
-          'unsafe_boundary',
-          q,
-          lo && hi ? { ...q, start: lo.ordinal, end: hi.ordinal } : undefined,
-        );
-        continue;
-      }
-      return {
-        r,
-        slice: {
-          assetId: a.id,
-          assetVersion: a.version,
-          digest: a.mediaDigest,
-          range: { ...q, end: hi.ordinal },
-          startMs: lo.mediaMs,
-          endMs: hi.mediaMs,
-        },
-      };
+    const selected = selectAssetForRepresentation(b, r, s.media);
+    if (!selected.ok) {
+      failure = new Block('incompatible', q);
+      continue;
     }
+    const a = selected.value;
+    if (!a) continue;
+    // A timestamp cannot prove a semantic cut through a spanning or reordered text mapping.
+    const cuts = a.boundaries
+      .filter((x) => x.status === 'trusted')
+      .filter(({ ordinal }) => {
+        let right = false;
+        for (const span of r.spans) {
+          if (span.range.start >= ordinal) right = true;
+          else if (right || span.range.end > ordinal) return false;
+        }
+        return true;
+      });
+    const lo = cuts.findLast((x) => x.ordinal <= q.start),
+      hi = cuts.find((x) => x.ordinal > q.start);
+    if (
+      !lo ||
+      !hi ||
+      lo.ordinal !== q.start ||
+      hi.ordinal > q.end ||
+      hi.mediaMs <= lo.mediaMs ||
+      hi.mediaMs > a.durationMs
+    ) {
+      failure = new Block(
+        'unsafe_boundary',
+        q,
+        lo && hi ? { ...q, start: lo.ordinal, end: hi.ordinal } : undefined,
+      );
+      continue;
+    }
+    return {
+      r,
+      slice: {
+        assetId: a.id,
+        assetVersion: a.version,
+        digest: a.mediaDigest,
+        range: { ...q, end: hi.ordinal },
+        startMs: lo.mediaMs,
+        endMs: hi.mediaMs,
+      },
+    };
   }
   throw failure;
 }

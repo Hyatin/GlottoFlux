@@ -29,10 +29,17 @@ export function safePolicy(p: Policy) {
   requireField(validatePolicy(p).ok);
   for (const id of [p.id, ...p.steps.map((s) => s.id)])
     requireField(opaque(id) || /^(custom|bench|one|s[0-9]{1,4})$/.test(id));
-  for (const step of p.steps)
+  for (const step of p.steps) {
     requireField(
       step.selector.representationVersion === undefined || opaque(step.selector.representationVersion),
     );
+    const trackVersion = 'trackVersion' in step.selector ? step.selector.trackVersion : undefined;
+    requireField(trackVersion === undefined || opaque(trackVersion));
+    requireField(
+      step.selector.media === undefined ||
+        (opaque(step.selector.media.assetId) && opaque(step.selector.media.assetVersion)),
+    );
+  }
 }
 export type Stamp = {
   schema: 1|2;

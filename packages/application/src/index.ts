@@ -44,3 +44,12 @@ export interface PlaybackController {
 export * from './memory.ts';
 export * from './transfer.ts';
 export * from './resume.ts'
+export * from './floor.ts';
+export * from './axis.ts';
+export * from './retarget.ts';
+export * from './processing.ts';
+export * from './budget.ts';
+export * from './sharing.ts';
+export * from './boundaries.ts';
+export * from './direct.ts';
+export * from './alignment.ts';

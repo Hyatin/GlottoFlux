@@ -1,3 +1,5 @@
+import type { ChapterReferenceTrack, SourceGraph } from './sources.ts';
+
 /** Version 1 domain contracts. No browser, storage or provider dependency. */
 export const SCHEMA_VERSION = 1 as const;
 export type Id = string;
@@ -61,9 +63,10 @@ export type Grain = Readonly<
   {kind: 'count'; sentences: number} |
   {kind: 'duration'; targetMs: number}
 >;
+export type MediaSelection = Readonly<{assetId: Id; assetVersion: Id}>;
 export type Selector = Readonly<
-  {role: FullRole; representationVersion?: Id} |
-  {role: 'native_support'; supportKind: SupportKind; representationVersion?: Id}
+  {role: FullRole; representationVersion?: Id; trackVersion?: Id; media?: MediaSelection} |
+  {role: 'native_support'; supportKind: SupportKind; representationVersion?: Id; media?: MediaSelection}
 >;
 export type Step = Readonly<{
   display?: typeof import('./display.ts').overrides[number]; id: Id; selector: Selector; count: number; rate?: number; repeatGapMs?: number; gapAfterMs?: number
@@ -139,4 +142,7 @@ export type ContentManifest = Readonly<{
   anchors: readonly Anchor[]; structures: readonly Structure[]; tracks: readonly Track[];
   representations: readonly Representation[]; assets: readonly MediaAsset[];
   context: LearningContext;
+  /** Phase II optional extensions; absent in v1 packages. */
+  referenceTracks?: readonly ChapterReferenceTrack[];
+  sourceGraph?: SourceGraph;
 }>;
