@@ -216,3 +216,14 @@ ADR-014 增补 ADR-012。账户内保留原始操作三元键。Session v2、同
 ## 多源内容优先级修订
 
 按[ADR-025](adr/0025-source-assets.md)及[Phase II 多源基线](CONTENT_SOURCES.md)，原始音频与文本同为一级来源。无须原稿，不要求重新合成。旧版文本前提仅适用于 v1 已处理内容包。
+
+## Phase II-2 · 本地文本数据库（`GlottoFlux.texts.<owner|guest>`）
+
+| Store | Key | 内容 | 边界 |
+|---|---|---|---|
+| `books` | `bookId` | `TextBookMeta`：标题/作者/语言/格式/能力/对齐状态/章节数/字符数/内容哈希/文件名校验元数据/本地封面 data URL/目录/版本关联/`revision`/`contentVersion`/`version`/`versionOf`/`duplicateOf`/时间戳 | 小型元数据；不进入账户同步/服务端；章节标题数组便于目录 |
+| `chapters` | `${bookId}|${index}` | `StoredChapter`：标题、`targetText`、可选 `nativeText`、可选 `AlignmentLink[]`（target/native 字符范围、confidence、status、source）、`ignored`、`updatedAt` | 章节分块；按需读取；编辑只写当前章节 |
+| `originals` | `${bookId}|${index}` | `{index, targetOriginal, nativeOriginal?}` | 保留原始来源，支持恢复/可追踪版本关系 |
+| `positions` | `bookId` | `{bookId, chapterIndex, charOffset, updatedAt}`（实测约 112–113 bytes） | 独立于收听/学习进度；阅读翻页只写此 store |
+
+导入使用单 IDB readwrite 事务跨四 store 原子提交；失败/配额异常整体回滚。备份格式 `TextBackup {schemaVersion:1, exportedAt, book, chapters, originals, position?}` 仅本地 JSON 下载/导入；重新导入可为已有书新版本关联（旧版保留独立记录）。`eraseTextData(owner)` 删除该 owner 数据库（账户删除调用）。

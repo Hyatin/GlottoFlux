@@ -63,3 +63,4 @@ BASELINE 为建立开发基线而选定的可逆工程决策，并非逐项所�
 
 - [027 统一服务执行体系](0027-unified-service-executor.md) · II-1C 协议级健康检查、实时运行时守卫、Retry-After、安全导入、凭据生命周期、配置 CAS、浏览器原生边界与 AI 试验区
 - [028 执行器请求身份、生命周期取消与费用状态](0028-executor-idempotency-and-cost.md) · II-1C-R C-R01–C-R04 幂等指纹、取消生命周期、费用 confirmed/estimated_only/uncertain/released 分离与预算核对
+- [029 本地文本导入与私人阅读工作区](0029-local-text-workspace.md) · II-2 安全编码/EPUB、保守章节整理、本地切句、双语未确认对齐、分块 IndexedDB、窗口阅读、备份版本与隐私隔离

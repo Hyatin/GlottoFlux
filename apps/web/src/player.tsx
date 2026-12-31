@@ -3,6 +3,7 @@ import { display, clock, cues } from './reference.ts';
 import { Cover, Favorite, Navigation, Theme, Reader, Glyph, useView, sentences, starKey } from './blue.tsx';
 import { PrivateShelf } from './private.tsx';
 import { ServiceCenter } from './services.tsx';
+import { TextWorkspace } from './text-workspace.tsx';
 import { flatten, toTree } from './tree.ts';
 import { selected, privateKey } from './private.tsx';
 import { PublicDemoSource, LocalPrivateSource } from './content.ts';
@@ -998,22 +999,26 @@ function App() {
       )}{' '}
     </header>
   );
-  if (page === 'services' && (!ctrl || !book || !lib)) {
-    // Service Center is local configuration UI; it remains usable even when another tab owns
-    // playback (READ_ONLY) and never rebuilds or takes over the playback host.
+  if ((page === 'services' || page === 'texts') && (!ctrl || !book || !lib)) {
+    // Local configuration/import UI remains usable even when another tab owns playback
+    // (READ_ONLY) and never rebuilds or takes over the playback host.
     return (
-      <div className="studio" data-view="services">
+      <div className="studio" data-view={page}>
         {header}
         <main className="shell layout">
           <div className="left">
-            <ServiceCenter
-              t={t}
-              owner={account}
-              pausePlayback={async () => {
-                if (ctrl && (ctrl.reviewing || ['playing', 'gap'].includes(ctrl.state.cp.status)))
-                  await ctrl.pause();
-              }}
-            />
+            {page === 'services' ? (
+              <ServiceCenter
+                t={t}
+                owner={account}
+                pausePlayback={async () => {
+                  if (ctrl && (ctrl.reviewing || ['playing', 'gap'].includes(ctrl.state.cp.status)))
+                    await ctrl.pause();
+                }}
+              />
+            ) : (
+              <TextWorkspace t={t} owner={account} />
+            )}
           </div>
         </main>
       </div>
@@ -1247,6 +1252,7 @@ function App() {
               }}
             />
           )}
+          {page === 'texts' && <TextWorkspace t={t} owner={account} />}
           {page === 'home' && (
             <section className="landing">
               <h1>{t('听见故事', 'Listen in')}</h1>
@@ -1281,6 +1287,10 @@ function App() {
                 <a href="#services">
                   <Glyph k="services" />
                   {t('AI 服务中心', 'AI Service Center')}
+                </a>
+                <a href="#texts">
+                  <Glyph k="texts" />
+                  {t('导入文本小说', 'Import text novels')}
                 </a>
               </div>
             </section>
@@ -1322,6 +1332,11 @@ function App() {
                 query={query}
                 stars={stars}
               />
+              <p>
+                <a href="#texts">
+                  {t('导入/阅读本地文本小说（TXT/EPUB，无需联网或 AI）', 'Import/read local text novels (TXT/EPUB, no network/AI)')}
+                </a>
+              </p>
             </section>
           )}
           {page === 'lyrics' && (

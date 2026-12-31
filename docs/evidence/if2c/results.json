@@ -4,7 +4,7 @@
     {
       "name": "F-B playback started",
       "status": "PASS",
-      "detail": "cursor=0 revision=1"
+      "detail": "cursor=0 revision=2"
     },
     {
       "name": "service center navigation entry",
@@ -109,7 +109,7 @@
     {
       "name": "lab real HTTP translation via local mock",
       "status": "PASS",
-      "detail": "Mock Local Model · 成功 MOCK: The rain stopped before dawn. 20 ms · 免费 · 已确认实际 0 分（free_profile） 复制结果"
+      "detail": "Mock Local Model · 成功 MOCK: The rain stopped before dawn. 19 ms · 免费 · 已确认实际 0 分（free_profile） 复制结果"
     },
     {
       "name": "lab copy result to clipboard",
@@ -134,7 +134,7 @@
     {
       "name": "lab honors 429 Retry-After",
       "status": "PASS",
-      "detail": "attempts=2 elapsed=1333ms"
+      "detail": "attempts=2 elapsed=1336ms"
     },
     {
       "name": "lab provider error redacted",
@@ -264,7 +264,7 @@
     {
       "name": "real local account registered",
       "status": "PASS",
-      "detail": "ca43a5f7-f9e5-44ad-8848-241d3cda4b85"
+      "detail": "e0b712f2-ad22-4128-824a-193f23c5e701"
     },
     {
       "name": "account service stored in isolated partition",
@@ -409,13 +409,13 @@
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4296/assets/index-Rn0bZ9Wl.js",
+      "url": "http://127.0.0.1:4296/assets/index-BpjyeuEC.js",
       "method": "GET",
       "postData": ""
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4296/assets/player-DN0BgL4R.js",
+      "url": "http://127.0.0.1:4296/assets/player-D3hM1Zyl.js",
       "method": "GET",
       "postData": ""
     },
@@ -427,7 +427,7 @@
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4296/assets/player-DHao4MQK.css",
+      "url": "http://127.0.0.1:4296/assets/player-CwBhw3ql.css",
       "method": "GET",
       "postData": ""
     },
@@ -565,13 +565,13 @@
     },
     {
       "page": "tab-b-services",
-      "url": "http://127.0.0.1:4296/assets/index-Rn0bZ9Wl.js",
+      "url": "http://127.0.0.1:4296/assets/index-BpjyeuEC.js",
       "method": "GET",
       "postData": ""
     },
     {
       "page": "tab-b-services",
-      "url": "http://127.0.0.1:4296/assets/player-DN0BgL4R.js",
+      "url": "http://127.0.0.1:4296/assets/player-D3hM1Zyl.js",
       "method": "GET",
       "postData": ""
     },
@@ -583,7 +583,7 @@
     },
     {
       "page": "tab-b-services",
-      "url": "http://127.0.0.1:4296/assets/player-DHao4MQK.css",
+      "url": "http://127.0.0.1:4296/assets/player-CwBhw3ql.css",
       "method": "GET",
       "postData": ""
     },
@@ -619,13 +619,13 @@
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4296/assets/index-Rn0bZ9Wl.js",
+      "url": "http://127.0.0.1:4296/assets/index-BpjyeuEC.js",
       "method": "GET",
       "postData": ""
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4296/assets/player-DN0BgL4R.js",
+      "url": "http://127.0.0.1:4296/assets/player-D3hM1Zyl.js",
       "method": "GET",
       "postData": ""
     },
@@ -637,7 +637,7 @@
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4296/assets/player-DHao4MQK.css",
+      "url": "http://127.0.0.1:4296/assets/player-CwBhw3ql.css",
       "method": "GET",
       "postData": ""
     },
@@ -667,13 +667,13 @@
     },
     {
       "page": "tab-c-services",
-      "url": "http://127.0.0.1:4296/assets/index-Rn0bZ9Wl.js",
+      "url": "http://127.0.0.1:4296/assets/index-BpjyeuEC.js",
       "method": "GET",
       "postData": ""
     },
     {
       "page": "tab-c-services",
-      "url": "http://127.0.0.1:4296/assets/player-DN0BgL4R.js",
+      "url": "http://127.0.0.1:4296/assets/player-D3hM1Zyl.js",
       "method": "GET",
       "postData": ""
     },
@@ -685,7 +685,7 @@
     },
     {
       "page": "tab-c-services",
-      "url": "http://127.0.0.1:4296/assets/player-DHao4MQK.css",
+      "url": "http://127.0.0.1:4296/assets/player-CwBhw3ql.css",
       "method": "GET",
       "postData": ""
     },
@@ -721,13 +721,13 @@
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4296/assets/index-Rn0bZ9Wl.js",
+      "url": "http://127.0.0.1:4296/assets/index-BpjyeuEC.js",
       "method": "GET",
       "postData": ""
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4296/assets/player-DN0BgL4R.js",
+      "url": "http://127.0.0.1:4296/assets/player-D3hM1Zyl.js",
       "method": "GET",
       "postData": ""
     },
@@ -739,7 +739,7 @@
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4296/assets/player-DHao4MQK.css",
+      "url": "http://127.0.0.1:4296/assets/player-CwBhw3ql.css",
       "method": "GET",
       "postData": ""
     },
@@ -775,13 +775,13 @@
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4296/assets/index-Rn0bZ9Wl.js",
+      "url": "http://127.0.0.1:4296/assets/index-BpjyeuEC.js",
       "method": "GET",
       "postData": ""
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4296/assets/player-DN0BgL4R.js",
+      "url": "http://127.0.0.1:4296/assets/player-D3hM1Zyl.js",
       "method": "GET",
       "postData": ""
     },
@@ -793,7 +793,7 @@
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4296/assets/player-DHao4MQK.css",
+      "url": "http://127.0.0.1:4296/assets/player-CwBhw3ql.css",
       "method": "GET",
       "postData": ""
     },
@@ -823,13 +823,13 @@
     },
     {
       "page": "tab-b",
-      "url": "http://127.0.0.1:4296/assets/index-Rn0bZ9Wl.js",
+      "url": "http://127.0.0.1:4296/assets/index-BpjyeuEC.js",
       "method": "GET",
       "postData": ""
     },
     {
       "page": "tab-b",
-      "url": "http://127.0.0.1:4296/assets/player-DN0BgL4R.js",
+      "url": "http://127.0.0.1:4296/assets/player-D3hM1Zyl.js",
       "method": "GET",
       "postData": ""
     },
@@ -841,7 +841,7 @@
     },
     {
       "page": "tab-b",
-      "url": "http://127.0.0.1:4296/assets/player-DHao4MQK.css",
+      "url": "http://127.0.0.1:4296/assets/player-CwBhw3ql.css",
       "method": "GET",
       "postData": ""
     },
@@ -871,13 +871,13 @@
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4296/assets/index-Rn0bZ9Wl.js",
+      "url": "http://127.0.0.1:4296/assets/index-BpjyeuEC.js",
       "method": "GET",
       "postData": ""
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4296/assets/player-DN0BgL4R.js",
+      "url": "http://127.0.0.1:4296/assets/player-D3hM1Zyl.js",
       "method": "GET",
       "postData": ""
     },
@@ -889,7 +889,7 @@
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4296/assets/player-DHao4MQK.css",
+      "url": "http://127.0.0.1:4296/assets/player-CwBhw3ql.css",
       "method": "GET",
       "postData": ""
     },
@@ -919,13 +919,13 @@
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4296/assets/index-Rn0bZ9Wl.js",
+      "url": "http://127.0.0.1:4296/assets/index-BpjyeuEC.js",
       "method": "GET",
       "postData": ""
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4296/assets/player-DN0BgL4R.js",
+      "url": "http://127.0.0.1:4296/assets/player-D3hM1Zyl.js",
       "method": "GET",
       "postData": ""
     },
@@ -937,7 +937,7 @@
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4296/assets/player-DHao4MQK.css",
+      "url": "http://127.0.0.1:4296/assets/player-CwBhw3ql.css",
       "method": "GET",
       "postData": ""
     },
@@ -967,13 +967,13 @@
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4296/assets/index-Rn0bZ9Wl.js",
+      "url": "http://127.0.0.1:4296/assets/index-BpjyeuEC.js",
       "method": "GET",
       "postData": ""
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4296/assets/player-DN0BgL4R.js",
+      "url": "http://127.0.0.1:4296/assets/player-D3hM1Zyl.js",
       "method": "GET",
       "postData": ""
     },
@@ -985,7 +985,7 @@
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4296/assets/player-DHao4MQK.css",
+      "url": "http://127.0.0.1:4296/assets/player-CwBhw3ql.css",
       "method": "GET",
       "postData": ""
     },
@@ -1005,7 +1005,7 @@
       "page": "account",
       "url": "http://127.0.0.1:4296/api/register",
       "method": "POST",
-      "postData": "{\"name\":\"river161848\",\"password\":\"gf-test-password-d7c9bab0\",\"device\":\"173b5f6b-4990-4d67-a312-0d7ccd4d20cb\",\"version\":1}"
+      "postData": "{\"name\":\"river820721\",\"password\":\"gf-test-password-13c797d9\",\"device\":\"93ad2c19-64da-4031-a66f-18aca044874e\",\"version\":1}"
     },
     {
       "page": "account",
@@ -1021,13 +1021,13 @@
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4296/assets/index-Rn0bZ9Wl.js",
+      "url": "http://127.0.0.1:4296/assets/index-BpjyeuEC.js",
       "method": "GET",
       "postData": ""
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4296/assets/player-DN0BgL4R.js",
+      "url": "http://127.0.0.1:4296/assets/player-D3hM1Zyl.js",
       "method": "GET",
       "postData": ""
     },
@@ -1039,7 +1039,7 @@
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4296/assets/player-DHao4MQK.css",
+      "url": "http://127.0.0.1:4296/assets/player-CwBhw3ql.css",
       "method": "GET",
       "postData": ""
     },
@@ -1093,13 +1093,13 @@
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4296/assets/index-Rn0bZ9Wl.js",
+      "url": "http://127.0.0.1:4296/assets/index-BpjyeuEC.js",
       "method": "GET",
       "postData": ""
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4296/assets/player-DN0BgL4R.js",
+      "url": "http://127.0.0.1:4296/assets/player-D3hM1Zyl.js",
       "method": "GET",
       "postData": ""
     },
@@ -1111,7 +1111,7 @@
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4296/assets/player-DHao4MQK.css",
+      "url": "http://127.0.0.1:4296/assets/player-CwBhw3ql.css",
       "method": "GET",
       "postData": ""
     },
@@ -1131,7 +1131,7 @@
       "page": "account",
       "url": "http://127.0.0.1:4296/api/login",
       "method": "POST",
-      "postData": "{\"name\":\"river161848\",\"password\":\"gf-test-password-d7c9bab0\",\"device\":\"173b5f6b-4990-4d67-a312-0d7ccd4d20cb\",\"version\":1}"
+      "postData": "{\"name\":\"river820721\",\"password\":\"gf-test-password-13c797d9\",\"device\":\"93ad2c19-64da-4031-a66f-18aca044874e\",\"version\":1}"
     },
     {
       "page": "account",
@@ -1147,13 +1147,13 @@
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4296/assets/index-Rn0bZ9Wl.js",
+      "url": "http://127.0.0.1:4296/assets/index-BpjyeuEC.js",
       "method": "GET",
       "postData": ""
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4296/assets/player-DN0BgL4R.js",
+      "url": "http://127.0.0.1:4296/assets/player-D3hM1Zyl.js",
       "method": "GET",
       "postData": ""
     },
@@ -1165,7 +1165,7 @@
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4296/assets/player-DHao4MQK.css",
+      "url": "http://127.0.0.1:4296/assets/player-CwBhw3ql.css",
       "method": "GET",
       "postData": ""
     },
@@ -1219,13 +1219,13 @@
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4296/assets/index-Rn0bZ9Wl.js",
+      "url": "http://127.0.0.1:4296/assets/index-BpjyeuEC.js",
       "method": "GET",
       "postData": ""
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4296/assets/player-DN0BgL4R.js",
+      "url": "http://127.0.0.1:4296/assets/player-D3hM1Zyl.js",
       "method": "GET",
       "postData": ""
     },
@@ -1237,7 +1237,7 @@
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4296/assets/player-DHao4MQK.css",
+      "url": "http://127.0.0.1:4296/assets/player-CwBhw3ql.css",
       "method": "GET",
       "postData": ""
     },
@@ -1267,13 +1267,13 @@
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4296/assets/index-Rn0bZ9Wl.js",
+      "url": "http://127.0.0.1:4296/assets/index-BpjyeuEC.js",
       "method": "GET",
       "postData": ""
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4296/assets/player-DN0BgL4R.js",
+      "url": "http://127.0.0.1:4296/assets/player-D3hM1Zyl.js",
       "method": "GET",
       "postData": ""
     },
@@ -1285,7 +1285,7 @@
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4296/assets/player-DHao4MQK.css",
+      "url": "http://127.0.0.1:4296/assets/player-CwBhw3ql.css",
       "method": "GET",
       "postData": ""
     },
@@ -1457,75 +1457,75 @@
   "screenshots": [
     {
       "name": "01-services-simple",
-      "bytes": 117959
+      "bytes": 119138
     },
     {
       "name": "02-services-advanced-editor",
-      "bytes": 119426
+      "bytes": 120588
     },
     {
       "name": "03-services-error-login-html",
-      "bytes": 129046
-    },
-    {
-      "name": "04-lab-translation-empty",
-      "bytes": 113374
-    },
-    {
-      "name": "05-lab-translation-result",
-      "bytes": 115310
-    },
-    {
-      "name": "06-lab-error",
-      "bytes": 126932
-    },
-    {
-      "name": "07-lab-tts-audition",
-      "bytes": 119620
-    },
-    {
-      "name": "08-lab-asr",
-      "bytes": 130895
-    },
-    {
-      "name": "09-credentials-manager",
-      "bytes": 116802
-    },
-    {
-      "name": "10-services-local-only",
-      "bytes": 115831
-    },
-    {
-      "name": "11-import-preview",
-      "bytes": 153528
-    },
-    {
-      "name": "12-two-tab-conflict",
-      "bytes": 136469
-    },
-    {
-      "name": "13-services-dark",
       "bytes": 130301
     },
     {
+      "name": "04-lab-translation-empty",
+      "bytes": 114532
+    },
+    {
+      "name": "05-lab-translation-result",
+      "bytes": 116397
+    },
+    {
+      "name": "06-lab-error",
+      "bytes": 128042
+    },
+    {
+      "name": "07-lab-tts-audition",
+      "bytes": 120784
+    },
+    {
+      "name": "08-lab-asr",
+      "bytes": 132060
+    },
+    {
+      "name": "09-credentials-manager",
+      "bytes": 118012
+    },
+    {
+      "name": "10-services-local-only",
+      "bytes": 116992
+    },
+    {
+      "name": "11-import-preview",
+      "bytes": 154616
+    },
+    {
+      "name": "12-two-tab-conflict",
+      "bytes": 137640
+    },
+    {
+      "name": "13-services-dark",
+      "bytes": 129027
+    },
+    {
       "name": "14-services-english",
-      "bytes": 139237
+      "bytes": 140441
     },
     {
       "name": "15-lab-mobile",
-      "bytes": 57873
+      "bytes": 58545
     },
     {
       "name": "16-services-mobile",
-      "bytes": 52572
+      "bytes": 53250
     }
   ],
   "playback": {
     "startCursor": 0,
-    "startRevision": 1,
+    "startRevision": 2,
     "afterRevision": 119,
     "afterEventWatermark": 249,
-    "startEventWatermark": 2,
+    "startEventWatermark": 4,
     "audit0": {
       "mounts": 1,
       "controllers": 1,

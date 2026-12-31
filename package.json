@@ -23,7 +23,9 @@
     "probe:browser": "node scripts/probe-browser.mjs",
     "api": "node --experimental-transform-types apps/api/server.ts",
     "test:account": "node scripts/accounts.mjs",
-    "test:services": "node scripts/services-accept.mjs"
+    "test:services": "node scripts/services-accept.mjs",
+    "test:text": "node scripts/text-accept.mjs",
+    "test:text-perf": "node --expose-gc --experimental-transform-types scripts/text-perf.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.58.2",

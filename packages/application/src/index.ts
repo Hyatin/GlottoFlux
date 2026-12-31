@@ -59,3 +59,5 @@ export * from './credentials.ts';
 export * from './browser-native.ts';
 
 export * from './executor.ts';
+
+export * from './text-content.ts';

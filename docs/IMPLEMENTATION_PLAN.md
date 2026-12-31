@@ -57,3 +57,7 @@ I-C-A 必须在 I-C 签收前完成规范、认证与数据库、本地隔离、
 ## Phase II-1C · 真实服务接入与统一执行（2026-12-31）
 
 按[ADR-027](adr/0027-unified-service-executor.md)与[规范](PHASE_II_1C_SPECIFICATION.md)完成 B-R01–B-R06 修复与 II-1C 可执行范围：统一服务执行器、严格协议健康检查、实时运行时守卫、Retry-After/共享限流、安全导入预览、凭据生命周期管理、配置 CAS、浏览器原生真实探测、模拟 HTTP 协议矩阵、AI 服务试验区与普通/高级 UX、真实 Chromium 验收。免费直连 P0 与真实外部/付费/模型生成仍独立 BLOCKED；未进入 II-2、II-3、Phase III，未部署或合并 main。证据见[PHASE_II_1C](evidence/PHASE_II_1C.md)。
+
+## Phase II-2 · 文本导入与本地内容工作区（2026-12-31）
+
+按[ADR-029](adr/0029-local-text-workspace.md)与[规范](PHASE_II_2_SPECIFICATION.md)完成 II-2.0–II-2.5 可执行范围：纯文本领域（编码/EPUB安全/章节/清理/本地切句/双语结构对齐/内容哈希）、本地分块 IndexedDB 原子导入与备份版本、Web Worker 解析、窗口化阅读与人工修订/对齐、`#texts` 本地书库界面及隐私/性能/真实 Chromium 验收。未实施完整音频导入、社区分享、真实 ASR/TTS/翻译、AI自动对齐或离线应用壳；未进入 II-3、Phase III；未调用真实外部/付费 AI 服务。证据见[PHASE_II_2](evidence/PHASE_II_2.md)，所有者人工手册见[OWNER_VALIDATION_II_2](OWNER_VALIDATION_II_2.md)。

@@ -2,6 +2,20 @@
 
 起点 `e49e7e3cd9964725d5e31c0455820fc14b137d3d`，分支 `phase-ii/content-and-direct-services`。
 
+## 2026-12-31 · II-1C-R 独立评审修复与 Phase II-2 文本导入里程碑（完成，停止等待独立评审）
+
+- 当前阶段：C-R01–C-R04 独立评审修复与 Phase II-2 本地文本导入/内容工作区交付完成；未进入 II-3、Phase III，未合并 main、未部署、未调用真实付费/外部 AI 服务。
+- 基准：`0f550516ed2eba10f02fdf3ee3b421d126f99d2a`
+- 提交：
+  - `c4c893b` Fix Phase II-1C review findings C-R01 to C-R04（Phase II-1C-R）
+  - Phase II-2 代码/测试/脚本/证据/文档提交见 Git 历史与最终报告。
+- 已完成：
+  - **II-1C-R**：C-R01 预算账本指纹/原始估算绑定与恢复/并发/不确定/释放/冲突不重发；C-R02 任务生命周期前置、凭据/排队/退避/传输/解析/提交取消与清理及跨标签本地模式/凭据删除/账户登出 Chromium 回归；C-R03 128 位请求身份指纹、权限重检缓存、有界淘汰、用户隔离与冲突；C-R04 estimated/reserved/confirmed/estimated_only/uncertain/released 费用分离、可信回执/显式计量、发送后不确定有界持有与显式核对、付费无供应商幂等禁自动重试。证据 `docs/evidence/PHASE_II_1C_R.md`、ADR-028。
+  - **II-2.0–2.5**：纯文本领域（编码/清理/章节/本地切句/双语结构对齐与人工修正/安全 EPUB/内容哈希）；本地 per-owner 分块 IndexedDB 原子导入、原始保留、微小阅读位置、备份/版本关联、账户删除清理；Web Worker 解析；`#texts` 浅蓝本地书库/导入预览/窗口化阅读/高级编辑与对齐；首页/书库入口、明暗/中英/移动/键盘、播放宿主单实例兼容。
+  - **验证**：lint、typecheck、`npm test -- --maxWorkers=1`（26 文件 352 项）、build、diff check、direct-probe self-test、`test:browser -- smoke`、`test:account`、`test:services`、新 `test:text`（32 项 PASS、11 张截图、隐私零泄漏、quota 原子回滚、账户/游客隔离、原 `.gflux` 播放连续）、新 `test:text-perf`（100k/1M/5M/10M 中文字符、英文 1M、大量短章、单超长章，资源守卫未触发）。
+- 现有阻塞/未完成：免费客户端直连 P0 仍 BLOCKED；真实外部/付费 AI、真实翻译/TTS/ASR、完整音频导入、社区分享、离线冷刷新应用壳、10M 字符浏览器完整 IDB/阅读 NOT RUN；均不得以模拟结果标记 PASS。
+- 下一项具体操作：等待所有者与独立架构评审验收 II-1C-R 与 II-2；不得自行进入 II-3 或 Phase III。
+
 ## 2026-12-31 · II-1C 与 II-1B 评审修复里程碑（完成，停止等待独立评审）
 
 - 当前阶段：B-R01–B-R06 修复与 Phase II-1C 真实服务接入/统一执行体系可执行范围交付完成；未进入 II-2、II-3、Phase III，未部署、未调用真实外部/付费供应商、未合并 main。

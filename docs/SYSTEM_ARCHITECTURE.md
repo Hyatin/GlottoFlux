@@ -153,3 +153,22 @@ flowchart LR
 ## Phase II-1C-R · 执行器身份、生命周期与费用状态
 
 执行器在首次异步等待前建立 AbortController/活动任务；请求指纹覆盖身份、工作空间、服务版本/provider/adapter/模型/参数/提示/术语/语言/文本或音频身份/音色语速等，仅保存哈希；缓存按身份与工作空间隔离，命中前重检运行时权限。预算账本以可选指纹与原始估算绑定 reservation 操作，重复/恢复/不确定/释放状态在发送前终止。费用严格区分 `estimatedMinor`、`reservedMinor`、`confirmedMinor` 与状态 `confirmed|estimated_only|uncertain|released`；只有 `costReceipt` 或显式计量依据确认实际；已发送但未确认的费用进入有界 `uncertain` 持有，须 `pendingCosts/reconcileCost` 显式核对（不自动释放复用、不伪造为 0）。付费/未知费用请求在适配器未声明供应商幂等时禁用自动重试；本地幂等不等于供应商幂等。
+
+## Phase II-2 · 本地文本工作区（ADR-029）
+
+```mermaid
+flowchart LR
+  Import[TextWorkspace Import] --> Worker[text-worker.ts]
+  Worker --> Domain[text-content.ts 纯逻辑: 编码/EPUB/章节/清理/切句/双语/哈希]
+  Import --> Store[text-store.ts IndexedDB per owner]
+  Store --> Books[(books 元数据)]
+  Store --> Chapters[(chapters 分块正文+对齐)]
+  Store --> Originals[(originals 原始)]
+  Store --> Positions[(positions 小记录)]
+  Store --> Reader[窗口化 Reader]
+  Reader --> Editor[人工文本编辑: 最小范围失效]
+  Reader --> Align[人工对齐: 确认/解除/合并/拆分/重关联]
+  TextWorkspace -.不重建播放宿主/不联网/不调用 AI.-> Player[Controller/Worklet 单实例]
+```
+
+文本领域保持纯函数（无 DOM/网络/存储/时钟依赖），Web 仅负责 Worker 调度、IndexedDB 原子事务、窗口化阅读与界面。文本库与既有 `.gflux` 私人语音库分离共存；账户删除清理账户文本分区。免费直连 P0 与本阶段独立，保持 BLOCKED。
