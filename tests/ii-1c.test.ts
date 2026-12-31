@@ -576,7 +576,14 @@ describe('II-1C.1 unified service executor', () => {
     expect(out.ok).toBe(true);
     if (out.ok) {
       expect(out.result).toMatchObject({ capability: 'translation', text: '你好' });
-      expect(out.cost).toEqual({ known: true, estimatedMinor: 0, chargedMinor: 0 });
+      // C-R04 revised: free profile confirms zero with explicit basis rather than old known/charged shape.
+      expect(out.cost).toEqual({
+        status: 'confirmed',
+        estimatedMinor: 0,
+        reservedMinor: 0,
+        confirmedMinor: 0,
+        basis: 'free_profile',
+      });
     }
   });
 
@@ -659,7 +666,21 @@ describe('II-1C.1 unified service executor', () => {
       operation: { issuer: 'lab', scope: 'svc-openai', sequence: 1 },
     });
     expect(ok.ok).toBe(true);
-    if (ok.ok) expect(ok.cost).toEqual({ known: true, estimatedMinor: 10, chargedMinor: 10 });
+    // C-R04 revised: no provider receipt -> estimated_only, budget held for reconciliation, not confirmed spent.
+    if (ok.ok) {
+      expect(ok.cost).toMatchObject({
+        status: 'estimated_only',
+        estimatedMinor: 10,
+        reservedMinor: 10,
+        confirmedMinor: null,
+        reason: 'no_provider_receipt',
+        reconciliationRequired: true,
+      });
+      if (ok.cost.status === 'estimated_only') {
+        const rec = executor.reconcileCost(ok.cost.reservationId, { decision: 'charged', actualMinor: 10 });
+        expect(rec.ok).toBe(true);
+      }
+    }
     expect(ledger.snapshot().bookSpentMinor).toBe(10);
   });
 
@@ -688,9 +709,25 @@ describe('II-1C.1 unified service executor', () => {
       operation: { issuer: 'lab', scope: 'svc-openai', sequence: 2 },
     });
     expect(out.ok).toBe(true);
-    if (out.ok) expect(out.cost).toEqual({ known: false, chargedMinor: null, reason: 'token_count_unavailable' });
+    // C-R04 revised: unknown-cost sent success keeps an uncertain bounded hold; not auto-released as zero.
+    if (out.ok) {
+      expect(out.cost).toMatchObject({
+        status: 'uncertain',
+        estimatedMinor: null,
+        reservedMinor: null,
+        confirmedMinor: null,
+        reason: 'no_provider_receipt',
+        reconciliationRequired: true,
+      });
+    }
     expect(ledger.heldMinor()).toBe(0);
     expect(ledger.snapshot().bookSpentMinor).toBe(0);
+    expect(ledger.pendingUncertain().length).toBe(1);
+    if (out.ok && out.cost.status === 'uncertain') {
+      const rec = executor.reconcileCost(out.cost.reservationId, { decision: 'not_charged' });
+      expect(rec.ok).toBe(true);
+    }
+    expect(ledger.pendingUncertain().length).toBe(0);
   });
 
   it('deduplicates idempotent requests and exposes duplicate outcome', async () => {

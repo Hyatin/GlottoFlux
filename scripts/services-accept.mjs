@@ -21,7 +21,7 @@ const TEST_SECRET = 'SCREENSHOT-NOT-A-REAL-SECRET';
 const GOOD_SECRET = 'MOCK-GOOD-CREDENTIAL-NOT-REAL';
 const STANDALONE_SECRET = 'STANDALONE-NOT-REAL-SECRET';
 const ACCOUNT_SESSION_SECRET = 'ACCOUNT-SESSION-NOT-REAL-SECRET';
-const SECRETS = [TEST_SECRET, GOOD_SECRET, STANDALONE_SECRET, ACCOUNT_SESSION_SECRET];
+const SECRETS = [TEST_SECRET, GOOD_SECRET, STANDALONE_SECRET, ACCOUNT_SESSION_SECRET, 'CRED-BACKOFF-NOT-REAL'];
 const redact = (s) => {
   let out = String(s);
   for (const secret of SECRETS) out = out.split(secret).join('[REDACTED]');
@@ -31,6 +31,8 @@ const redact = (s) => {
 // ---- Isolated local mock provider (real HTTP + CORS; simulated provider, not a real model) ----
 let mockMode = 'ok';
 let mockRateLimitedOnce = false;
+let mockRateLimitedSlow = false;
+let mockCredentialLimited = false;
 const mockLog = [];
 const mockServer = createServer((req, res) => {
   res.setHeader('Access-Control-Allow-Origin', url);
@@ -65,6 +67,10 @@ const mockServer = createServer((req, res) => {
         res.end('<html><body>Third-party login page</body></html>');
         return;
       }
+      if (mockMode === 'credentialBackoff' && mockCredentialLimited) {
+        mockCredentialLimited = false;
+        return sendJson(429, { error: 'credential backoff' }, { 'retry-after': '2' });
+      }
       if (mockMode === 'emptyModels') return sendJson(200, { data: [] });
       if (mockMode === 'emptyJson') return sendJson(200, {});
       if (mockMode === 'wrongModel') return sendJson(200, { data: [{ id: 'other-model' }] });
@@ -78,6 +84,28 @@ const mockServer = createServer((req, res) => {
     }
     if (path === '/v1' || path === '/') {
       return sendJson(200, { ok: true });
+    }
+    if (path.endsWith('/languages')) {
+      return sendJson(200, [{ code: 'en' }, { code: 'zh-Hans' }, { code: 'zh' }]);
+    }
+    if (path.endsWith('/translate')) {
+      if (mockMode === 'delay') {
+        setTimeout(() => {
+          if (!res.writableEnded) sendJson(200, { translatedText: 'LT-DELAYED: done' });
+        }, 1400);
+        return;
+      }
+      if (mockMode === 'rateLimitSlow' && mockRateLimitedSlow) {
+        mockRateLimitedSlow = false;
+        return sendJson(429, { error: 'slow rate limit' }, { 'retry-after': '2' });
+      }
+      let parsed = {};
+      try {
+        parsed = JSON.parse(body);
+      } catch {
+        /* ignore */
+      }
+      return sendJson(200, { translatedText: `LT: ${parsed.q ?? ''}` });
     }
     if (path.endsWith('/chat/completions')) {
       if (mockMode === 'delay') {
@@ -631,6 +659,135 @@ try {
   pass('short audio ASR entry shows simulated local test result honestly');
   await shot('08-lab-asr', false);
 
+  // ---- C-R02 Chromium regressions: cancel button already covered above; cross-tab localOnly
+  // during 429 backoff and credential deletion during 429 backoff ----
+  await openTab('服务管理');
+  mockMode = 'ok';
+  await addPreset('LibreTranslate 自托管', 'Mock LibreTranslate');
+  await cardByName('Mock LibreTranslate').waitFor();
+  await selectServiceCard('Mock LibreTranslate');
+  await switchAdvanced();
+  await page.getByLabel('Endpoint 地址').fill(mockUrl);
+  await saveEditor();
+  await cardByName('Mock LibreTranslate').waitFor();
+  await cardByName('Mock LibreTranslate').getByRole('button', { name: '测试连接', exact: true }).click();
+  await waitHealth('.healthBox', '可用');
+  pass('self-hosted LibreTranslate local HTTP protocol test');
+  await cardByName('Mock LibreTranslate').getByRole('button', { name: '立即试用', exact: true }).click();
+  await page.locator('.labWrap').waitFor();
+  const pageB = await context.newPage();
+  wirePage(pageB, 'tab-b-services');
+  pageB.setDefaultTimeout(10000);
+  await pageB.goto(url + '/?book=F-B#services');
+  await pageB.locator('.servicesPage h1').waitFor({ timeout: 12000 });
+  await selectContaining(page.getByLabel('lab-service-a'), 'Mock LibreTranslate');
+  await page.getByLabel('lab-service-b').selectOption('');
+  mockMode = 'rateLimitSlow';
+  mockRateLimitedSlow = true;
+  await page.getByLabel('lab-consent-a').check();
+  const beforeSlow = mockLog.filter((x) => x.path.endsWith('/translate')).length;
+  await page.getByRole('button', { name: '执行服务 A', exact: true }).click();
+  await page.locator('.labResult[data-side="a"].status-running').waitFor();
+  // Wait until the first mock request is sent, then toggle localOnly in tab B during backoff.
+  for (let i = 0; i < 50; i++) {
+    if (mockLog.filter((x) => x.path.endsWith('/translate')).length > beforeSlow) break;
+    await delay(100);
+  }
+  assert.equal(mockLog.filter((x) => x.path.endsWith('/translate')).length, beforeSlow + 1);
+  await pageB.locator('.servicesTabs [role="tab"]', { hasText: '服务管理' }).click();
+  await pageB.getByLabel('完全本地模式').check();
+  await pageB.waitForFunction(() => {
+    try {
+      return JSON.parse(localStorage.getItem('gf-services-meta:guest') || 'null')?.localOnly === true;
+    } catch {
+      return false;
+    }
+  });
+  await delay(2400);
+  const afterSlow = mockLog.filter((x) => x.path.endsWith('/translate')).length;
+  assert.equal(afterSlow, beforeSlow + 1);
+  const crossTabResult = await page.locator('.labResult[data-side="a"]').innerText();
+  assert(crossTabResult.includes('LOCAL_ONLY_BLOCKED') || crossTabResult.includes('完全本地模式'));
+  pass('tab B local-only during 429 backoff blocks retry in tab A', `mock translate requests=${afterSlow - beforeSlow}`);
+  await pageB.getByLabel('完全本地模式').uncheck();
+  await pageB.waitForFunction(() => {
+    try {
+      return JSON.parse(localStorage.getItem('gf-services-meta:guest') || 'null')?.localOnly === false;
+    } catch {
+      return false;
+    }
+  });
+  await delay(150);
+  await pageB.close();
+  mockMode = 'ok';
+  await page.reload();
+  await readyPlayer(page);
+  await page.goto(url + '/?book=F-B#services');
+  await takeoverIfNeeded(page);
+  await page.locator('.servicesPage h1').waitFor({ timeout: 12000 });
+  // Credential deletion during 429 backoff blocks retry before send.
+  await openTab('服务管理');
+  await addPreset('OpenAI 兼容接口', 'Credential Cancel Service');
+  await cardByName('Credential Cancel Service').waitFor();
+  await selectServiceCard('Credential Cancel Service');
+  await switchAdvanced();
+  await page.getByLabel('Endpoint 地址').fill(`${mockUrl}/v1`);
+  await saveEditor();
+  await cardByName('Credential Cancel Service').waitFor();
+  await selectServiceCard('Credential Cancel Service');
+  await page.getByLabel('凭据密钥').fill('CRED-BACKOFF-NOT-REAL');
+  await page.getByLabel('凭据保存方式').selectOption('persistent');
+  await page.getByRole('button', { name: '保存凭据', exact: true }).click();
+  await page.locator('.credentialBox', { hasText: '已在本机保存' }).waitFor();
+  const pageC = await context.newPage();
+  wirePage(pageC, 'tab-c-services');
+  pageC.setDefaultTimeout(10000);
+  await pageC.goto(url + '/?book=F-B#services');
+  await pageC.locator('.servicesPage h1').waitFor({ timeout: 12000 });
+  mockMode = 'credentialBackoff';
+  mockCredentialLimited = true;
+  const beforeCred = mockLog.filter((x) => x.path.endsWith('/models')).length;
+  await testCard('Credential Cancel Service');
+  for (let i = 0; i < 50; i++) {
+    if (mockLog.filter((x) => x.path.endsWith('/models')).length > beforeCred) break;
+    await delay(100);
+  }
+  assert.equal(mockLog.filter((x) => x.path.endsWith('/models')).length, beforeCred + 1);
+  await pageC.locator('.servicesTabs [role="tab"]', { hasText: '凭据管理' }).click();
+  await pageC.locator('.credList li', { hasText: 'Credential Cancel Service' }).getByRole('button', { name: '解除引用并删除凭据', exact: true }).click();
+  await pageC.locator('.servicesNotice', { hasText: '凭据已删除' }).waitFor();
+  await delay(2400);
+  assert.equal(mockLog.filter((x) => x.path.endsWith('/models')).length, beforeCred + 1);
+  await waitHealth('.servicesError', 'SERVICE_VERSION_CHANGED');
+  pass('tab B credential deletion during 429 backoff blocks retry in tab A');
+  await pageC.close();
+  mockMode = 'ok';
+  await page.reload();
+  await readyPlayer(page);
+  await page.goto(url + '/?book=F-B#services');
+  await takeoverIfNeeded(page);
+  await page.locator('.servicesPage h1').waitFor({ timeout: 12000 });
+  // Cancel during 429 backoff via lab cancel button: no retry transport.
+  await openTab('AI 服务试验区');
+  await page.getByLabel('lab-service-b').selectOption('');
+  await selectContaining(page.getByLabel('lab-service-a'), 'Mock LibreTranslate');
+  await page.getByLabel('lab-consent-a').check();
+  mockMode = 'rateLimitSlow';
+  mockRateLimitedSlow = true;
+  const beforeCancelBackoff = mockLog.filter((x) => x.path.endsWith('/translate')).length;
+  await page.getByRole('button', { name: '执行服务 A', exact: true }).click();
+  await page.locator('.labResult[data-side="a"].status-running').waitFor();
+  for (let i = 0; i < 50; i++) {
+    if (mockLog.filter((x) => x.path.endsWith('/translate')).length > beforeCancelBackoff) break;
+    await delay(80);
+  }
+  await page.getByRole('button', { name: '取消进行中的请求', exact: true }).click();
+  await page.locator('.labResult[data-side="a"].status-cancelled').waitFor({ timeout: 4000 });
+  await delay(2300);
+  assert.equal(mockLog.filter((x) => x.path.endsWith('/translate')).length, beforeCancelBackoff + 1);
+  pass('cancel button during 429 backoff stops retry');
+  mockMode = 'ok';
+
   // ---- Credentials manager: standalone, orphan cleanup, session clear ----
   await openTab('凭据管理');
   await page.getByLabel('独立凭据密钥').fill(STANDALONE_SECRET);
@@ -908,7 +1065,36 @@ try {
   await accountPage.getByLabel('独立凭据保存方式').selectOption('session');
   await accountPage.getByRole('button', { name: '创建独立凭据', exact: true }).click();
   await accountPage.locator('.credList li', { hasText: '仅会话' }).waitFor();
+  // Start an in-flight Mock LibreTranslate lab request, then logout: page unload aborts it and no retry arrives.
+  await accountPage.getByRole('tab', { name: /服务管理/ }).click();
+  await accountPage.getByRole('button', { name: /添加服务|Add service/ }).click();
+  await accountPage.locator('.catalog').waitFor();
+  await accountPage.locator('.catalogItem').filter({ hasText: 'LibreTranslate 自托管' }).getByRole('button').click();
+  await accountPage.locator('.serviceEditor').waitFor();
+  await accountPage.getByLabel('服务名称').fill('Account Mock Libre');
+  await accountPage.locator('.modeSwitch button', { hasText: '高级设置' }).click();
+  await accountPage.getByLabel('Endpoint 地址').fill(mockUrl);
+  await accountPage.locator('.serviceEditor button.apply').click();
+  await cardByName('Account Mock Libre', accountPage).waitFor();
+  await accountPage.getByRole('tab', { name: /AI 服务试验区/ }).click();
+  await accountPage.locator('.labWrap').waitFor();
+  await selectContaining(accountPage.getByLabel('lab-service-a'), 'Account Mock Libre');
+  await accountPage.getByLabel('lab-service-b').selectOption('');
+  mockMode = 'delay';
+  await accountPage.getByLabel('lab-consent-a').check();
+  const beforeLogoutTranslate = mockLog.filter((x) => x.path.endsWith('/translate')).length;
+  await accountPage.getByRole('button', { name: '执行服务 A', exact: true }).click();
+  await accountPage.locator('.labResult[data-side="a"].status-running').waitFor();
+  for (let i = 0; i < 50; i++) {
+    if (mockLog.filter((x) => x.path.endsWith('/translate')).length > beforeLogoutTranslate) break;
+    await delay(80);
+  }
+  assert.equal(mockLog.filter((x) => x.path.endsWith('/translate')).length, beforeLogoutTranslate + 1);
   await libraryPageLogout(accountPage);
+  await delay(1800);
+  assert.equal(mockLog.filter((x) => x.path.endsWith('/translate')).length, beforeLogoutTranslate + 1);
+  mockMode = 'ok';
+  pass('account logout aborts in-flight request without retry');
   const afterLogout = await accountPage.evaluate(() => ({
     acct: sessionStorage.getItem('gf-account'),
     sessionKeys: Object.keys(sessionStorage).filter((k) => k.startsWith('gf-cred:')),

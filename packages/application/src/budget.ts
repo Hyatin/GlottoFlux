@@ -11,7 +11,7 @@ import type {
 } from '@glottoflux/contracts';
 import { validateAuthorizationGrant, validateBudgetLimits } from '@glottoflux/contracts';
 
-export type ReservationState = 'held' | 'settled' | 'released';
+export type ReservationState = 'held' | 'uncertain' | 'settled' | 'released';
 export type BudgetOperationIdentity = Readonly<{
   /** Stable operation issuer (e.g. local actor/device/task issuer). */
   issuer: string;
@@ -24,10 +24,14 @@ export type Reservation = Readonly<{
   id: string;
   amountMinor: number | null;
   known: boolean;
+  /** Original estimated amount at reserve time; retained after receipt settles actual cost. */
+  estimatedMinor?: number | null;
   state: ReservationState;
   purpose?: string;
   operationKey?: string;
   sequence?: number;
+  /** Optional stable request fingerprint bound to this reservation/operation (hash only). */
+  fingerprint?: string;
 }>;
 export type WatermarkWindowEntry = Readonly<{ sequence: number; state: 'held' | 'done' }>;
 export type BudgetWatermark = Readonly<{
@@ -54,6 +58,8 @@ export type ReserveRequest = Readonly<{
   service?: Pick<AiServiceProfile, 'cost'>;
   paid?: boolean;
   purpose?: string;
+  /** Stable request/params fingerprint (hash only, never private content). */
+  fingerprint?: string;
   /** Recommended structured operation identity for replay-safe bounded idempotency. */
   operation?: BudgetOperationIdentity;
 }>;
@@ -85,12 +91,17 @@ function reservationRecord(
 ): { ok: true; value: Reservation } | { ok: false } {
   if (typeof x !== 'object' || x === null || Array.isArray(x)) return { ok: false };
   const o = x as Record<string, unknown>;
-  const allowed = ['id', 'amountMinor', 'known', 'state', 'purpose', 'operationKey', 'sequence'];
+  const allowed = ['id', 'amountMinor', 'known', 'estimatedMinor', 'state', 'purpose', 'operationKey', 'sequence', 'fingerprint'];
   if (Object.keys(o).some((k) => !allowed.includes(k))) return { ok: false };
   if (typeof o.id !== 'string' || !o.id.trim() || o.id.length > 512) return { ok: false };
   if (typeof o.known !== 'boolean') return { ok: false };
-  if (!['held', 'settled', 'released'].includes(o.state as string)) return { ok: false };
+  if (!['held', 'uncertain', 'settled', 'released'].includes(o.state as string)) return { ok: false };
   if (o.purpose !== undefined && (typeof o.purpose !== 'string' || o.purpose.length > 256))
+    return { ok: false };
+  if (
+    o.fingerprint !== undefined &&
+    (typeof o.fingerprint !== 'string' || !o.fingerprint.trim() || o.fingerprint.length > 128)
+  )
     return { ok: false };
   if (o.known) {
     if (!Number.isSafeInteger(o.amountMinor) || (o.amountMinor as number) < 0) return { ok: false };
@@ -98,6 +109,12 @@ function reservationRecord(
     return { ok: false };
   }
   if (o.state === 'settled' && !o.known) return { ok: false };
+  if (
+    o.estimatedMinor !== undefined &&
+    o.estimatedMinor !== null &&
+    (!Number.isSafeInteger(o.estimatedMinor) || (o.estimatedMinor as number) < 0)
+  )
+    return { ok: false };
   const hasKey = o.operationKey !== undefined;
   const hasSeq = o.sequence !== undefined;
   if (hasKey !== hasSeq) return { ok: false };
@@ -117,8 +134,10 @@ function reservationRecord(
       id: o.id,
       amountMinor: o.amountMinor as number | null,
       known: o.known,
+      ...(o.estimatedMinor !== undefined ? { estimatedMinor: o.estimatedMinor as number | null } : {}),
       state: o.state as ReservationState,
       ...(o.purpose !== undefined ? { purpose: o.purpose as string } : {}),
+      ...(o.fingerprint !== undefined ? { fingerprint: o.fingerprint as string } : {}),
       ...(hasKey
         ? { operationKey: o.operationKey as string, sequence: o.sequence as number }
         : {}),
@@ -246,7 +265,7 @@ export class BudgetLedger {
       const r = parsed.value;
       if (seen.has(r.id)) throw Error('INVALID_SNAPSHOT');
       seen.add(r.id);
-      if (r.state === 'held') {
+      if (r.state === 'held' || r.state === 'uncertain') {
         heldCount++;
         if (heldCount > ledger.#maxHeld) throw Error('INVALID_SNAPSHOT');
         if (r.known && r.amountMinor !== null) heldKnown += r.amountMinor;
@@ -416,6 +435,11 @@ export class BudgetLedger {
     if (typeof req.id !== 'string' || !req.id || req.id.length > 512)
       return { ok: false, error: { code: 'INVALID_ID', path: 'id' } };
     if (!isEstimate(req.estimate)) return { ok: false, error: { code: 'INVALID_ESTIMATE' } };
+    if (
+      req.fingerprint !== undefined &&
+      (typeof req.fingerprint !== 'string' || !req.fingerprint.trim() || req.fingerprint.length > 128)
+    )
+      return { ok: false, error: { code: 'INVALID_FINGERPRINT', path: 'fingerprint' } };
     const cost = req.service?.cost;
     const paid = req.paid === true || (cost?.kind === 'metered' && (cost.unitPriceMinor ?? 0) > 0);
     const potentiallyPaid =
@@ -443,6 +467,8 @@ export class BudgetLedger {
     const op = opResult.value;
     const existing = this.#held.get(req.id) ?? this.#receipts.get(req.id);
     if (existing) {
+      if (existing.fingerprint !== undefined && req.fingerprint !== undefined && existing.fingerprint !== req.fingerprint)
+        return { ok: false, error: { code: 'IDEMPOTENCY_CONFLICT', path: 'fingerprint' } };
       if (
         op &&
         existing.operationKey !== undefined &&
@@ -452,7 +478,9 @@ export class BudgetLedger {
       if (existing.state === 'released')
         return { ok: false, error: { code: 'RESERVATION_RELEASED', path: 'id' } };
       const sameKnown = existing.known === req.estimate.known;
-      const sameAmount = !req.estimate.known || existing.amountMinor === req.estimate.amountMinor;
+      const reservedEstimate =
+        existing.estimatedMinor !== undefined ? existing.estimatedMinor : existing.amountMinor;
+      const sameAmount = !req.estimate.known || reservedEstimate === req.estimate.amountMinor;
       if (!sameKnown || !sameAmount)
         return { ok: false, error: { code: 'RESERVATION_CONFLICT', path: 'id' } };
       return { ok: true, value: { reservationId: existing.id, duplicate: true } };
@@ -482,8 +510,10 @@ export class BudgetLedger {
       id: req.id,
       amountMinor,
       known,
+      estimatedMinor: known ? amountMinor : null,
       state: 'held',
       ...(req.purpose ? { purpose: req.purpose } : {}),
+      ...(req.fingerprint !== undefined ? { fingerprint: req.fingerprint } : {}),
       ...(op ? { operationKey: op.key, sequence: op.sequence } : {}),
     });
     const commitOperation = (reservation: Reservation): void => {
@@ -549,9 +579,60 @@ export class BudgetLedger {
     this.#completeOperation(receipt);
     return { ok: true, value: { spentMinor: actual } };
   }
+  lookup(id: string): Reservation | undefined {
+    const r = this.#held.get(id) ?? this.#receipts.get(id);
+    return r ? { ...r } : undefined;
+  }
+
+  /**
+   * Mark a sent request's cost as unknown/pending reconciliation. The reservation continues to
+   * occupy budget (bounded by maxHeld) and cannot be auto-released for reuse.
+   */
+  markUncertain(id: string): Result<{ uncertain: true }> {
+    const r = this.#held.get(id);
+    if (!r) return { ok: false, error: { code: 'RESERVATION_NOT_HELD', path: 'id' } };
+    if (r.state !== 'held' && r.state !== 'uncertain')
+      return { ok: false, error: { code: 'RESERVATION_NOT_HELD', path: 'id' } };
+    this.#held.set(id, { ...r, state: 'uncertain' });
+    return { ok: true, value: { uncertain: true } };
+  }
+
+  pendingUncertain(): readonly Reservation[] {
+    const out: Reservation[] = [];
+    for (const r of this.#held.values()) if (r.state === 'uncertain') out.push({ ...r });
+    return out;
+  }
+
+  /** Explicit user reconciliation for a sent request whose actual cost was unknown. */
+  reconcileUncertain(
+    id: string,
+    decision:
+      | Readonly<{ decision: 'not_charged' }>
+      | Readonly<{ decision: 'charged'; actualMinor: number }>,
+  ): Result<{ state: 'released' | 'settled'; spentMinor?: number }> {
+    const r = this.#held.get(id);
+    if (!r) return { ok: false, error: { code: 'RESERVATION_NOT_HELD', path: 'id' } };
+    if (r.state !== 'uncertain')
+      return { ok: false, error: { code: 'RESERVATION_NOT_UNCERTAIN', path: 'id' } };
+    if (decision.decision === 'not_charged') {
+      this.#held.delete(id);
+      const receipt: Reservation = { ...r, state: 'released' };
+      this.#addReceipt(receipt);
+      this.#completeOperation(receipt);
+      return { ok: true, value: { state: 'released' } };
+    }
+    if (decision.decision !== 'charged')
+      return { ok: false, error: { code: 'INVALID_RECONCILIATION' } };
+    const settled = this.settle(id, decision.actualMinor);
+    if (!settled.ok) return settled;
+    return { ok: true, value: { state: 'settled', spentMinor: settled.value.spentMinor } };
+  }
+
   release(id: string): Result<{ released: boolean }> {
     const r = this.#held.get(id);
     if (!r) return { ok: false, error: { code: 'RESERVATION_NOT_HELD', path: 'id' } };
+    if (r.state === 'uncertain')
+      return { ok: false, error: { code: 'RESERVATION_UNCERTAIN', path: 'id' } };
     this.#held.delete(id);
     const receipt: Reservation = { ...r, state: 'released' };
     this.#addReceipt(receipt);

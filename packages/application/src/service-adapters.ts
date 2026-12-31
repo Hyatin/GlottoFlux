@@ -91,6 +91,30 @@ const ERROR_SPECS: Readonly<Record<string, ErrorSpec>> = {
   BUDGET_EXCEEDED: { category: 'quota', retryable: false, suggestion: 'review_budget' },
   PAID_NOT_AUTHORIZED: { category: 'authorization', retryable: false, suggestion: 'explicit_paid_authorization' },
   CONCURRENCY_LIMIT: { category: 'config', retryable: true, suggestion: 'wait_or_increase_concurrency' },
+  IDEMPOTENCY_CONFLICT: { category: 'config', retryable: false, suggestion: 'use_new_idempotency_key' },
+  OPERATION_RESULT_UNAVAILABLE: { category: 'config', retryable: false, suggestion: 'do_not_resend_use_reconciliation' },
+  OPERATION_IN_PROGRESS: { category: 'config', retryable: true, suggestion: 'wait_for_running_operation' },
+  OPERATION_COST_UNCERTAIN: { category: 'quota', retryable: false, suggestion: 'reconcile_unknown_cost' },
+  OPERATION_RELEASED: { category: 'config', retryable: false, suggestion: 'use_new_operation_identity' },
+  OPERATION_DUPLICATE: { category: 'config', retryable: false, suggestion: 'do_not_resend_use_reconciliation' },
+  OPERATION_CONFLICT: { category: 'config', retryable: false, suggestion: 'check_operation_identity' },
+  RESERVATION_RELEASED: { category: 'config', retryable: false, suggestion: 'use_new_operation_identity' },
+  RESERVATION_CONFLICT: { category: 'config', retryable: false, suggestion: 'check_operation_identity' },
+  RESERVATION_UNCERTAIN: { category: 'quota', retryable: false, suggestion: 'reconcile_unknown_cost' },
+  RESERVATION_NOT_UNCERTAIN: { category: 'config', retryable: false, suggestion: 'check_operation_identity' },
+  RESERVATION_NOT_HELD: { category: 'config', retryable: false, suggestion: 'check_operation_identity' },
+  INVALID_FINGERPRINT: { category: 'config', retryable: false, suggestion: 'check_request' },
+  INVALID_RECONCILIATION: { category: 'config', retryable: false, suggestion: 'check_request' },
+  UNKNOWN_COST_REQUIRES_ACTUAL: { category: 'quota', retryable: false, suggestion: 'reconcile_unknown_cost' },
+  BUDGET_RECONCILIATION_REQUIRED: { category: 'quota', retryable: false, suggestion: 'reconcile_unknown_cost' },
+  OPERATION_ALREADY_CONFIRMED: { category: 'config', retryable: false, suggestion: 'do_not_resend_use_reconciliation' },
+  SEQUENCE_CONFLICT: { category: 'config', retryable: false, suggestion: 'check_operation_identity' },
+  OPERATION_OUT_OF_WINDOW: { category: 'config', retryable: false, suggestion: 'check_operation_identity' },
+  OPERATION_WINDOW_FULL: { category: 'quota', retryable: false, suggestion: 'reconcile_unknown_cost' },
+  TOO_MANY_HELD_RESERVATIONS: { category: 'quota', retryable: false, suggestion: 'reconcile_unknown_cost' },
+  TOO_MANY_OPERATION_SCOPES: { category: 'quota', retryable: false, suggestion: 'reconcile_unknown_cost' },
+  REQUEST_INVALID: { category: 'config', retryable: false, suggestion: 'check_request' },
+  UNKNOWN_ERROR: { category: 'unknown', retryable: false, suggestion: 'check_service_configuration' },
 };
 
 function makeError(code: string, retryAfterMs?: number, resumeAfterMs?: number): ServiceError {
@@ -347,6 +371,7 @@ async function callWithTimeout(
   timeoutMs: number,
   signal: AbortSignal,
   preSend?: () => ServiceError | undefined,
+  onSend?: () => void,
 ): Promise<{ ok: true; value: AdapterHttpResponse } | { ok: false; error: ServiceError }> {
   if (signal.aborted) return { ok: false, error: makeError('CANCELLED') };
   // Final synchronous state check immediately before the real transport invocation.
@@ -354,6 +379,7 @@ async function callWithTimeout(
     const blocked = preSend();
     if (blocked) return { ok: false, error: blocked };
   }
+  onSend?.();
   const controller = new AbortController();
   let timedOut = false;
   const onAbort = () => controller.abort();
@@ -385,7 +411,8 @@ async function callWithRetries(
   signal: AbortSignal,
   opts: Readonly<{ remote: boolean; requireCredential: boolean }>,
 ): Promise<RetryResult> {
-  const attempts = (profile.maxRetries ?? 0) + 1;
+  const attempts =
+    ctx.automaticRetryAllowed === false ? 1 : (profile.maxRetries ?? 0) + 1;
   const timeoutMs = profile.timeoutMs ?? 30_000;
   const sleep = ctx.sleepMs ?? (() => Promise.resolve());
   const now = () => ctx.nowMs();
@@ -407,8 +434,13 @@ async function callWithRetries(
         };
       }
     }
-    const result = await callWithTimeout(transport, build(), timeoutMs, signal, () =>
-      checkRuntime(profile, ctx, opts),
+    const result = await callWithTimeout(
+      transport,
+      build(),
+      timeoutMs,
+      signal,
+      () => checkRuntime(profile, ctx, opts),
+      ctx.onSend,
     );
     if (result.ok) {
       const response = result.value;

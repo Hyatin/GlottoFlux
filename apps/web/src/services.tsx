@@ -614,6 +614,15 @@ export function ServiceCenter({
       };
       const latest = await loadServiceCenter(owner);
       const next = recordServiceHealth(latest.revision >= state.revision ? latest : state, health);
+      if (!next.ok) {
+        setActionError(
+          next.error.code === 'HEALTH_SERVICE_NOT_FOUND'
+            ? 'SERVICE_VERSION_CHANGED'
+            : next.error.code,
+        );
+        setNotice('');
+        return;
+      }
       await commit(next, t('连接测试完成', 'Connection test finished'));
     } catch (e) {
       setActionError(String(e));

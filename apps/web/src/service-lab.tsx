@@ -338,7 +338,15 @@ export function ServiceLab({
     if (outcome.ok && outcome.result.capability === 'translation') {
       const translated = outcome.result.text;
       const testOnly = outcome.result.testOnly === true;
-      const cost = `${costText(profile, t)} · ${outcome.cost.known ? t(`已结算 ${outcome.cost.chargedMinor} 分`, `settled ${outcome.cost.chargedMinor} minor`) : t('费用未知（未伪造为 0）', 'unknown cost (not invented as 0)')}`;
+      const c = outcome.cost;
+      const cost =
+        c.status === 'confirmed'
+          ? `${costText(profile, t)} · ${t(`已确认实际 ${c.confirmedMinor} 分（${c.basis}）`, `confirmed ${c.confirmedMinor} minor (${c.basis})`)}`
+          : c.status === 'estimated_only'
+            ? `${costText(profile, t)} · ${t(`仅估算 ${c.estimatedMinor} 分，未确认实际；预算已保留待核对`, `estimated only ${c.estimatedMinor} minor; actual unconfirmed; budget held for reconciliation`)}`
+            : c.status === 'uncertain'
+              ? `${costText(profile, t)} · ${t(`费用未知/结果不确定（估算 ${c.estimatedMinor ?? '?'}），预算已保留待核对`, `cost uncertain (estimate ${c.estimatedMinor ?? '?'}); budget held for reconciliation`)}`
+              : `${costText(profile, t)} · ${t('未发送，预算已释放', 'not sent; reservation released')}`;
       setResults((r) => ({
         ...r,
         [side]: {

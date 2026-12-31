@@ -75,3 +75,11 @@
 - 错误/日志/报告/截图中不出现密钥；测试使用非真实哨兵值。
 - 关键操作显式确认：付费/未知费用连接测试、删除服务（默认引用需明确清除）、共享凭据解除、孤立清理、账户删除。
 - 本地浏览器存储不加密；界面与文档保持该风险说明。
+
+
+## 7. Phase II-1C-R 修订（ADR-028）
+
+- 执行器在凭据读取前建立任务生命周期；取消覆盖凭据读取、排队、预算预占、限流等待、重试退避、发送前、传输中、响应解析与结果提交前；未发送的取消零调用并安全释放；发送后取消耗费未知保留待核对。
+- 幂等键绑定请求身份指纹（身份/工作空间/服务版本/provider/adapter/模型/参数/提示/术语/语言/文本/音频/音色/语速）；显式同键不同输入或权限变化返回明确冲突/阻止；缓存有界且不同用户隔离；缓存前重新授权检查。
+- 费用状态：`estimatedMinor`、`reservedMinor`、`confirmedMinor`、`confirmed|estimated_only|uncertain|released`。预计费用不显示为确认实际；实际确认需 `costReceipt` 或显式计量依据；发送后未知结果进入账本 `uncertain` 有界持有，必须显式 `reconcileCost`，不得自动释放复用；付费/未知无供应商幂等保证时禁用自动重试。
+- 预算账本新增可选 `fingerprint`/`estimatedMinor`、`uncertain` 状态、`lookup`/`markUncertain`/`pendingUncertain`/`reconcileUncertain`；快照兼容旧数据。

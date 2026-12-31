@@ -285,6 +285,12 @@ export type TimedTextSegment = Readonly<{ startMs: number; endMs: number; text: 
 export type TextSegment = Readonly<{ start: number; end: number; text: string }>;
 export type ProofreadingSuggestion = Readonly<{ start: number; end: number; note: string }>;
 
+export type ServiceCostReceipt = Readonly<{
+  amountMinor: number;
+  basis: 'provider_receipt' | 'explicit_metering';
+  currency?: Id;
+}>;
+
 export type ServiceCapabilityResult = Readonly<
   | { capability: 'translation'; text: string; testOnly?: boolean }
   | { capability: 'asr'; transcript: string; segments: readonly TimedTextSegment[]; testOnly?: boolean }
@@ -315,7 +321,7 @@ export type ServiceCapabilityResult = Readonly<
       suggestions: readonly ProofreadingSuggestion[];
       testOnly?: boolean;
     }
->;
+> & Readonly<{ costReceipt?: ServiceCostReceipt }>;
 
 export type AdapterHttpRequest = Readonly<{
   url: string;
@@ -389,6 +395,10 @@ export type AdapterContext = Readonly<{
   rateLimitKey?: string;
   maxRetryWaitMs?: number;
   identity?: string;
+  /** Called synchronously immediately before a real external send/retry attempt. */
+  onSend?: () => void;
+  /** False for paid/unknown-cost requests without provider idempotency: no automatic resend. */
+  automaticRetryAllowed?: boolean;
 }>;
 
 export type AdapterTestResult = Readonly<{
@@ -408,6 +418,8 @@ export interface ServiceAdapter {
   readonly id: Id;
   readonly providerId: Id;
   readonly connection: ConnectionKind;
+  /** True only when the provider guarantees idempotent replay for the request key. */
+  readonly supportsProviderIdempotency?: boolean;
   readonly capabilities: readonly Capability[];
   validateConfig(profile: AiServiceProfile): Result<void>;
   estimateCost(profile: AiServiceProfile, input: CostEstimateInput): Result<ServiceCostEstimate>;

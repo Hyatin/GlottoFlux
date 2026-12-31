@@ -253,3 +253,13 @@ Phase I-F · [宿主与路由图](PHASE_I_F_SPECIFICATION.md) · [F01–F34](evi
 |I1C-12|隐私/真实|零第三方请求、零凭据泄漏；账户与游客 IndexedDB 分区隔离；未调用真实付费/外部供应商；免费 P0 仍 BLOCKED|
 
 详细逐项证据见 [PHASE_II_1C](evidence/PHASE_II_1C.md)。
+
+
+## Phase II-1C-R · 独立评审修复门禁
+
+|验收组|需求|断言|
+|---|---|---|
+|I1CR-01|C-R01|真实 BudgetLedger 快照/序列化恢复与新执行器重放同一付费操作：adapter 仅 1 次；已结算不可恢复结果返回 `OPERATION_RESULT_UNAVAILABLE`；可恢复返回 duplicate；持有/不确定/已释放/冲突/回执淘汰/乱序水位/日月底重置均不二次发送|
+|I1CR-02|C-R02|凭据 Promise 未完成时取消 → adapter 0；排队/退避/传输/解析/异常清理活动计数与并发槽；发送后取消保留费用未知；Chromium 取消按钮、429 退避期间跨标签本地模式切换/删除凭据、账户登出后无后续请求|
+|I1CR-03|C-R03|同幂等键不同文本/音色/模型/账户/语言/音频/参数/版本冲突不复用结果；并发同键不同内容冲突；同参数复用 duplicate；权限撤销后缓存命中被拒绝；缓存淘汰不重发；指纹不含正文|
+|I1CR-04|C-R04|预计不显示确认实际；receipt/explicit metering 才 confirmed；无回执付费成 `estimated_only/uncertain` 并保留 uncertain 持有；发送后失败/取消/解析失败不确定；发送前失败释放；无供应商幂等付费不自动重试；`pendingCosts/reconcileCost` 显式核对；有界/恢复/月日重置保留|

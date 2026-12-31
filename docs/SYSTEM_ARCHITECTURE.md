@@ -149,3 +149,7 @@ flowchart LR
 ```
 
 服务中心 UI 仅调用统一执行器或适配器的连接探测；适配器执行前统一检查身份/授权、启用与版本、能力与语言、本地模式与显式同意、付费授权与预算、凭据、并发、取消、限流与幂等。核心调度器不引入网络、存储、时钟或浏览器依赖。服务配置以 IndexedDB per-owner 存储，`saveServiceCenter` 使用期望 revision CAS；跨标签页非涉密元数据镜像仅用于同步发送前运行时检查。服务中心页面在播放宿主只读标签页也可使用，不接管/重建播放宿主。浏览器原生能力只依据平台声明分类，当前无离线 Translator API 时明确 BLOCKED，不自动下载或回退远端。
+
+## Phase II-1C-R · 执行器身份、生命周期与费用状态
+
+执行器在首次异步等待前建立 AbortController/活动任务；请求指纹覆盖身份、工作空间、服务版本/provider/adapter/模型/参数/提示/术语/语言/文本或音频身份/音色语速等，仅保存哈希；缓存按身份与工作空间隔离，命中前重检运行时权限。预算账本以可选指纹与原始估算绑定 reservation 操作，重复/恢复/不确定/释放状态在发送前终止。费用严格区分 `estimatedMinor`、`reservedMinor`、`confirmedMinor` 与状态 `confirmed|estimated_only|uncertain|released`；只有 `costReceipt` 或显式计量依据确认实际；已发送但未确认的费用进入有界 `uncertain` 持有，须 `pendingCosts/reconcileCost` 显式核对（不自动释放复用、不伪造为 0）。付费/未知费用请求在适配器未声明供应商幂等时禁用自动重试；本地幂等不等于供应商幂等。

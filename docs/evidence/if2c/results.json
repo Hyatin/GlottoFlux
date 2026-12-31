@@ -109,7 +109,7 @@
     {
       "name": "lab real HTTP translation via local mock",
       "status": "PASS",
-      "detail": "Mock Local Model · 成功 MOCK: The rain stopped before dawn. 21 ms · 免费 · 已结算 0 分 复制结果"
+      "detail": "Mock Local Model · 成功 MOCK: The rain stopped before dawn. 20 ms · 免费 · 已确认实际 0 分（free_profile） 复制结果"
     },
     {
       "name": "lab copy result to clipboard",
@@ -134,7 +134,7 @@
     {
       "name": "lab honors 429 Retry-After",
       "status": "PASS",
-      "detail": "attempts=2 elapsed=1381ms"
+      "detail": "attempts=2 elapsed=1333ms"
     },
     {
       "name": "lab provider error redacted",
@@ -163,6 +163,26 @@
     },
     {
       "name": "short audio ASR entry shows simulated local test result honestly",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "self-hosted LibreTranslate local HTTP protocol test",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "tab B local-only during 429 backoff blocks retry in tab A",
+      "status": "PASS",
+      "detail": "mock translate requests=1"
+    },
+    {
+      "name": "tab B credential deletion during 429 backoff blocks retry in tab A",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "cancel button during 429 backoff stops retry",
       "status": "PASS",
       "detail": ""
     },
@@ -244,7 +264,7 @@
     {
       "name": "real local account registered",
       "status": "PASS",
-      "detail": "7cc81060-5ae8-4246-8a96-1d014995f084"
+      "detail": "ca43a5f7-f9e5-44ad-8848-241d3cda4b85"
     },
     {
       "name": "account service stored in isolated partition",
@@ -254,7 +274,12 @@
     {
       "name": "account and guest IndexedDB service partitions isolated",
       "status": "PASS",
-      "detail": "guest=4 account=1"
+      "detail": "guest=6 account=1"
+    },
+    {
+      "name": "account logout aborts in-flight request without retry",
+      "status": "PASS",
+      "detail": ""
     },
     {
       "name": "logout clears session credentials for account partition",
@@ -331,6 +356,21 @@
     {
       "page": "guest",
       "type": "confirm",
+      "message": "测试将向第三方发送最小探测请求。是否继续？"
+    },
+    {
+      "page": "guest",
+      "type": "confirm",
+      "message": "测试将向第三方发送最小探测请求，可能产生少量费用。是否继续？"
+    },
+    {
+      "page": "tab-c-services",
+      "type": "confirm",
+      "message": "凭据仍被 1 个服务引用（Credential Cancel Service）。删除会显式解除这些服务的引用并升级其配置版本，但不会删除已生成内容。继续？"
+    },
+    {
+      "page": "guest",
+      "type": "confirm",
       "message": "发现 1 个未被任何服务引用的孤立凭据。只删除这些孤立凭据，不影响服务配置或已生成内容。继续？"
     },
     {
@@ -369,13 +409,13 @@
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4296/assets/index-Bf7pVJpf.js",
+      "url": "http://127.0.0.1:4296/assets/index-Rn0bZ9Wl.js",
       "method": "GET",
       "postData": ""
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4296/assets/player-CuS6wMaA.js",
+      "url": "http://127.0.0.1:4296/assets/player-DN0BgL4R.js",
       "method": "GET",
       "postData": ""
     },
@@ -507,6 +547,66 @@
     },
     {
       "page": "guest",
+      "url": "http://127.0.0.1:4297/languages",
+      "method": "GET",
+      "postData": ""
+    },
+    {
+      "page": "tab-b-services",
+      "url": "http://127.0.0.1:4296/?book=F-B",
+      "method": "GET",
+      "postData": ""
+    },
+    {
+      "page": "tab-b-services",
+      "url": "http://127.0.0.1:4296/theme.js",
+      "method": "GET",
+      "postData": ""
+    },
+    {
+      "page": "tab-b-services",
+      "url": "http://127.0.0.1:4296/assets/index-Rn0bZ9Wl.js",
+      "method": "GET",
+      "postData": ""
+    },
+    {
+      "page": "tab-b-services",
+      "url": "http://127.0.0.1:4296/assets/player-DN0BgL4R.js",
+      "method": "GET",
+      "postData": ""
+    },
+    {
+      "page": "tab-b-services",
+      "url": "http://127.0.0.1:4296/assets/client-Cg5G6Asl.js",
+      "method": "GET",
+      "postData": ""
+    },
+    {
+      "page": "tab-b-services",
+      "url": "http://127.0.0.1:4296/assets/player-DHao4MQK.css",
+      "method": "GET",
+      "postData": ""
+    },
+    {
+      "page": "tab-b-services",
+      "url": "http://127.0.0.1:4296/flux.svg",
+      "method": "GET",
+      "postData": ""
+    },
+    {
+      "page": "tab-b-services",
+      "url": "http://127.0.0.1:4296/F-B/book.json",
+      "method": "GET",
+      "postData": ""
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4297/translate",
+      "method": "POST",
+      "postData": "{\"q\":\"The rain stopped before dawn.\",\"source\":\"en\",\"target\":\"zh-Hans\",\"format\":\"text\"}"
+    },
+    {
+      "page": "guest",
       "url": "http://127.0.0.1:4296/?book=F-B",
       "method": "GET",
       "postData": ""
@@ -519,13 +619,169 @@
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4296/assets/index-Bf7pVJpf.js",
+      "url": "http://127.0.0.1:4296/assets/index-Rn0bZ9Wl.js",
       "method": "GET",
       "postData": ""
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4296/assets/player-CuS6wMaA.js",
+      "url": "http://127.0.0.1:4296/assets/player-DN0BgL4R.js",
+      "method": "GET",
+      "postData": ""
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4296/assets/client-Cg5G6Asl.js",
+      "method": "GET",
+      "postData": ""
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4296/assets/player-DHao4MQK.css",
+      "method": "GET",
+      "postData": ""
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4296/flux.svg",
+      "method": "GET",
+      "postData": ""
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4296/F-B/book.json",
+      "method": "GET",
+      "postData": ""
+    },
+    {
+      "page": "tab-c-services",
+      "url": "http://127.0.0.1:4296/?book=F-B",
+      "method": "GET",
+      "postData": ""
+    },
+    {
+      "page": "tab-c-services",
+      "url": "http://127.0.0.1:4296/theme.js",
+      "method": "GET",
+      "postData": ""
+    },
+    {
+      "page": "tab-c-services",
+      "url": "http://127.0.0.1:4296/assets/index-Rn0bZ9Wl.js",
+      "method": "GET",
+      "postData": ""
+    },
+    {
+      "page": "tab-c-services",
+      "url": "http://127.0.0.1:4296/assets/player-DN0BgL4R.js",
+      "method": "GET",
+      "postData": ""
+    },
+    {
+      "page": "tab-c-services",
+      "url": "http://127.0.0.1:4296/assets/client-Cg5G6Asl.js",
+      "method": "GET",
+      "postData": ""
+    },
+    {
+      "page": "tab-c-services",
+      "url": "http://127.0.0.1:4296/assets/player-DHao4MQK.css",
+      "method": "GET",
+      "postData": ""
+    },
+    {
+      "page": "tab-c-services",
+      "url": "http://127.0.0.1:4296/flux.svg",
+      "method": "GET",
+      "postData": ""
+    },
+    {
+      "page": "tab-c-services",
+      "url": "http://127.0.0.1:4296/F-B/book.json",
+      "method": "GET",
+      "postData": ""
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4297/v1/models",
+      "method": "GET",
+      "postData": ""
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4296/?book=F-B",
+      "method": "GET",
+      "postData": ""
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4296/theme.js",
+      "method": "GET",
+      "postData": ""
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4296/assets/index-Rn0bZ9Wl.js",
+      "method": "GET",
+      "postData": ""
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4296/assets/player-DN0BgL4R.js",
+      "method": "GET",
+      "postData": ""
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4296/assets/client-Cg5G6Asl.js",
+      "method": "GET",
+      "postData": ""
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4296/assets/player-DHao4MQK.css",
+      "method": "GET",
+      "postData": ""
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4296/flux.svg",
+      "method": "GET",
+      "postData": ""
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4296/F-B/book.json",
+      "method": "GET",
+      "postData": ""
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4297/translate",
+      "method": "POST",
+      "postData": "{\"q\":\"The rain stopped before dawn.\",\"source\":\"en\",\"target\":\"zh-Hans\",\"format\":\"text\"}"
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4296/?book=F-B",
+      "method": "GET",
+      "postData": ""
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4296/theme.js",
+      "method": "GET",
+      "postData": ""
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4296/assets/index-Rn0bZ9Wl.js",
+      "method": "GET",
+      "postData": ""
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4296/assets/player-DN0BgL4R.js",
       "method": "GET",
       "postData": ""
     },
@@ -567,13 +823,13 @@
     },
     {
       "page": "tab-b",
-      "url": "http://127.0.0.1:4296/assets/index-Bf7pVJpf.js",
+      "url": "http://127.0.0.1:4296/assets/index-Rn0bZ9Wl.js",
       "method": "GET",
       "postData": ""
     },
     {
       "page": "tab-b",
-      "url": "http://127.0.0.1:4296/assets/player-CuS6wMaA.js",
+      "url": "http://127.0.0.1:4296/assets/player-DN0BgL4R.js",
       "method": "GET",
       "postData": ""
     },
@@ -615,13 +871,13 @@
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4296/assets/index-Bf7pVJpf.js",
+      "url": "http://127.0.0.1:4296/assets/index-Rn0bZ9Wl.js",
       "method": "GET",
       "postData": ""
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4296/assets/player-CuS6wMaA.js",
+      "url": "http://127.0.0.1:4296/assets/player-DN0BgL4R.js",
       "method": "GET",
       "postData": ""
     },
@@ -663,13 +919,13 @@
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4296/assets/index-Bf7pVJpf.js",
+      "url": "http://127.0.0.1:4296/assets/index-Rn0bZ9Wl.js",
       "method": "GET",
       "postData": ""
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4296/assets/player-CuS6wMaA.js",
+      "url": "http://127.0.0.1:4296/assets/player-DN0BgL4R.js",
       "method": "GET",
       "postData": ""
     },
@@ -711,13 +967,13 @@
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4296/assets/index-Bf7pVJpf.js",
+      "url": "http://127.0.0.1:4296/assets/index-Rn0bZ9Wl.js",
       "method": "GET",
       "postData": ""
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4296/assets/player-CuS6wMaA.js",
+      "url": "http://127.0.0.1:4296/assets/player-DN0BgL4R.js",
       "method": "GET",
       "postData": ""
     },
@@ -749,7 +1005,7 @@
       "page": "account",
       "url": "http://127.0.0.1:4296/api/register",
       "method": "POST",
-      "postData": "{\"name\":\"river640821\",\"password\":\"gf-test-password-a3acd370\",\"device\":\"d150cf54-d6b4-411a-b740-a5be2550d62b\",\"version\":1}"
+      "postData": "{\"name\":\"river161848\",\"password\":\"gf-test-password-d7c9bab0\",\"device\":\"173b5f6b-4990-4d67-a312-0d7ccd4d20cb\",\"version\":1}"
     },
     {
       "page": "account",
@@ -765,13 +1021,13 @@
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4296/assets/index-Bf7pVJpf.js",
+      "url": "http://127.0.0.1:4296/assets/index-Rn0bZ9Wl.js",
       "method": "GET",
       "postData": ""
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4296/assets/player-CuS6wMaA.js",
+      "url": "http://127.0.0.1:4296/assets/player-DN0BgL4R.js",
       "method": "GET",
       "postData": ""
     },
@@ -807,6 +1063,12 @@
     },
     {
       "page": "account",
+      "url": "http://127.0.0.1:4297/translate",
+      "method": "POST",
+      "postData": "{\"q\":\"The rain stopped before dawn.\",\"source\":\"en\",\"target\":\"zh-Hans\",\"format\":\"text\"}"
+    },
+    {
+      "page": "account",
       "url": "http://127.0.0.1:4296/api/profile",
       "method": "POST",
       "postData": "{\"version\":2}"
@@ -831,13 +1093,13 @@
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4296/assets/index-Bf7pVJpf.js",
+      "url": "http://127.0.0.1:4296/assets/index-Rn0bZ9Wl.js",
       "method": "GET",
       "postData": ""
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4296/assets/player-CuS6wMaA.js",
+      "url": "http://127.0.0.1:4296/assets/player-DN0BgL4R.js",
       "method": "GET",
       "postData": ""
     },
@@ -869,7 +1131,7 @@
       "page": "account",
       "url": "http://127.0.0.1:4296/api/login",
       "method": "POST",
-      "postData": "{\"name\":\"river640821\",\"password\":\"gf-test-password-a3acd370\",\"device\":\"d150cf54-d6b4-411a-b740-a5be2550d62b\",\"version\":1}"
+      "postData": "{\"name\":\"river161848\",\"password\":\"gf-test-password-d7c9bab0\",\"device\":\"173b5f6b-4990-4d67-a312-0d7ccd4d20cb\",\"version\":1}"
     },
     {
       "page": "account",
@@ -885,13 +1147,13 @@
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4296/assets/index-Bf7pVJpf.js",
+      "url": "http://127.0.0.1:4296/assets/index-Rn0bZ9Wl.js",
       "method": "GET",
       "postData": ""
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4296/assets/player-CuS6wMaA.js",
+      "url": "http://127.0.0.1:4296/assets/player-DN0BgL4R.js",
       "method": "GET",
       "postData": ""
     },
@@ -957,13 +1219,13 @@
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4296/assets/index-Bf7pVJpf.js",
+      "url": "http://127.0.0.1:4296/assets/index-Rn0bZ9Wl.js",
       "method": "GET",
       "postData": ""
     },
     {
       "page": "account",
-      "url": "http://127.0.0.1:4296/assets/player-CuS6wMaA.js",
+      "url": "http://127.0.0.1:4296/assets/player-DN0BgL4R.js",
       "method": "GET",
       "postData": ""
     },
@@ -1005,13 +1267,13 @@
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4296/assets/index-Bf7pVJpf.js",
+      "url": "http://127.0.0.1:4296/assets/index-Rn0bZ9Wl.js",
       "method": "GET",
       "postData": ""
     },
     {
       "page": "guest",
-      "url": "http://127.0.0.1:4296/assets/player-CuS6wMaA.js",
+      "url": "http://127.0.0.1:4296/assets/player-DN0BgL4R.js",
       "method": "GET",
       "postData": ""
     },
@@ -1150,16 +1412,56 @@
       "authMatchesGood": false,
       "idempotencyKeyPresent": true,
       "mode": "providerError"
+    },
+    {
+      "method": "GET",
+      "path": "/languages",
+      "authPresent": false,
+      "authMatchesGood": false,
+      "idempotencyKeyPresent": false,
+      "mode": "ok"
+    },
+    {
+      "method": "POST",
+      "path": "/translate",
+      "authPresent": false,
+      "authMatchesGood": false,
+      "idempotencyKeyPresent": true,
+      "mode": "rateLimitSlow"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/models",
+      "authPresent": true,
+      "authMatchesGood": false,
+      "idempotencyKeyPresent": false,
+      "mode": "credentialBackoff"
+    },
+    {
+      "method": "POST",
+      "path": "/translate",
+      "authPresent": false,
+      "authMatchesGood": false,
+      "idempotencyKeyPresent": true,
+      "mode": "rateLimitSlow"
+    },
+    {
+      "method": "POST",
+      "path": "/translate",
+      "authPresent": false,
+      "authMatchesGood": false,
+      "idempotencyKeyPresent": true,
+      "mode": "delay"
     }
   ],
   "screenshots": [
     {
       "name": "01-services-simple",
-      "bytes": 117846
+      "bytes": 117959
     },
     {
       "name": "02-services-advanced-editor",
-      "bytes": 119373
+      "bytes": 119426
     },
     {
       "name": "03-services-error-login-html",
@@ -1171,11 +1473,11 @@
     },
     {
       "name": "05-lab-translation-result",
-      "bytes": 114418
+      "bytes": 115310
     },
     {
       "name": "06-lab-error",
-      "bytes": 126037
+      "bytes": 126932
     },
     {
       "name": "07-lab-tts-audition",
@@ -1187,42 +1489,42 @@
     },
     {
       "name": "09-credentials-manager",
-      "bytes": 116830
+      "bytes": 116802
     },
     {
       "name": "10-services-local-only",
-      "bytes": 115439
+      "bytes": 115831
     },
     {
       "name": "11-import-preview",
-      "bytes": 149400
+      "bytes": 153528
     },
     {
       "name": "12-two-tab-conflict",
-      "bytes": 140498
+      "bytes": 136469
     },
     {
       "name": "13-services-dark",
-      "bytes": 130160
+      "bytes": 130301
     },
     {
       "name": "14-services-english",
-      "bytes": 139330
+      "bytes": 139237
     },
     {
       "name": "15-lab-mobile",
-      "bytes": 57831
+      "bytes": 57873
     },
     {
       "name": "16-services-mobile",
-      "bytes": 52564
+      "bytes": 52572
     }
   ],
   "playback": {
     "startCursor": 0,
     "startRevision": 1,
-    "afterRevision": 117,
-    "afterEventWatermark": 245,
+    "afterRevision": 119,
+    "afterEventWatermark": 249,
     "startEventWatermark": 2,
     "audit0": {
       "mounts": 1,
@@ -1242,8 +1544,8 @@
     "status": "playing"
   },
   "destinations": {
-    "http://127.0.0.1:4296": 102,
-    "http://127.0.0.1:4297": 13
+    "http://127.0.0.1:4296": 134,
+    "http://127.0.0.1:4297": 18
   },
   "thirdPartyRequests": [],
   "secretLeakInRequests": false,
@@ -1268,12 +1570,12 @@
     "deletionErasedStore": true
   },
   "network": {
-    "totalRequests": 115,
+    "totalRequests": 152,
     "destinations": {
-      "http://127.0.0.1:4296": 102,
-      "http://127.0.0.1:4297": 13
+      "http://127.0.0.1:4296": 134,
+      "http://127.0.0.1:4297": 18
     },
-    "localMockRequests": 13,
+    "localMockRequests": 18,
     "externalThirdPartyRequests": 0,
     "localExecution": {
       "localTestAdapterTranslation": true,
