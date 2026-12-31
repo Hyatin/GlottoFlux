@@ -373,6 +373,75 @@ describe('II-1A direct translation orchestration: resumes, limits and privacy gu
     expect(unknown.error?.code).toBe('PAID_NOT_AUTHORIZED');
   });
 
+  it('handles simulated multi-chapter long-form gaps, rate limits and quota preflight deterministically', async () => {
+    const chapters = Array.from({ length: 2 }, (_, c) => ({
+      chapterId: 'ch' + (c + 1),
+      range: { contentVersionId: 'cv1', start: c * 20, end: (c + 1) * 20 },
+      text: Array.from(
+        { length: 20 },
+        (_, i) =>
+          `Sentence ${c + 1}-${i + 1} describes the quiet harbor and the western wind before noon.`,
+      ).join(' '),
+    }));
+    const segments: Array<{ id: string; chapterId?: string; range?: { contentVersionId: string; start: number; end: number }; text: string }> = [];
+    for (const c of chapters) {
+      const r = segmentsForChapter(c, { maxBytes: 500 });
+      if (!r.ok) throw Error(r.error.code);
+      segments.push(...r.value);
+    }
+    expect(segments.length).toBe(40);
+    const longGrant = {
+      ...grant,
+      bookRange: { contentVersionId: 'cv1', start: 0, end: 40 },
+    };
+    // Quota preflight blocks a 40-segment task when remaining daily characters are insufficient.
+    let call = 0;
+    let offline = true;
+    const t = transportMock((q) => {
+      call++;
+      if (call === 5) return { status: 429, headers: { 'Retry-After': '1' }, body: '' };
+      if (q.includes('2-8 ') && offline) throw new Error('temporary offline');
+      return okResponse(q);
+    });
+    const waits: number[] = [];
+    const persisted: string[] = [];
+    const runOptions = options(t.transport, {
+      grant: longGrant,
+      sleep: async (ms) => void waits.push(ms),
+      maxRetries: 2,
+      onPersist: (id) => void persisted.push(id),
+    });
+    const first = await runDirectTranslation(segments, runOptions);
+    expect(first.error).not.toBeUndefined();
+    expect(first.task.results['seg-ch1-4']?.status).toBe('done');
+    expect(first.task.results['seg-ch2-7']?.status).toBe('failed');
+    expect(first.task.blocked).toBe('NETWORK');
+    expect(waits[0]).toBe(1000);
+    offline = false;
+    const resumed = await runDirectTranslation(segments, runOptions, first.task);
+    expect(resumed.error).toBeUndefined();
+    const allDone = segments.every((s) => resumed.task.results[s.id]?.status === 'done');
+    expect(allDone).toBe(true);
+    expect(persisted).toHaveLength(40);
+    expect(new Set(persisted).size).toBe(40);
+    expect(resumed.task.quotaUsed).toBe(segments.reduce((n, s) => n + [...s.text].length, 0));
+    // Preflight quota exhaustion for a long batch performs zero requests.
+    const exhausted = transportMock((q) => okResponse(q));
+    const bigSegments = Array.from({ length: 90 }, (_, i) => ({
+      id: 'big-' + i,
+      range: { contentVersionId: 'cv1', start: 0, end: 40 },
+      text: `Sentence ${i} describes the quiet harbor and the western wind before noon.`,
+    }));
+    const preflight = await runDirectTranslation(
+      bigSegments,
+      options(exhausted.transport, { grant: longGrant, initialQuotaUsed: 0 }),
+    );
+    expect(preflight.requests).toBe(0);
+    expect(exhausted.calls).toBe(0);
+    expect(preflight.error?.code).toBe('QUOTA_INSUFFICIENT');
+    expect(preflight.task.blocked).toBe('QUOTA');
+  });
+
   it('rejects insecure endpoints, host mismatch, credential headers, oversized segments and bad responses', async () => {
     const segments = chapterSegments();
     const t = transportMock((q) => okResponse(q));
