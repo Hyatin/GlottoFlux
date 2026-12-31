@@ -108,3 +108,7 @@ Phase I-F · [播放器边界](docs/PHASE_I_F_SPECIFICATION.md) · [视觉系统
 I-F.1 遵循[语义定位和显示契约](docs/PHASE_I_F_1_SPECIFICATION.md)与[评审路径](docs/OWNER_VALIDATION_I_F_1.md)。时间轴索引和揭示状态仅留在客户端。
 
 [多源内容基线](docs/CONTENT_SOURCES.md)要求文本与原音平级。原音不要求文字稿或重新合成，原始输入与已对齐播放包分层处理。
+
+## Phase II-1B · AI 服务中心
+
+播放器侧栏「AI 服务中心」（`#services`）用于本机管理翻译/识别/合成/辅助服务、各能力默认、本机凭据与完全本地模式。配置和凭据只保存在本机浏览器，不进入账户同步或公开内容包；本机存储不代表加密，同源脚本可读取。连接测试只在显式点击确认后发送，免费服务失败不会自动切换收费服务。规格见 [PHASE_II_1B_SPECIFICATION](docs/PHASE_II_1B_SPECIFICATION.md)，证据见 [PHASE_II_1B](docs/evidence/PHASE_II_1B.md)，浏览器验收：`npm run build && npm run test:services`。
