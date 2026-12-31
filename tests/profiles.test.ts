@@ -251,9 +251,19 @@ describe('II-0 budget pre-reservation, settlement, revocation and zero-budget gu
     expect(paid.ok).toBe(false);
     if (!paid.ok) expect(paid.error.code).toBe('PAID_NOT_AUTHORIZED');
     const paidLedger = new BudgetLedger({ ...limits, allowPaid: true });
+    // R3-01 product-rule hardening: potentially charged requests require structured operation
+    // identity (original unpinned assertion expected success for a paid request without it).
     expect(
       paidLedger.reserve({
         id: 'p2',
+        estimate: { known: true, amountMinor: 5 },
+        service: meteredService,
+      }).ok,
+    ).toBe(false);
+    expect(
+      paidLedger.reserve({
+        id: 'p2',
+        operation: { issuer: 'actor', scope: 'book-1', sequence: 0 },
         estimate: { known: true, amountMinor: 5 },
         service: meteredService,
       }).ok,

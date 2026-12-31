@@ -416,7 +416,29 @@ export class BudgetLedger {
     if (typeof req.id !== 'string' || !req.id || req.id.length > 512)
       return { ok: false, error: { code: 'INVALID_ID', path: 'id' } };
     if (!isEstimate(req.estimate)) return { ok: false, error: { code: 'INVALID_ESTIMATE' } };
-    const opResult = operationFromRequest(req);
+    const cost = req.service?.cost;
+    const paid = req.paid === true || (cost?.kind === 'metered' && (cost.unitPriceMinor ?? 0) > 0);
+    const potentiallyPaid =
+      req.paid === true ||
+      (cost?.kind === 'metered' && (cost.unitPriceMinor ?? 0) > 0) ||
+      cost?.kind === 'unknown';
+    if (paid && !this.#limits.allowPaid)
+      return { ok: false, error: { code: 'PAID_NOT_AUTHORIZED' } };
+    if (cost && !req.paid && cost.kind !== 'free' && cost.kind !== 'free_quota') {
+      if (cost.kind === 'metered' || cost.kind === 'unknown') {
+        if (!this.#limits.allowPaid) return { ok: false, error: { code: 'PAID_NOT_AUTHORIZED' } };
+      }
+    }
+    let opResult: ReturnType<typeof operationFromRequest>;
+    if (req.operation !== undefined) {
+      opResult = operationFromRequest(req);
+    } else if (potentiallyPaid) {
+      // Potentially charged requests must carry a reliable structured operation identity;
+      // never infer sequence from opaque/trailing-digit ids for paid operations.
+      return { ok: false, error: { code: 'OPERATION_IDENTITY_REQUIRED', path: 'operation' } };
+    } else {
+      opResult = operationFromRequest(req);
+    }
     if (!opResult.ok) return opResult;
     const op = opResult.value;
     const existing = this.#held.get(req.id) ?? this.#receipts.get(req.id);
@@ -437,15 +459,6 @@ export class BudgetLedger {
     }
     if (this.#held.size >= this.#maxHeld)
       return { ok: false, error: { code: 'TOO_MANY_HELD_RESERVATIONS' } };
-    const cost = req.service?.cost;
-    const paid = req.paid === true || (cost?.kind === 'metered' && (cost.unitPriceMinor ?? 0) > 0);
-    if (paid && !this.#limits.allowPaid)
-      return { ok: false, error: { code: 'PAID_NOT_AUTHORIZED' } };
-    if (cost && !req.paid && cost.kind !== 'free' && cost.kind !== 'free_quota') {
-      if (cost.kind === 'metered' || cost.kind === 'unknown') {
-        if (!this.#limits.allowPaid) return { ok: false, error: { code: 'PAID_NOT_AUTHORIZED' } };
-      }
-    }
     let checkWatermark: WatermarkState | undefined;
     if (op) {
       checkWatermark = this.#watermarks.get(op.key);

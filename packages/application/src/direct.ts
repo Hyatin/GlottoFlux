@@ -37,7 +37,8 @@ export type DirectTaskBlock =
   | 'CANCELLED'
   | 'POLICY'
   | 'CORRUPT'
-  | 'REVIEW';
+  | 'REVIEW'
+  | 'RECONCILE';
 
 /** Reliable task identity: unrelated task identities never inherit old results. */
 export type TaskIdentity = Readonly<{
@@ -72,6 +73,10 @@ export type DirectTask = Readonly<{
   lastError?: string;
   /** Set when a request may have reached the provider but its result was discarded. */
   quotaUncertain?: boolean;
+  /** Segments whose provider response was discarded (bounded to current task segments). */
+  quotaUncertainSegments?: readonly Id[];
+  /** User-confirmed external charges recorded during unknown-result reconciliation. */
+  reconciledMinor?: number;
 }>;
 
 export type DirectRequest = Readonly<{
@@ -101,6 +106,14 @@ export type DirectAdapter = Readonly<{
 }>;
 
 export type SendContext = Readonly<{ segmentId: Id; phase: 'initial' | 'retry' | 'resume'; attempt: number }>;
+export type BudgetReservationHandle = Readonly<{ release?: () => void | Result<void> }>;
+export type QuotaReconciliation = Readonly<{
+  state: 'charged' | 'not_charged';
+  /** Required for potentially paid/unknown-cost services. */
+  chargedMinor?: number;
+  /** Explicit user confirmation required for potentially paid reconciliation. */
+  userConfirmed?: boolean;
+}>;
 
 /** Bounded shared provider rate-limit deadlines (e.g. multiple tasks/process tabs). */
 export class RateLimitStore {
@@ -395,7 +408,14 @@ export type RunOptions = Readonly<{
    * Side-effectful budget reservation hook, executed synchronously at most once per actual
    * outbound request attempt (never once per pure permission check).
    */
-  reserveBudget?: (context: SendContext) => Result<void>;
+  reserveBudget?: (context: SendContext) => Result<BudgetReservationHandle | void>;
+  /** Called once to safely release a reservation when the final pre-send check fails. */
+  releaseBudget?: (context: SendContext) => void | Result<void>;
+  /**
+   * Explicit reconciliation for a previous unknown provider result. Required before resuming
+   * finite-quota or potentially paid services; definite-free local/no-quota services may resume.
+   */
+  reconcileUnknown?: QuotaReconciliation;
   /** Explicitly acknowledge a repeated-output review pause to continue processing. */
   acknowledgeRepeatedOutput?: boolean;
   localOnly?: boolean | (() => boolean);
@@ -472,6 +492,7 @@ function validatePreviousTask(input: unknown): Result<DirectTask> {
   const allowed = [
     'schemaVersion', 'key', 'identity', 'bookId', 'contentVersionId', 'languagePair', 'segments',
     'results', 'quotaUsed', 'blocked', 'resumeAfterMs', 'lastError', 'quotaUncertain',
+    'quotaUncertainSegments', 'reconciledMinor',
   ];
   if (Object.keys(input).some((k) => !allowed.includes(k))) return corrupt('unknown field');
   const ident = input.identity;
@@ -541,7 +562,7 @@ function validatePreviousTask(input: unknown): Result<DirectTask> {
     return corrupt('resumeAfterMs');
   if (
     input.blocked !== undefined &&
-    !['QUOTA', 'RATE_LIMIT', 'AUTH', 'NETWORK', 'PAID', 'CANCELLED', 'POLICY', 'CORRUPT', 'REVIEW'].includes(
+    !['QUOTA', 'RATE_LIMIT', 'AUTH', 'NETWORK', 'PAID', 'CANCELLED', 'POLICY', 'CORRUPT', 'REVIEW', 'RECONCILE'].includes(
       input.blocked as string,
     )
   )
@@ -549,6 +570,21 @@ function validatePreviousTask(input: unknown): Result<DirectTask> {
   if (input.lastError !== undefined && typeof input.lastError !== 'string') return corrupt('lastError');
   if (input.quotaUncertain !== undefined && typeof input.quotaUncertain !== 'boolean')
     return corrupt('quotaUncertain');
+  if (input.quotaUncertainSegments !== undefined) {
+    if (
+      !Array.isArray(input.quotaUncertainSegments) ||
+      input.quotaUncertainSegments.some(
+        (x) => typeof x !== 'string' || !x.trim() || x.length > 512,
+      ) ||
+      new Set(input.quotaUncertainSegments).size !== input.quotaUncertainSegments.length
+    )
+      return corrupt('quotaUncertainSegments');
+  }
+  if (
+    input.reconciledMinor !== undefined &&
+    (!Number.isSafeInteger(input.reconciledMinor) || (input.reconciledMinor as number) < 0)
+  )
+    return corrupt('reconciledMinor');
   return { ok: true, value: structuredClone(input) as unknown as DirectTask };
 }
 
@@ -612,6 +648,8 @@ export async function runDirectTranslation(
     resumeAfterMs?: number;
     lastError?: string;
     quotaUncertain?: boolean;
+    quotaUncertainSegments?: readonly Id[];
+    reconciledMinor?: number;
   } = {
     schemaVersion: 1,
     key,
@@ -652,6 +690,12 @@ export async function runDirectTranslation(
     task.lastError = code;
     return outcome({ error: { code, ...(segmentId ? { segmentId } : {}) } });
   };
+  const markQuotaUncertain = (segmentId: Id): void => {
+    task.quotaUncertain = true;
+    const ids = new Set(task.quotaUncertainSegments ?? []);
+    ids.add(segmentId);
+    task.quotaUncertainSegments = [...ids];
+  };
   if (!segCheck.ok) return fail(segCheck.error.code, segCheck.error.path, 'CORRUPT');
   const segments = segCheck.value;
 
@@ -681,6 +725,64 @@ export async function runDirectTranslation(
       } else {
         task.results[s.id] = { status: 'pending', attempts: 0, inputKey };
       }
+    }
+  }
+
+  if (previousSame && previousValid) {
+    if (previousValid.quotaUncertain === true) {
+      task.quotaUncertain = true;
+      if (previousValid.quotaUncertainSegments)
+        task.quotaUncertainSegments = [...previousValid.quotaUncertainSegments];
+    }
+    if (previousValid.reconciledMinor !== undefined)
+      task.reconciledMinor = previousValid.reconciledMinor;
+  }
+  if (previousSame && previousValid?.quotaUncertain === true) {
+    const uncertainIds = previousValid.quotaUncertainSegments ?? [];
+    const definitelyNoQuota =
+      options.profile.connection === 'local' ||
+      (options.profile.cost.kind === 'free' && adapter.anonymousDailyLimit === null);
+    const potentiallyPaidService =
+      options.profile.cost.kind === 'metered' || options.profile.cost.kind === 'unknown';
+    if (definitelyNoQuota) {
+      delete task.quotaUncertain;
+      delete task.quotaUncertainSegments;
+    } else {
+      const rejectReconciliation = () => {
+        task.quotaUncertain = true;
+        if (uncertainIds.length) task.quotaUncertainSegments = [...uncertainIds];
+        return fail('QUOTA_RECONCILIATION_REQUIRED', undefined, 'RECONCILE');
+      };
+      const rec = options.reconcileUnknown;
+      if (!rec) return rejectReconciliation();
+      if (rec.state !== 'charged' && rec.state !== 'not_charged') return rejectReconciliation();
+      if (potentiallyPaidService) {
+        if (
+          rec.userConfirmed !== true ||
+          !Number.isSafeInteger(rec.chargedMinor) ||
+          (rec.chargedMinor as number) < 0
+        )
+          return rejectReconciliation();
+      }
+      if (rec.state === 'charged') {
+        if (adapter.anonymousDailyLimit !== null) {
+          const ids = uncertainIds.length
+            ? uncertainIds
+            : segments.filter((s) => task.results[s.id]?.status !== 'done').map((s) => s.id);
+          let extra = 0;
+          for (const id of ids) {
+            const seg = segments.find((s) => s.id === id);
+            if (seg) extra += unitOf(adapter, seg.text);
+          }
+          // Conservative metering for finite free quota: assume the provider processed
+          // the uncertain segment(s) once before allowing further requests.
+          task.quotaUsed += extra;
+        }
+        if (potentiallyPaidService && rec.chargedMinor !== undefined)
+          task.reconciledMinor = (task.reconciledMinor ?? 0) + rec.chargedMinor;
+      }
+      delete task.quotaUncertain;
+      delete task.quotaUncertainSegments;
     }
   }
 
@@ -928,10 +1030,13 @@ export async function runDirectTranslation(
         task.lastError = post.code;
         return outcome({ error: { code: post.code, segmentId: seg.id } });
       }
+      let reservedContext: SendContext | undefined;
+      let reservationHandle: BudgetReservationHandle | undefined;
       if (options.reserveBudget) {
-        let reserved: Result<void>;
+        const ctx: SendContext = { segmentId: seg.id, phase, attempt: attempts + 1 };
+        let reserved: Result<BudgetReservationHandle | void>;
         try {
-          reserved = options.reserveBudget({ segmentId: seg.id, phase, attempt: attempts + 1 });
+          reserved = options.reserveBudget(ctx);
         } catch {
           reserved = { ok: false, error: { code: 'BUDGET_RESERVATION_FAILED' } };
         }
@@ -940,8 +1045,39 @@ export async function runDirectTranslation(
           task.lastError = reserved.error.code;
           return outcome({ error: { code: reserved.error.code, segmentId: seg.id } });
         }
+        reservedContext = ctx;
+        const value = reserved.value;
+        if (value && typeof value === 'object' && 'release' in value)
+          reservationHandle = value as BudgetReservationHandle;
       }
-      // No awaits between the synchronous final checks above and the actual send.
+      // Final synchronous verification at the real send site, after all awaits and
+      // side-effectful reservation. No awaits between this check and transport().
+      const finalSync = syncCheck(seg);
+      if (!finalSync.ok) {
+        if (reservedContext) {
+          try {
+            if (reservationHandle?.release) {
+              const released = reservationHandle.release();
+              void released;
+            } else if (options.releaseBudget) {
+              const released = options.releaseBudget(reservedContext);
+              void released;
+            }
+          } catch {
+            /* reservation release failure must never allow sending */
+          }
+        }
+        if (finalSync.resumeAfterMs !== undefined) task.resumeAfterMs = finalSync.resumeAfterMs;
+        task.blocked = finalSync.block;
+        task.lastError = finalSync.code;
+        return outcome({
+          requests,
+          retries,
+          skipped,
+          persisted,
+          error: { code: finalSync.code, segmentId: seg.id },
+        });
+      }
       requests++;
       if (retry > 0) retries++;
       attempts++;
@@ -955,7 +1091,7 @@ export async function runDirectTranslation(
         if (options.signal?.aborted) {
           task.blocked = 'CANCELLED';
           task.lastError = 'CANCELLED';
-          task.quotaUncertain = true;
+          markQuotaUncertain(seg.id);
           task.results[seg.id] = { status: 'failed', error: 'CANCELLED', attempts, inputKey };
           return outcome({ requests, retries, skipped, persisted, error: { code: 'CANCELLED', segmentId: seg.id } });
         }
@@ -971,7 +1107,7 @@ export async function runDirectTranslation(
       if (options.signal?.aborted) {
         task.blocked = 'CANCELLED';
         task.lastError = 'CANCELLED';
-        task.quotaUncertain = true;
+        markQuotaUncertain(seg.id);
         task.results[seg.id] = { status: 'failed', error: 'CANCELLED', attempts, inputKey };
         return outcome({ requests, retries, skipped, persisted, error: { code: 'CANCELLED', segmentId: seg.id } });
       }
