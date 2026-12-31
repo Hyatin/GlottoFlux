@@ -5,7 +5,8 @@
 import type { Digest, Id, Range, Role } from './model.ts';
 import type { Result } from './ports.ts';
 import { fail, rec, list, id, int, one, bool, lang, opt, unique, parse, range, schemaOne } from './guards.ts';
-import type { SourceInputRef, SourceLineage } from './sources.ts';
+import type { AlignmentState, SourceInputRef, SourceLineage } from './sources.ts';
+import { validateSourceLineage } from './sources.ts';
 
 export type ProcessingStage =
   | 'import'
@@ -45,6 +46,10 @@ export type ProcessingWindow = Readonly<{
   stages: readonly StageProgress[];
   state: ProcessingWindowState;
   completedRanges: readonly Range[];
+  /** Artifact-proven coverage; manual progress entries never count as verified completion. */
+  verifiedCoverage?: readonly Range[];
+  verificationPending?: boolean;
+  languages?: Readonly<{ source: string; target: string; native: string }>;
   resumeToken?: Id;
   failureReason?: Id;
 }>;
@@ -82,6 +87,8 @@ export type ProcessingArtifact = Readonly<{
   state: 'ready' | 'stale';
   lineage: SourceLineage;
   manualEdit?: boolean;
+  /** Required for alignment artifacts; only trusted/user_confirmed can be published. */
+  alignmentState?: AlignmentState;
 }>;
 
 /** Reuse key inputs. Playback rate/grain/repetition/theme/device are deliberately absent. */
@@ -135,12 +142,23 @@ function rangeWithin(x: unknown, p: string, version: string, start: number, end:
     fail('RANGE_VERSION_OR_BOUNDS', p);
 }
 
+function coverageCovers(ranges: readonly Range[], target: Range): boolean {
+  let next = target.start;
+  for (const r of [...ranges].sort((a, b) => a.start - b.start || a.end - b.end)) {
+    if (r.start > next) return false;
+    if (r.end > next) next = r.end;
+    if (next >= target.end) return true;
+  }
+  return next >= target.end;
+}
+
 export function validateProcessingWindow(x: unknown): Result<ProcessingWindow> {
   return parse(x, (v) => {
     const p = 'processingWindow',
       o = rec(v, p, [
         'schemaVersion', 'id', 'version', 'contentVersionId', 'chapterId', 'range', 'inputRefs',
-        'processingProfile', 'stages', 'state', 'completedRanges', 'resumeToken', 'failureReason',
+        'processingProfile', 'stages', 'state', 'completedRanges', 'verifiedCoverage',
+        'verificationPending', 'languages', 'resumeToken', 'failureReason',
       ]);
     schemaOne(o.schemaVersion, p + '.schemaVersion');
     id(o.id, p + '.id');
@@ -173,18 +191,43 @@ export function validateProcessingWindow(x: unknown): Result<ProcessingWindow> {
     if (!stages.length) fail('EMPTY_SEQUENCE', p + '.stages');
     unique(stages.map((s) => s.stage), p + '.stages');
     const state = one(o.state, WINDOW_STATES, p + '.state');
+    const verified = Object.hasOwn(o, 'verifiedCoverage')
+      ? list(o.verifiedCoverage, p + '.verifiedCoverage', 100_000).map((c, i) => {
+          rangeWithin(c, p + '.verifiedCoverage.' + i, cv, r.start, r.end);
+          return c as Range;
+        })
+      : undefined;
+    if (verified) {
+      let lastEnd = r.start;
+      for (const rr of [...verified].sort((a, b) => a.start - b.start || a.end - b.end)) {
+        if (rr.start < lastEnd) fail('OVERLAPPING_VERIFIED_RANGE', p + '.verifiedCoverage');
+        lastEnd = rr.end;
+      }
+    }
     if (state === 'queued' && stages.some((s) => s.status !== 'pending')) fail('INVALID_WINDOW_STATE', p + '.state');
     if (state === 'running' && stages.some((s) => s.status === 'cancelled' || s.status === 'failed'))
       fail('INVALID_WINDOW_STATE', p + '.state');
     if (state === 'running' && !stages.some((s) => s.status === 'running')) fail('INVALID_WINDOW_STATE', p + '.state');
     if (state === 'paused' && stages.some((s) => s.status === 'running')) fail('INVALID_WINDOW_STATE', p + '.state');
-    if (state === 'complete' && stages.some((s) => s.status !== 'done')) fail('INVALID_WINDOW_STATE', p + '.state');
-    if (state === 'partial' && !(stages.some((s) => s.status === 'done') && stages.some((s) => s.status !== 'done')))
+    if (state === 'complete') {
+      if (stages.some((s) => s.status !== 'done')) fail('INVALID_WINDOW_STATE', p + '.state');
+      if (!verified || !coverageCovers(verified, r)) fail('UNVERIFIED_COMPLETION', p + '.verifiedCoverage');
+    }
+    if (state === 'partial' && !stages.some((s) => s.status === 'done'))
       fail('INVALID_WINDOW_STATE', p + '.state');
     if (state === 'failed' && !(Object.hasOwn(o, 'failureReason') || stages.some((s) => s.status === 'failed')))
       fail('MISSING_FAILURE_REASON', p + '.failureReason');
     opt(o, 'resumeToken', id, p);
     opt(o, 'failureReason', id, p);
+    opt(o, 'verificationPending', bool, p);
+    if (state === 'complete' && o.verificationPending === true)
+      fail('INVALID_WINDOW_STATE', p + '.verificationPending');
+    if (Object.hasOwn(o, 'languages')) {
+      const langs = rec(o.languages, p + '.languages', ['source', 'target', 'native']);
+      lang(langs.source, p + '.languages.source');
+      lang(langs.target, p + '.languages.target');
+      lang(langs.native, p + '.languages.native');
+    }
     const completed = list(o.completedRanges, p + '.completedRanges', 100_000).map((c, i) =>
       (rangeWithin(c, p + '.completedRanges.' + i, cv, r.start, r.end), c),
     );
@@ -203,7 +246,8 @@ export function validateProcessingArtifact(x: unknown): Result<ProcessingArtifac
       o = rec(v, p, [
         'id', 'version', 'kind', 'contentVersionId', 'range', 'language', 'role', 'sourceRefs',
         'dependencies', 'serviceProfile', 'processingProfile', 'processorRef', 'paramsVersion',
-        'promptRef', 'glossaryRef', 'voiceRef', 'modelRef', 'fingerprint', 'state', 'lineage', 'manualEdit',
+        'promptRef', 'glossaryRef', 'voiceRef', 'modelRef', 'fingerprint', 'state', 'lineage',
+        'manualEdit', 'alignmentState',
       ]);
     id(o.id, p + '.id');
     id(o.version, p + '.version');
@@ -213,13 +257,16 @@ export function validateProcessingArtifact(x: unknown): Result<ProcessingArtifac
     if (r.contentVersionId !== cv) fail('RANGE_VERSION_OR_BOUNDS', p + '.range');
     opt(o, 'language', lang, p);
     opt(o, 'role', (w, q) => one(w, ROLES, q), p);
-    list(o.sourceRefs, p + '.sourceRefs', 64).forEach((s, i) => sourceInputRef(s, p + '.sourceRefs.' + i));
+    const sourceRefs = list(o.sourceRefs, p + '.sourceRefs', 64).map((s, i) =>
+      sourceInputRef(s, p + '.sourceRefs.' + i),
+    );
+    if (!sourceRefs.length) fail('EMPTY_SOURCE_REFS', p + '.sourceRefs');
     const deps = list(o.dependencies, p + '.dependencies', 64).map((d, i) => {
       const q = p + '.dependencies.' + i,
         d_o = rec(d, q, ['artifactId', 'artifactVersion', 'fingerprint']);
       id(d_o.artifactId, q + '.artifactId');
       id(d_o.artifactVersion, q + '.artifactVersion');
-      if (typeof d_o.fingerprint !== 'string' || !d_o.fingerprint || d_o.fingerprint.length > 4096)
+      if (typeof d_o.fingerprint !== 'string' || !d_o.fingerprint.trim() || d_o.fingerprint.length > 4096)
         fail('INVALID_FINGERPRINT', q + '.fingerprint');
       return d_o;
     });
@@ -229,14 +276,20 @@ export function validateProcessingArtifact(x: unknown): Result<ProcessingArtifac
     id(o.processorRef, p + '.processorRef');
     id(o.paramsVersion, p + '.paramsVersion');
     for (const k of ['promptRef', 'glossaryRef', 'voiceRef', 'modelRef']) opt(o, k, id, p);
-    if (typeof o.fingerprint !== 'string' || !o.fingerprint || o.fingerprint.length > 4096)
+    if (typeof o.fingerprint !== 'string' || !o.fingerprint.trim() || o.fingerprint.length > 4096)
       fail('INVALID_FINGERPRINT', p + '.fingerprint');
     one(o.state, ['ready', 'stale'], p + '.state');
     opt(o, 'manualEdit', bool, p);
-    const lin = rec(o.lineage, p + '.lineage', ['kind', 'inputs', 'processorRef', 'paramsVersion', 'scope', 'language']);
-    id(lin.processorRef, p + '.lineage.processorRef');
-    id(lin.paramsVersion, p + '.lineage.paramsVersion');
-    list(lin.inputs, p + '.lineage.inputs', 64);
+    const lineageValid = validateSourceLineage(o.lineage);
+    if (!lineageValid.ok)
+      fail(lineageValid.error.code, p + '.lineage' + (lineageValid.error.path ? '.' + lineageValid.error.path : ''), lineageValid.error.detail);
+    if (Object.hasOwn(o, 'alignmentState')) {
+      one(
+        o.alignmentState,
+        ['trusted', 'approximate', 'audio_only', 'text_only', 'ambiguous', 'unalignable', 'user_confirmed'],
+        p + '.alignmentState',
+      );
+    }
   });
 }
 

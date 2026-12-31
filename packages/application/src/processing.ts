@@ -14,7 +14,7 @@ import type {
   ProcessingProfile,
   PlaybackProfile,
 } from '@glottoflux/contracts';
-import { validateProcessingWindow, validateReuseKeyInput } from '@glottoflux/contracts';
+import { validateProcessingArtifact, validateProcessingWindow, validateReuseKeyInput } from '@glottoflux/contracts';
 
 function bump(w: ProcessingWindow): string {
   const n = Number(w.version);
@@ -39,6 +39,36 @@ function rebuild(
 function allDone(stages: readonly StageProgress[]) {
   return stages.every((s) => s.status === 'done');
 }
+function mergeRanges(ranges: readonly Range[]): Range[] {
+  return [...ranges]
+    .sort((a, b) => a.start - b.start || a.end - b.end)
+    .reduce<Range[]>((acc, r) => {
+      const last = acc.at(-1);
+      if (last && r.contentVersionId === last.contentVersionId && r.start <= last.end)
+        acc[acc.length - 1] = {
+          contentVersionId: last.contentVersionId,
+          start: last.start,
+          end: Math.max(last.end, r.end),
+        };
+      else acc.push({ ...r });
+      return acc;
+    }, []);
+}
+function coverageCovers(ranges: readonly Range[], target: Range): boolean {
+  let next = target.start;
+  for (const r of mergeRanges(ranges)) {
+    if (r.contentVersionId !== target.contentVersionId) return false;
+    if (r.start > next) return false;
+    if (r.end > next) next = r.end;
+    if (next >= target.end) return true;
+  }
+  return next >= target.end;
+}
+function afterStagesDone(w: ProcessingWindow, stages: readonly StageProgress[]) {
+  const verified = w.verifiedCoverage ?? [];
+  if (coverageCovers(verified, w.range)) return { state: 'complete' as const, stages };
+  return { state: 'partial' as const, stages, verificationPending: true };
+}
 
 export type StageSeed = Readonly<{ stage: ProcessingStage; totalUnits: number }>;
 export type OpenWindowInput = Readonly<{
@@ -49,6 +79,7 @@ export type OpenWindowInput = Readonly<{
   inputRefs: readonly SourceInputRef[];
   processingProfile: Readonly<{ id: string; version: string }>;
   stages: readonly StageSeed[];
+  languages?: Readonly<{ source: string; target: string; native: string }>;
 }>;
 
 export function openWindow(input: OpenWindowInput): Result<ProcessingWindow> {
@@ -69,6 +100,7 @@ export function openWindow(input: OpenWindowInput): Result<ProcessingWindow> {
     })),
     state: 'queued',
     completedRanges: [],
+    ...(input.languages ? { languages: { ...input.languages } } : {}),
   };
   return validateProcessingWindow(w);
 }
@@ -106,7 +138,7 @@ export function resumeWindow(w: ProcessingWindow): Result<ProcessingWindow> {
     s.status === 'paused' || s.status === 'failed' ? { ...s, status: 'pending' as const } : s,
   ) as StageProgress[];
   const firstOpen = next.findIndex((s) => s.status === 'pending');
-  if (firstOpen < 0) return rebuild(w, { state: 'complete', stages: next });
+  if (firstOpen < 0) return rebuild(w, afterStagesDone(w, next));
   next[firstOpen] = { ...next[firstOpen]!, status: 'running' };
   const { failureReason: _drop, ...rest } = w;
   void _drop;
@@ -132,7 +164,7 @@ export function advanceStage(
       ? { ...x, status: done === x.totalUnits ? ('done' as const) : ('running' as const), doneUnits: done }
       : x,
   );
-  if (allDone(stages)) return rebuild(w, { state: 'complete', stages });
+  if (allDone(stages)) return rebuild(w, afterStagesDone(w, stages));
   const running = stages.some((x) => x.status === 'running');
   let next = stages;
   if (!running) {
@@ -175,6 +207,10 @@ export function cancelWindow(w: ProcessingWindow, cancelledStage?: ProcessingSta
   return rebuild(w, { state: 'cancelled', stages });
 }
 
+/**
+ * Legacy manual progress entry. It records progress only and never marks the window complete
+ * or writes artifact-verified coverage; acceptProcessingResult ignores it for confirmation.
+ */
 export function recordCompletedRange(w: ProcessingWindow, range: Range): Result<ProcessingWindow> {
   if (range.contentVersionId !== w.contentVersionId)
     return { ok: false, error: { code: 'RANGE_VERSION_OR_BOUNDS' } };
@@ -283,10 +319,17 @@ export function planInvalidation(artifacts: readonly ProcessingArtifact[], chang
   const roots = new Set<string>();
   for (const a of artifacts) {
     if (a.contentVersionId !== change.contentVersionId) continue;
+    const protectedManual =
+      a.manualEdit === true && !(change.kind === 'translation_edit' && a.kind === 'translation');
+    if (protectedManual) continue;
     if (change.kind === 'translation_edit') {
       if (a.kind === 'translation' && intersects(a.range, change.range)) roots.add(a.id);
     } else if (change.kind === 'text_revision') {
-      if (intersects(a.range, change.range)) roots.add(a.id);
+      if (
+        (a.kind === 'transcript' || a.kind === 'translation' || a.kind === 'alignment') &&
+        intersects(a.range, change.range)
+      )
+        roots.add(a.id);
     } else if (change.kind === 'voice_change') {
       if (
         a.kind === 'speech' &&
@@ -314,8 +357,11 @@ export function planInvalidation(artifacts: readonly ProcessingArtifact[], chang
   const stale: ProcessingArtifactRef[] = [];
   const preserved: ProcessingArtifactRef[] = [];
   for (const a of artifacts) {
-    // Manual revisions are protected from automatic invalidation; only their explicit edit roots them.
-    if (roots.has(a.id) && !(a.manualEdit && change.kind === 'translation_edit' && a.kind !== 'translation'))
+    // Manual revisions are protected from automatic invalidation; only an explicit edit of that
+    // translation roots it and its dependents.
+    if (roots.has(a.id) && !(a.manualEdit && change.kind !== 'translation_edit'))
+      stale.push(refOf(a));
+    else if (roots.has(a.id) && a.manualEdit && change.kind === 'translation_edit' && a.kind === 'translation')
       stale.push(refOf(a));
     else preserved.push(refOf(a));
   }
@@ -330,8 +376,67 @@ export type ProcessingResult = Readonly<{
   processingProfile: Readonly<{ id: string; version: string }>;
   range: Range;
   artifacts: readonly ProcessingArtifact[];
+  stage?: ProcessingStage;
+  languages?: Readonly<{ source: string; target: string; native: string }>;
+}>;
+export type AcceptedProcessingResult = Readonly<{
+  window: ProcessingWindow;
+  published: readonly ProcessingArtifact[];
+  confirmedRanges: readonly Range[];
+  incomplete: boolean;
 }>;
 
+const KIND_STAGES: Readonly<Record<ArtifactKind, readonly ProcessingStage[]>> = {
+  transcript: ['asr', 'import', 'proofreading'],
+  translation: ['translation', 'proofreading'],
+  auxiliary: ['auxiliary'],
+  alignment: ['alignment'],
+  speech: ['synthesis'],
+};
+const STAGE_KINDS: Readonly<Partial<Record<ProcessingStage, readonly ArtifactKind[]>>> = {
+  import: ['transcript'],
+  vad: ['alignment'],
+  asr: ['transcript'],
+  segmentation: ['transcript'],
+  alignment: ['alignment'],
+  translation: ['translation'],
+  auxiliary: ['auxiliary'],
+  synthesis: ['speech'],
+  proofreading: ['transcript', 'translation'],
+};
+const KIND_LINEAGE: Readonly<Record<ArtifactKind, readonly string[]>> = {
+  transcript: ['asr', 'human_revision', 'import'],
+  translation: ['translation', 'human_revision'],
+  auxiliary: ['auxiliary', 'human_revision'],
+  speech: ['synthesis', 'human_revision'],
+  alignment: ['alignment', 'vad', 'segmentation', 'human_revision'],
+};
+const PROCESSING_STAGES: readonly ProcessingStage[] = [
+  'import', 'vad', 'asr', 'segmentation', 'alignment', 'translation', 'auxiliary', 'synthesis', 'proofreading',
+];
+const isRecord = (x: unknown): x is Record<string, unknown> =>
+  typeof x === 'object' && x !== null && !Array.isArray(x);
+function validRangeShape(x: unknown): x is Range {
+  return (
+    isRecord(x) &&
+    typeof x.contentVersionId === 'string' &&
+    x.contentVersionId.trim().length > 0 &&
+    Number.isSafeInteger(x.start) &&
+    Number.isSafeInteger(x.end) &&
+    (x.start as number) >= 0 &&
+    (x.end as number) > (x.start as number)
+  );
+}
+function validRef(x: unknown): x is SourceInputRef {
+  return (
+    isRecord(x) &&
+    typeof x.assetId === 'string' &&
+    x.assetId.trim().length > 0 &&
+    typeof x.assetVersion === 'string' &&
+    x.assetVersion.trim().length > 0 &&
+    (x.digest === undefined || typeof x.digest === 'string')
+  );
+}
 const sameRefs = (a: readonly SourceInputRef[], b: readonly SourceInputRef[]) =>
   canonical(
     [...a]
@@ -343,62 +448,232 @@ const sameRefs = (a: readonly SourceInputRef[], b: readonly SourceInputRef[]) =>
       .map((x) => [x.assetId, x.assetVersion, x.digest ?? ''])
       .sort((x, y) => canonical(x).localeCompare(canonical(y))),
   );
+const refMatchesInput = (ref: SourceInputRef, input: SourceInputRef) =>
+  ref.assetId === input.assetId &&
+  ref.assetVersion === input.assetVersion &&
+  (ref.digest ?? '') === (input.digest ?? '');
+const validLanguages = (x: unknown): x is { source: string; target: string; native: string } =>
+  isRecord(x) &&
+  typeof x.source === 'string' &&
+  !!x.source &&
+  typeof x.target === 'string' &&
+  !!x.target &&
+  typeof x.native === 'string' &&
+  !!x.native;
 
 /**
  * Validate and atomically publish a result into the current window version.
- * Late callbacks from older window/profile/input versions are rejected without changes.
+ * Completion is proven only by validated, stage-appropriate artifacts whose union coverage
+ * confirms the actual range; caller-declared ranges are never trusted on their own.
  */
 export function acceptProcessingResult(
   window: ProcessingWindow,
-  result: ProcessingResult,
-): Result<{ window: ProcessingWindow; published: readonly ProcessingArtifact[] }> {
+  resultInput: ProcessingResult,
+): Result<AcceptedProcessingResult> {
   if (window.state === 'cancelled' || window.state === 'complete')
     return { ok: false, error: { code: 'STALE_RESULT' } };
+  if (!isRecord(resultInput)) return { ok: false, error: { code: 'INVALID_RESULT' } };
+  const result = resultInput as unknown as Record<string, unknown>;
+  if (
+    typeof result.taskId !== 'string' ||
+    typeof result.windowId !== 'string' ||
+    typeof result.windowVersion !== 'string' ||
+    !isRecord(result.processingProfile) ||
+    typeof result.processingProfile.id !== 'string' ||
+    typeof result.processingProfile.version !== 'string'
+  )
+    return { ok: false, error: { code: 'INVALID_RESULT' } };
   if (result.windowId !== window.id || result.taskId !== window.id)
     return { ok: false, error: { code: 'STALE_TASK' } };
   if (result.windowVersion !== window.version)
     return { ok: false, error: { code: 'STALE_RESULT' } };
-  if (result.processingProfile.id !== window.processingProfile.id ||
-      result.processingProfile.version !== window.processingProfile.version)
+  if (
+    result.processingProfile.id !== window.processingProfile.id ||
+    result.processingProfile.version !== window.processingProfile.version
+  )
     return { ok: false, error: { code: 'PROFILE_VERSION_CHANGED' } };
-  if (!sameRefs(result.inputRefs, window.inputRefs))
+  if (
+    !Array.isArray(result.inputRefs) ||
+    !result.inputRefs.every(validRef) ||
+    !sameRefs(result.inputRefs, window.inputRefs)
+  )
     return { ok: false, error: { code: 'INPUT_VERSION_CHANGED' } };
+  if (!validRangeShape(result.range))
+    return { ok: false, error: { code: 'RANGE_MISMATCH' } };
   if (
     result.range.contentVersionId !== window.contentVersionId ||
     result.range.start < window.range.start ||
     result.range.end > window.range.end
   )
     return { ok: false, error: { code: 'RANGE_MISMATCH' } };
-  const published: ProcessingArtifact[] = [];
-  for (const a of result.artifacts) {
-    if (a.contentVersionId !== window.contentVersionId)
-      return { ok: false, error: { code: 'STALE_ARTIFACT' } };
-    if (a.range.start < result.range.start || a.range.end > result.range.end)
-      return { ok: false, error: { code: 'ARTIFACT_RANGE_MISMATCH' } };
-    if (!a.sourceRefs.every((r) => window.inputRefs.some((i) => i.assetId === r.assetId && i.assetVersion === r.assetVersion)))
-      return { ok: false, error: { code: 'ARTIFACT_INPUT_MISMATCH' } };
-    if (a.processingProfile.id !== result.processingProfile.id ||
-        a.processingProfile.version !== result.processingProfile.version)
-      return { ok: false, error: { code: 'ARTIFACT_PROFILE_MISMATCH' } };
-    published.push({ ...a, state: 'ready' });
+  if (result.stage !== undefined) {
+    if (
+      typeof result.stage !== 'string' ||
+      !PROCESSING_STAGES.includes(result.stage as ProcessingStage)
+    )
+      return { ok: false, error: { code: 'UNKNOWN_STAGE' } };
+    if (!window.stages.some((s) => s.stage === result.stage))
+      return { ok: false, error: { code: 'UNKNOWN_STAGE' } };
   }
-  const merged = [...window.completedRanges, { ...result.range }]
-    .sort((a, z) => a.start - z.start || a.end - z.end)
-    .reduce<Range[]>((acc, r) => {
-      const last = acc.at(-1);
-      if (last && r.start <= last.end)
-        acc[acc.length - 1] = {
-          contentVersionId: r.contentVersionId,
-          start: last.start,
-          end: Math.max(last.end, r.end),
-        };
-      else acc.push({ ...r });
-      return acc;
-    }, []);
-  const next: ProcessingWindow = { ...window, completedRanges: merged, version: bump(window) };
+  if (result.languages !== undefined && !validLanguages(result.languages))
+    return { ok: false, error: { code: 'INVALID_LANGUAGE' } };
+  if (window.languages && result.languages && canonical(window.languages) !== canonical(result.languages))
+    return { ok: false, error: { code: 'LANGUAGE_MISMATCH' } };
+  const languages =
+    window.languages ?? (result.languages as { source: string; target: string; native: string } | undefined);
+  if (!Array.isArray(result.artifacts))
+    return { ok: false, error: { code: 'INVALID_RESULT' } };
+  if (result.artifacts.length === 0)
+    return { ok: false, error: { code: 'EMPTY_RESULT' } };
+  const artifacts: ProcessingArtifact[] = [];
+  const ids = new Set<string>();
+  let inferredKind: ArtifactKind | undefined;
+  const groups = new Map<string, Range[]>();
+  for (const raw of result.artifacts) {
+    const checked = validateProcessingArtifact(raw);
+    if (!checked.ok) return { ok: false, error: checked.error };
+    const art = checked.value;
+    if (art.state !== 'ready')
+      return { ok: false, error: { code: 'STALE_ARTIFACT', path: art.id } };
+    if (ids.has(art.id))
+      return { ok: false, error: { code: 'DUPLICATE_ARTIFACT', path: art.id } };
+    ids.add(art.id);
+    if (art.contentVersionId !== window.contentVersionId)
+      return { ok: false, error: { code: 'STALE_ARTIFACT', path: art.id } };
+    if (
+      art.range.contentVersionId !== window.contentVersionId ||
+      art.range.start < window.range.start ||
+      art.range.end > window.range.end
+    )
+      return { ok: false, error: { code: 'ARTIFACT_RANGE_MISMATCH', path: art.id } };
+    if (art.range.start < result.range.start || art.range.end > result.range.end)
+      return { ok: false, error: { code: 'ARTIFACT_RANGE_MISMATCH', path: art.id } };
+    if (
+      art.processingProfile.id !== result.processingProfile.id ||
+      art.processingProfile.version !== result.processingProfile.version
+    )
+      return { ok: false, error: { code: 'ARTIFACT_PROFILE_MISMATCH', path: art.id } };
+    for (const ref of art.sourceRefs) {
+      if (!window.inputRefs.some((input) => refMatchesInput(ref, input)))
+        return { ok: false, error: { code: 'ARTIFACT_INPUT_MISMATCH', path: art.id } };
+    }
+    for (const ref of art.lineage.inputs) {
+      const input = window.inputRefs.find(
+        (x) => x.assetId === ref.assetId && x.assetVersion === ref.assetVersion,
+      );
+      if (!input || (ref.digest !== undefined && (input.digest ?? '') !== ref.digest))
+        return { ok: false, error: { code: 'ARTIFACT_INPUT_MISMATCH', path: art.id } };
+    }
+    if (!KIND_LINEAGE[art.kind].includes(art.lineage.kind))
+      return { ok: false, error: { code: 'INVALID_LINEAGE_KIND', path: art.id } };
+    if (art.kind === 'alignment') {
+      if (art.alignmentState !== 'trusted' && art.alignmentState !== 'user_confirmed')
+        return { ok: false, error: { code: 'UNTRUSTED_ALIGNMENT', path: art.id } };
+    } else if (art.alignmentState !== undefined) {
+      return { ok: false, error: { code: 'UNEXPECTED_ALIGNMENT_STATE', path: art.id } };
+    }
+    if (
+      (art.kind === 'translation' || art.kind === 'speech' || art.kind === 'auxiliary') &&
+      !art.language
+    )
+      return { ok: false, error: { code: 'MISSING_LANGUAGE', path: art.id } };
+    if (result.stage !== undefined) {
+      const allowed = STAGE_KINDS[result.stage as ProcessingStage] ?? [];
+      if (!allowed.includes(art.kind))
+        return { ok: false, error: { code: 'UNEXPECTED_ARTIFACT_KIND', path: art.id } };
+    } else {
+      if (inferredKind === undefined) inferredKind = art.kind;
+      else if (inferredKind !== art.kind)
+        return { ok: false, error: { code: 'MIXED_ARTIFACT_KINDS', path: art.id } };
+      if (
+        !KIND_STAGES[art.kind].some((st) => window.stages.some((ws) => ws.stage === st))
+      )
+        return { ok: false, error: { code: 'UNEXPECTED_ARTIFACT_KIND', path: art.id } };
+    }
+    if (languages) {
+      const expected =
+        art.kind === 'translation' || art.kind === 'speech'
+          ? languages.target
+          : art.kind === 'auxiliary'
+            ? languages.native
+            : languages.source;
+      if (art.language !== expected)
+        return { ok: false, error: { code: 'LANGUAGE_MISMATCH', path: art.id } };
+    }
+    artifacts.push(art);
+    const group = `${art.kind}|${art.language ?? ''}|${art.role ?? ''}`;
+    const list = groups.get(group) ?? [];
+    for (const other of list) {
+      if (other.start < art.range.end && art.range.start < other.end)
+        return { ok: false, error: { code: 'OVERLAPPING_ARTIFACT_RANGE', path: art.id } };
+    }
+    list.push(art.range);
+    groups.set(group, list);
+  }
+  const byId = new Map(artifacts.map((a) => [a.id, a]));
+  for (const art of artifacts) {
+    for (const dep of art.dependencies) {
+      const target = byId.get(dep.artifactId);
+      if (
+        dep.artifactId === art.id ||
+        !target ||
+        target.version !== dep.artifactVersion ||
+        target.fingerprint !== dep.fingerprint
+      )
+        return { ok: false, error: { code: 'INVALID_DEPENDENCY', path: art.id } };
+    }
+  }
+  const visiting = new Set<string>(),
+    visited = new Set<string>();
+  const visit = (id: string): boolean => {
+    if (visited.has(id)) return false;
+    if (visiting.has(id)) return true;
+    visiting.add(id);
+    const art = byId.get(id)!;
+    for (const dep of art.dependencies) if (visit(dep.artifactId)) return true;
+    visiting.delete(id);
+    visited.add(id);
+    return false;
+  };
+  for (const art of artifacts) {
+    if (visit(art.id)) return { ok: false, error: { code: 'INVALID_DEPENDENCY', path: art.id } };
+  }
+  const confirmedRanges = mergeRanges(artifacts.map((a) => a.range));
+  const mergedVerified = mergeRanges([...(window.verifiedCoverage ?? []), ...confirmedRanges]);
+  const stagesDone = allDone(window.stages);
+  const covered = coverageCovers(mergedVerified, window.range);
+  let nextState: ProcessingWindow['state'] = window.state;
+  let verificationPending = window.verificationPending;
+  if (stagesDone) {
+    if (covered) {
+      nextState = 'complete';
+      verificationPending = undefined;
+    } else {
+      nextState = 'partial';
+      verificationPending = true;
+    }
+  }
+  const { verificationPending: _oldPending, ...windowBase } = window;
+  void _oldPending;
+  const next: ProcessingWindow = {
+    ...windowBase,
+    completedRanges: mergedVerified,
+    verifiedCoverage: mergedVerified,
+    ...(verificationPending !== undefined ? { verificationPending } : {}),
+    state: nextState,
+    version: bump(window),
+  };
   const valid = validateProcessingWindow(next);
   return valid.ok
-    ? { ok: true, value: { window: valid.value, published } }
+    ? {
+        ok: true,
+        value: {
+          window: valid.value,
+          published: artifacts.map((a) => ({ ...a, state: 'ready' as const })),
+          confirmedRanges,
+          incomplete: !coverageCovers(confirmedRanges, result.range),
+        },
+      }
     : { ok: false, error: valid.error };
 }
 
@@ -428,7 +703,13 @@ export function applyProfileChange(ctx: ProfileChangeContext): InvalidationPlan 
   const processingChanged =
     !!before && !!after && canonical(before) !== canonical(after);
   for (const a of ctx.artifacts) {
-    if (processingChanged && before && a.processingProfile.id === before.id && a.processingProfile.version === before.version)
+    if (
+      !a.manualEdit &&
+      processingChanged &&
+      before &&
+      a.processingProfile.id === before.id &&
+      a.processingProfile.version === before.version
+    )
       stale.push(refOf(a));
     else preserved.push(refOf(a));
   }

@@ -2,10 +2,143 @@
  * Phase II-1A public direct-access probe (MyMemory + browser built-in capability check).
  * Offline by default: requires GF_DIRECT_PROBE=1 to make any network request.
  * Uses only fixed, original, public sample text; never reads local libraries or credentials.
+ * Technical connectivity and automated/needs-review quality checks are recorded separately;
+ * no accuracy percentage is claimed.
  */
 import { chromium } from '@playwright/test';
 import { createServer } from 'node:http';
 import { existsSync } from 'node:fs';
+
+const SCRIPT_PATTERNS = {
+  han: /\p{Script=Han}/u,
+  kana: /[\p{Script=Hiragana}\p{Script=Katakana}]/u,
+  hangul: /\p{Script=Hangul}/u,
+  latin: /\p{Script=Latin}/u,
+  cyrillic: /\p{Script=Cyrillic}/u,
+  arabic: /\p{Script=Arabic}/u,
+  devanagari: /\p{Script=Devanagari}/u,
+  greek: /\p{Script=Greek}/u,
+  hebrew: /\p{Script=Hebrew}/u,
+  thai: /\p{Script=Thai}/u,
+};
+const LATIN_LANGUAGES = [
+  'en', 'fr', 'de', 'es', 'pt', 'it', 'nl', 'sv', 'da', 'no', 'nb', 'nn', 'fi', 'pl', 'cs', 'tr',
+  'vi', 'id', 'ms', 'tl', 'sw', 'hu', 'ro', 'ca', 'et', 'lv', 'lt', 'sl', 'sk', 'hr', 'is', 'mt',
+];
+const ERROR_TEXT =
+  /^(?:error|exception|internal server error|bad gateway|service unavailable|too many requests|quota (?:exceeded|exhausted|finished)|invalid (?:request|language|key|api)|not supported|mymemory warning)\b/i;
+const ZERO_WIDTH = /[\u200b-\u200d\ufeff]/g;
+const normalizeText = (s) => s.normalize('NFKC').replace(/\s+/g, ' ').trim();
+const visible = (s) => typeof s === 'string' && s.replace(ZERO_WIDTH, '').trim().length > 0;
+const charLength = (s) => [...s].length;
+
+function targetScripts(language) {
+  const primary = String(language ?? '').toLowerCase().split(/[-_]/)[0];
+  if (primary === 'zh') return ['han'];
+  if (primary === 'ja') return ['han', 'kana'];
+  if (primary === 'ko') return ['hangul'];
+  if (['ru', 'uk', 'bg', 'sr'].includes(primary)) return ['cyrillic'];
+  if (['ar', 'fa', 'ur'].includes(primary)) return ['arabic'];
+  if (['hi', 'mr', 'ne'].includes(primary)) return ['devanagari'];
+  if (primary === 'el') return ['greek'];
+  if (['he', 'yi'].includes(primary)) return ['hebrew'];
+  if (primary === 'th') return ['thai'];
+  if (LATIN_LANGUAGES.includes(primary)) return ['latin'];
+  return null;
+}
+
+/**
+ * Classify one response. `technicalOk` separates transport/response-shape acceptance from
+ * translation quality; automated checks only flag obvious/uncertain cases for human review.
+ */
+export function assessSample(input) {
+  const flags = [];
+  const fail = (code) => ({ technicalOk: false, assessment: 'failed', flags: [code] });
+  if (input.error) return fail('TRANSPORT_ERROR');
+  if (input.status !== 200) return fail('HTTP_STATUS');
+  if (input.responseStatus === null || input.responseStatus === undefined)
+    return fail('MISSING_RESPONSE_STATUS');
+  if (Number(input.responseStatus) !== 200) return fail('SERVICE_ERROR');
+  if (input.quotaFinished === true) return fail('QUOTA_EXHAUSTED');
+  if (typeof input.responseDetails === 'string' && input.responseDetails.trim())
+    return fail('PROVIDER_ERROR');
+  if (input.exceptionCode !== null && input.exceptionCode !== undefined && input.exceptionCode !== 0)
+    return fail('PROVIDER_ERROR');
+  if (!visible(input.translation)) return fail('EMPTY_TRANSLATION');
+  const translated = input.translation;
+  if (translated.length > Math.max(1000, charLength(input.sourceText) * 20))
+    return fail('ABNORMAL_TRANSLATION_LENGTH');
+  if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(translated))
+    return fail('INVALID_TRANSLATION_CHARS');
+  const trimmed = translated.trim();
+  if (/^<!doctype\s+html|^<html\b|<\/html>/i.test(trimmed) || (ERROR_TEXT.test(trimmed) && trimmed.length <= 300))
+    return fail('ERROR_TEXT_RESPONSE');
+  const scripts = targetScripts(input.target);
+  if (scripts === null) flags.push('LANGUAGE_UNCERTAIN');
+  else {
+    const matched = scripts.some((name) => SCRIPT_PATTERNS[name]?.test(translated));
+    if (!matched) {
+      if (/\p{L}/u.test(translated))
+        return { technicalOk: true, assessment: 'failed', flags: ['TARGET_LANGUAGE_MISMATCH'] };
+      flags.push('LANGUAGE_UNCERTAIN');
+    }
+  }
+  if (
+    input.source !== input.target &&
+    charLength(normalizeText(input.sourceText)) >= 6 &&
+    normalizeText(input.sourceText).toLowerCase() === normalizeText(translated).toLowerCase()
+  )
+    flags.push('UNCHANGED_SOURCE');
+  if (outputSeenDuplicate) flags.push('REPEATED_OUTPUT');
+  return {
+    technicalOk: true,
+    assessment: flags.length ? 'needs_review' : 'auto_checked',
+    flags,
+  };
+}
+let outputSeenDuplicate = false;
+
+function selfTest() {
+  const base = {
+    status: 200,
+    responseStatus: 200,
+    quotaFinished: false,
+    responseDetails: '',
+    exceptionCode: null,
+    source: 'en',
+    target: 'zh-CN',
+    sourceText: 'The rain stopped before dawn.',
+  };
+  const cases = {
+    ok: { ...base, translation: '雨在黎明前停了。' },
+    missingStatus: { ...base, responseStatus: null, translation: '雨在黎明前停了。' },
+    empty: { ...base, translation: ' \u200b ' },
+    wrongLanguage: { ...base, translation: 'The rain stopped before dawn.' },
+    uncertain: { ...base, translation: '12345' },
+    duplicate: { ...base, translation: '雨在黎明前停了。' },
+  };
+  const out = {};
+  outputSeenDuplicate = false;
+  out.ok = assessSample(cases.ok);
+  out.missingStatus = assessSample(cases.missingStatus);
+  out.empty = assessSample(cases.empty);
+  out.wrongLanguage = assessSample(cases.wrongLanguage);
+  out.uncertain = assessSample(cases.uncertain);
+  outputSeenDuplicate = true;
+  out.duplicate = assessSample(cases.duplicate);
+  outputSeenDuplicate = false;
+  const passed =
+    out.ok.assessment === 'auto_checked' &&
+    out.missingStatus.assessment === 'failed' &&
+    out.empty.assessment === 'failed' &&
+    out.wrongLanguage.flags.includes('TARGET_LANGUAGE_MISMATCH') &&
+    out.uncertain.assessment === 'needs_review' &&
+    out.duplicate.flags.includes('REPEATED_OUTPUT');
+  console.log(JSON.stringify({ status: passed ? 'SELF TEST PASS' : 'SELF TEST FAIL', cases: out }, null, 2));
+  process.exit(passed ? 0 : 1);
+}
+
+if (process.argv.includes('--self-test')) selfTest();
 
 if (process.env.GF_DIRECT_PROBE !== '1') {
   console.log(
@@ -123,6 +256,9 @@ try {
                 : null,
             responseStatus: parsed ? parsed.responseStatus : null,
             quotaFinished: parsed ? parsed.quotaFinished : null,
+            responseDetails: parsed ? parsed.responseDetails : null,
+            exceptionCode: parsed ? parsed.exception_code : null,
+            match: parsed && parsed.responseData ? parsed.responseData.match : null,
             bodyPreview: body.slice(0, 200),
           };
         } catch (e) {
@@ -145,16 +281,45 @@ try {
     });
   }
   await context.close();
-  const done = report.requests.filter((r) => typeof r.translation === 'string' && r.translation.length > 0);
+  const seenTranslations = new Map();
+  for (const r of report.requests) {
+    const sourceKey = normalizeText(r.text);
+    const outKey = visible(r.translation) ? normalizeText(r.translation) : '';
+    outputSeenDuplicate = !!outKey && seenTranslations.has(outKey) && seenTranslations.get(outKey) !== sourceKey;
+    r.assessment = assessSample({
+      ...r,
+      sourceText: r.text,
+      source: r.source,
+      target: r.target,
+    });
+    if (outKey) seenTranslations.set(outKey, sourceKey);
+    delete r.bodyPreview;
+  }
+  outputSeenDuplicate = false;
+  const technicalOk = report.requests.filter((r) => r.assessment.technicalOk);
+  const qualityAuto = report.requests.filter((r) => r.assessment.assessment === 'auto_checked');
+  const needsReview = report.requests.filter((r) => r.assessment.assessment === 'needs_review');
+  const qualityFailed = report.requests.filter((r) => r.assessment.assessment === 'failed');
   report.summary = {
     requests: report.requests.length,
-    completed: done.length,
+    technicalPassed: technicalOk.length,
+    qualityAutoChecked: qualityAuto.length,
+    qualityNeedsReview: needsReview.length,
+    qualityFailed: qualityFailed.length,
+    humanReview: 'NOT RUN',
+    accuracyClaimed: false,
     totalChars: report.requests.reduce((n, r) => n + r.chars, 0),
     totalUtf8Bytes: report.requests.reduce((n, r) => n + r.utf8Bytes, 0),
     estimatedCost: '0 (free anonymous quota; 5000 chars/day documented)',
     longFormEstimate: '500000 chars one-way requires at least 100 quota days before retries/context',
+    note: 'Technical connectivity and automated checks are not a translation-accuracy claim.',
   };
-  report.status = report.requests.every((r) => r.ok && r.translation) ? 'PASS_SHORT_SAMPLE' : 'PARTIAL';
+  report.status =
+    technicalOk.length !== report.requests.length || qualityFailed.length > 0
+      ? 'PARTIAL'
+      : needsReview.length > 0
+        ? 'PASS_TECHNICAL_NEEDS_REVIEW_SHORT_SAMPLE'
+        : 'PASS_TECHNICAL_AUTO_CHECKED_SHORT_SAMPLE';
 } catch (e) {
   report.status = 'FAILED';
   report.error = String((e && e.stack) || e);
