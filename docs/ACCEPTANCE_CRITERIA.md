@@ -294,3 +294,17 @@ Phase I-F · [宿主与路由图](PHASE_I_F_SPECIFICATION.md) · [F01–F34](evi
 |II3-06|隐私哨兵仅本地；网络/API/Outbox/日志无泄漏；原 `.gflux` 播放宿主持续单实例；性能/耐久未运行项如实标记|
 
 详细见 [PHASE_II_2_R](evidence/PHASE_II_2_R.md) 与 [PHASE_II_3](evidence/PHASE_II_3.md)。
+
+## Phase II-3-R/V 门禁
+
+|验收组|断言|
+|---|---|
+|II3R-01|关闭/重开恢复 chapterIndex/rangeIndex/offset/rate/assetId，默认暂停；关键操作/生命周期覆盖保存，无永久播放历史|
+|II3R-02|倍速 0.5–2.5 原始媒体位置一致；旧错误 absolute 由 offset 重算并 needsReview；多文件同时间戳按 assetId/range 区分|
+|II3R-03|OPFS 绑定接收者真实写入/读取；API 缺失显式 IDB 回退诊断；配额/中止/实现错误不吞；staging 清理|
+|II3R-04|替换区分同一来源/兼容/新录音/不兼容/删除；新资产版本先暂存再原子切换；旧原版失败可恢复；不自动删除被引用资产|
+|II3R-05|MediaRange 半开边界自动跨范围/章，跳过非连续范围，100 次切换；generation 防旧回调；暂停释放资源|
+|II3R-06/07|零/负/非有限/倒序字幕拒绝；重叠仅显示；字幕永不直接授权语义进度；分页/搜索/跳序/跳时/跟随；100k O(n log n) 与 O(log n) 查询|
+|II3V|场景 A–G 与上一轮缺失验收按 PHASE_II_3_V 逐项标记 PASS/PARTIAL/BLOCKED/NOT RUN，不伪造|
+
+见 [PHASE_II_3_R](evidence/PHASE_II_3_R.md)、[PHASE_II_3_V](evidence/PHASE_II_3_V.md)。

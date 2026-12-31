@@ -1,10 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  activeCueAt,
+  buildSubtitleCueIndex,
+  clampMediaProgress,
   confirmSubtitleCues,
   correctSubtitleCue,
   naturalCompare,
+  normalizeMediaProgress,
   sleepTimerExpired,
+  subtitleCueAtIndex,
+  subtitleCuePage,
+  subtitleCueSearch,
   sleepTimerRemainingMs,
   validateMediaRanges,
   type AudioAsset,
@@ -63,7 +68,7 @@ function errLabel(code: string, t: T): string {
   };
   const m = map[code];
   if (m) return t(m[0], m[1]);
-  if (code.startsWith('END_BEFORE_START') || code.startsWith('NEGATIVE_TIME'))
+  if (code.startsWith('END_BEFORE_START') || code.startsWith('NON_POSITIVE_DURATION') || code.startsWith('NEGATIVE_TIME') || code.startsWith('NON_FINITE_TIME') || code.startsWith('INVALID_CUE_INDEX'))
     return t('字幕时间无效（负时间或结束早于开始）', 'Invalid subtitle timing (negative or end before start)');
   if (code.startsWith('UNSUPPORTED_FORMAT:')) return t(`当前浏览器无法播放该格式（${code.split(':')[1]}），不会伪造支持`, `This browser cannot play this format (${code.split(':')[1]}); no fake support`);
   return code;
@@ -129,10 +134,44 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
   const [sleepStartedAt, setSleepStartedAt] = useState(0);
   const [sleepRemaining, setSleepRemaining] = useState(0);
   const [advanced, setAdvanced] = useState(false);
+  const [cuePageOffset, setCuePageOffset] = useState(0);
+  const [cueQuery, setCueQuery] = useState('');
+  const [cueSearchOffset, setCueSearchOffset] = useState(0);
+  const [followCue, setFollowCue] = useState(true);
+  const [jumpCue, setJumpCue] = useState('');
+  const [jumpTime, setJumpTime] = useState('');
+  const [lastBoundaryMs, setLastBoundaryMs] = useState<number | null>(null);
+  const [lastPersistAt, setLastPersistAt] = useState<number | null>(null);
+  const [rangeSwitches, setRangeSwitches] = useState(0);
   const [replaceAssetId, setReplaceAssetId] = useState('');
   const [rangeLabel, setRangeLabel] = useState('');
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const objectUrlRef = useRef<string | undefined>(undefined);
+  const audioGenRef = useRef(0);
+  const persistChainRef = useRef<Promise<void>>(Promise.resolve());
+  const lastPersistRef = useRef(0);
+  const mountedRef = useRef(true);
+  type PlaybackRuntime = {
+    book?: AudioBookMeta;
+    chapters: StoredAudioChapter[];
+    assets: AudioAsset[];
+    chapterIndex: number;
+    rangeIndex: number;
+    assetId?: string | undefined;
+    rangeStartMs: number;
+    rangeEndMs: number;
+    offsetInRangeMs: number;
+    rate: number;
+    generation: number;
+    playing: boolean;
+    audio?: HTMLAudioElement | undefined;
+    objectUrl?: string | undefined;
+    ready: boolean;
+  };
+  const runtimeRef = useRef<PlaybackRuntime>({
+    chapters: [], assets: [], chapterIndex: 0, rangeIndex: 0,
+    rangeStartMs: 0, rangeEndMs: 0, offsetInRangeMs: 0, rate: 1, generation: 0, playing: false, ready: false,
+  });
   const playingRef = useRef(false);
   playingRef.current = playing;
   const currentMsRef = useRef(0);
@@ -287,10 +326,78 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
     }
   }
 
-  // ---------------- Player ----------------
-  async function openBook(bookId: string) {
-    releaseObjectUrl();
+  // ---------------- Player (runtime identity + MediaRange boundary controlled) ----------------
+  function currentRuntimeOffsetMs(): number {
+    const rt = runtimeRef.current;
+    const audio = rt.audio;
+    if (audio && audio.readyState >= 1 && Number.isFinite(audio.currentTime)) {
+      const mediaMs = Math.round(audio.currentTime * 1000);
+      return Math.max(0, Math.min(Math.max(0, rt.rangeEndMs - rt.rangeStartMs), mediaMs - rt.rangeStartMs));
+    }
+    return rt.offsetInRangeMs;
+  }
+  function snapshotProgress(rt: PlaybackRuntime): AudioMediaProgress | undefined {
+    if (!rt.book) return undefined;
+    const chapter = rt.chapters[rt.chapterIndex];
+    if (!chapter) return undefined;
+    const clamped = clampMediaProgress(chapter, rt.rangeIndex, currentRuntimeOffsetMs(), rt.rate);
+    const ts = Math.max(Date.now(), lastPersistRef.current + 1);
+    lastPersistRef.current = ts;
+    return {
+      bookId: rt.book.id,
+      chapterIndex: rt.chapterIndex,
+      chapterId: chapter.id,
+      rangeIndex: clamped.rangeIndex,
+      offsetInRangeMs: clamped.offsetInRangeMs,
+      absoluteMediaMs: clamped.absoluteMediaMs,
+      ...(clamped.assetId ? { assetId: clamped.assetId } : {}),
+      playbackRate: clamped.playbackRate,
+      updatedAt: ts,
+    };
+  }
+  function persistProgressNow(sync = false): Promise<void> {
+    const snap = snapshotProgress(runtimeRef.current);
+    if (!snap) return Promise.resolve();
+    if (sync) setLastPersistAt(snap.updatedAt);
+    const ownerCapture = owner;
+    persistChainRef.current = persistChainRef.current
+      .catch(() => {})
+      .then(async () => {
+        try {
+          await saveAudioProgress(ownerCapture, snap);
+        } catch (e) {
+          if (mountedRef.current) setError(t('保存媒体进度失败：', 'Failed to save media progress: ') + errLabel(audioErrorCode(e), t));
+        }
+      });
+    return persistChainRef.current;
+  }
+  function stopAudioForSwitch() {
+    audioGenRef.current++;
+    runtimeRef.current.generation = audioGenRef.current;
+    runtimeRef.current.playing = false;
+    runtimeRef.current.ready = false;
+    const audio = runtimeRef.current.audio;
+    if (audio) {
+      audio.onloadedmetadata = null;
+      audio.ontimeupdate = null;
+      audio.onended = null;
+      audio.onerror = null;
+      audio.oncanplay = null;
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
+    }
+    const url = runtimeRef.current.objectUrl ?? objectUrlRef.current;
+    if (url) URL.revokeObjectURL(url);
+    runtimeRef.current.objectUrl = undefined;
+    objectUrlRef.current = undefined;
     playStateSet(false);
+  }
+
+  async function openBook(bookId: string) {
+    // Persist previous book before switching (rapid book switch safe).
+    if (runtimeRef.current.book && runtimeRef.current.book.id !== bookId) await persistProgressNow(true);
+    stopAudioForSwitch();
     const book = await getAudioBook(owner, bookId);
     if (!book) {
       setError(t('音频书不存在', 'Audio book not found'));
@@ -310,183 +417,313 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
     setActiveSubtitleId(tracks[0]?.id ?? book.subtitleTrackIds[0] ?? '');
     setLinkedText(linked);
     setLinkTextId(book.linkedTextBookId ?? '');
-    const ci = Math.max(0, Math.min(chs.length - 1, prog?.chapterIndex ?? 0));
-    setChapterIndex(ci);
-    setRangeIndex(0);
+    setCuePageOffset(0);
+    setCueQuery('');
+    setCueSearchOffset(0);
+    setFollowCue(true);
     setAdvanced(false);
     setMissing(false);
+    setSubtitleMessage('');
+    setError('');
     setView('player');
-    await touchAudioBook(owner, bookId);
+    void touchAudioBook(owner, bookId);
+    const ci = Math.max(0, Math.min(chs.length - 1, prog?.chapterIndex ?? 0));
     const chapter = chs[ci];
-    if (chapter) await loadChapterRange(book, chapter, 0, 0, false);
+    if (!chapter) return;
+    const normalized = normalizeMediaProgress(prog, chapter);
+    setChapterIndex(ci);
+    setRangeIndex(normalized.rangeIndex);
+    setRate(normalized.playbackRate);
+    setCurrentMs(normalized.absoluteMediaMs);
+    setReaderOffsetForPlayback(normalized.offsetInRangeMs);
+    await loadRange(book, chs, as, ci, normalized.rangeIndex, normalized.offsetInRangeMs, false, normalized.playbackRate);
+  }
+  const readerOffsetRef = useRef(0);
+  function setReaderOffsetForPlayback(v: number) {
+    readerOffsetRef.current = v;
   }
   function playStateSet(v: boolean) {
     setPlaying(v);
+    runtimeRef.current.playing = v;
   }
-  async function saveProgressNow(book: AudioBookMeta, ci: number, ri: number, offsetMs: number) {
-    const chapter = (await getAudioChapters(owner, book.id)).find((c) => c.index === ci);
-    const r = chapter?.ranges[ri];
-    const prog: AudioMediaProgress = {
-      bookId: book.id,
-      chapterIndex: ci,
-      rangeIndex: ri,
-      offsetInRangeMs: Math.max(0, offsetMs),
-      absoluteMediaMs: (r?.startMs ?? 0) + Math.max(0, offsetMs) * rate,
-      playbackRate: rate,
-      updatedAt: Date.now(),
-    };
-    await saveAudioProgress(owner, prog);
-  }
-  async function loadChapterRange(
+
+  async function loadRange(
     book: AudioBookMeta,
-    chapter: StoredAudioChapter,
+    chapterList: StoredAudioChapter[],
+    assetList: AudioAsset[],
+    ci: number,
     ri: number,
     offsetMs: number,
     autoplay: boolean,
+    rateOverride?: number,
   ) {
-    releaseObjectUrl();
-    playStateSet(false);
-    const range = chapter.ranges[ri];
-    if (!range) return;
-    const asset = assets.find((a) => a.id === range.assetId);
-    if (!asset) {
+    stopAudioForSwitch();
+    const gen = audioGenRef.current;
+    const chapter = chapterList[ci];
+    const range = chapter?.ranges[ri];
+    const asset = range ? assetList.find((a) => a.id === range.assetId) : undefined;
+    const rt = runtimeRef.current;
+    rt.book = book;
+    rt.chapters = chapterList;
+    rt.assets = assetList;
+    rt.chapterIndex = ci;
+    rt.rangeIndex = ri;
+    rt.rate = rateOverride ?? rt.rate ?? 1;
+    rt.offsetInRangeMs = Math.max(0, offsetMs);
+    rt.ready = false;
+    if (!chapter || !range || !asset) {
       setMissing(true);
       setError(t('缺少音源文件，请重新关联音源', 'Missing audio source; relink audio source'));
       return;
     }
+    rt.assetId = asset.id;
+    rt.rangeStartMs = range.startMs;
+    rt.rangeEndMs = range.endMs;
     setCurrentAsset(asset);
     setCurrentRange(range);
     setRangeIndex(ri);
     setRangeDurationMs(Math.max(0, range.endMs - range.startMs));
     setRangeLabel(`第 ${chapter.index + 1} 章 · 范围 ${ri + 1}/${chapter.ranges.length}`);
+    setCurrentMs(range.startMs + rt.offsetInRangeMs);
     const blob = await getMediaBlob(owner, asset);
+    if (gen !== audioGenRef.current) return;
     if (!blob) {
+      rt.ready = false;
       setMissing(true);
       setError(t('缺少原始音频文件（可能被浏览器清理），可在高级设置中重新关联音源，章节/字幕/进度将保留。', 'Original audio file missing; relink in advanced settings; chapters/subtitles/progress are preserved.'));
       return;
     }
     setMissing(false);
     const url = URL.createObjectURL(blob);
+    rt.objectUrl = url;
     objectUrlRef.current = url;
     const audio = audioRef.current ?? new Audio();
+    rt.audio = audio;
     audioRef.current = audio;
+    audio.preload = 'metadata';
     audio.src = url;
-    audio.playbackRate = rate;
+    audio.playbackRate = rt.rate;
     audio.onloadedmetadata = () => {
-      const off = Math.max(0, Math.min(offsetMs, Math.max(0, (audio.duration || 0) * 1000 - 50)));
+      if (gen !== audioGenRef.current || !runtimeRef.current.audio) return;
+      const mediaDurMs = Number.isFinite(audio.duration) ? Math.round(audio.duration * 1000) : rt.rangeEndMs;
+      const endMs = Math.min(rt.rangeEndMs, mediaDurMs > 0 ? mediaDurMs : rt.rangeEndMs);
+      runtimeRef.current.rangeEndMs = endMs;
+      setRangeDurationMs(Math.max(0, endMs - rt.rangeStartMs));
+      const off = Math.max(0, Math.min(Math.max(0, endMs - rt.rangeStartMs - (autoplay && rt.offsetInRangeMs >= endMs - rt.rangeStartMs ? 0 : 0)), rt.offsetInRangeMs));
       try {
-        audio.currentTime = (range.startMs + off) / 1000;
+        audio.currentTime = (rt.rangeStartMs + off) / 1000;
       } catch {
         /* ignore seek errors */
       }
-      setRangeDurationMs(Math.max(0, Math.min(range.endMs, (audio.duration || 0) * 1000) - range.startMs));
-      if (autoplay) void startPlayback();
+      rt.ready = true;
+      if (autoplay) void startPlaybackInternal(gen);
     };
     audio.ontimeupdate = () => {
-      const abs = Math.round(audio.currentTime * 1000);
-      setCurrentMs(Math.max(0, abs));
+      if (gen !== audioGenRef.current || !runtimeRef.current.audio) return;
+      const mediaMs = Math.round(audio.currentTime * 1000);
+      const off = Math.max(0, Math.min(Math.max(0, rt.rangeEndMs - rt.rangeStartMs), mediaMs - rt.rangeStartMs));
+      rt.offsetInRangeMs = off;
+      setCurrentMs(rt.rangeStartMs + off);
+      // MediaRange boundary control (half-open [start,end)): advance before whole-file ended.
+      if (rt.ready && mediaMs >= rt.rangeEndMs - 5) {
+        void handleRangeEnded(gen);
+        return;
+      }
+      const now = Date.now();
+      if (rt.playing && now - lastPersistRef.current >= 1000) void persistProgressNow();
     };
     audio.onended = () => {
-      void handleRangeEnded(book, chapter, ri);
+      if (gen !== audioGenRef.current) return;
+      void handleRangeEnded(gen);
     };
     audio.onerror = () => {
-      setError(t('音频解码/播放错误，可能格式不受支持或文件损坏', 'Audio decode/playback error (unsupported or corrupt)'));
+      if (gen !== audioGenRef.current) return;
+      setError(t('音频解码/播放错误，可能格式不受支持或文件损坏', 'Audio decode/playback error (unsupported or corrupt file)'));
       playStateSet(false);
+      runtimeRef.current.ready = false;
     };
-    // Pause position set after metadata; if already cached, try setting now.
-    if (audio.readyState >= 1) audio.onloadedmetadata?.(new Event('loadedmetadata'));
+    if (audio.readyState >= 1) audio.onloadedmetadata(new Event('loadedmetadata'));
   }
-  async function handleRangeEnded(book: AudioBookMeta, chapter: StoredAudioChapter, ri: number) {
+  async function startPlaybackInternal(gen: number) {
+    const rt = runtimeRef.current;
+    if (gen !== audioGenRef.current || !rt.audio || !rt.book) return;
+    await pausePlayback();
+    if (gen !== audioGenRef.current || !rt.audio) return;
+    rt.audio.playbackRate = rt.rate;
+    try {
+      await rt.audio.play();
+      if (gen !== audioGenRef.current) {
+        rt.audio.pause();
+        return;
+      }
+      playStateSet(true);
+    } catch {
+      if (gen === audioGenRef.current) setError(t('浏览器阻止或无法播放音频', 'Browser blocked or could not play audio'));
+    }
+  }
+  async function handleRangeEnded(gen: number) {
+    const rt = runtimeRef.current;
+    if (gen !== audioGenRef.current || !rt.book) return;
+    const boundaryErr = rt.audio && Number.isFinite(rt.audio.currentTime)
+      ? Math.round(rt.audio.currentTime * 1000) - rt.rangeEndMs
+      : 0;
+    setLastBoundaryMs(boundaryErr);
+    setRangeSwitches((n) => n + 1);
+    const book = rt.book;
+    const chaptersList = rt.chapters;
+    const assetsList = rt.assets;
+    const ci = rt.chapterIndex;
+    const ri = rt.rangeIndex;
+    const chapter = chaptersList[ci];
+    if (!chapter) return;
+    const wasPlaying = rt.playing;
     if (ri + 1 < chapter.ranges.length) {
-      await loadChapterRange(book, chapter, ri + 1, 0, true);
+      await loadRange(book, chaptersList, assetsList, ci, ri + 1, 0, wasPlaying, rt.rate);
       return;
     }
-    if (chapter.index + 1 < chapters.length) {
-      const next = chapters[chapter.index + 1]!;
-      setChapterIndex(next.index);
-      await loadChapterRange(book, next, 0, 0, true);
+    if (ci + 1 < chaptersList.length) {
+      const next = ci + 1;
+      setChapterIndex(next);
+      await loadRange(book, chaptersList, assetsList, next, 0, 0, wasPlaying, rt.rate);
       return;
     }
-    playStateSet(false);
-    await saveProgressNow(book, chapter.index, ri, rangeDurationMs);
+    // Final range/chapter: persist exact end then stop/release resources.
+    rt.offsetInRangeMs = Math.max(0, rt.rangeEndMs - rt.rangeStartMs);
+    rt.rangeEndMs = rt.rangeStartMs + rt.offsetInRangeMs;
+    await persistProgressNow(true);
+    stopAudioForSwitch();
+    setCurrentMs(rt.rangeStartMs + rt.offsetInRangeMs);
   }
   async function startPlayback() {
-    const book = playerBook;
-    const chapter = chapters[chapterIndex];
-    if (!book || !chapter) return;
-    await pausePlayback();
-    const audio = audioRef.current;
-    if (!audio) return;
-    if (!audio.src) {
-      const range = chapter.ranges[rangeIndex];
-      if (!range) return;
-      await loadChapterRange(book, chapter, rangeIndex, currentMsRef.current - range.startMs, true);
+    const rt = runtimeRef.current;
+    if (!rt.book || !rt.assets.length) return;
+    const chapter = rt.chapters[rt.chapterIndex];
+    if (!chapter) return;
+    const range = chapter.ranges[rt.rangeIndex];
+    if (!range) return;
+    if (!rt.audio || !rt.objectUrl) {
+      const offset = rt.offsetInRangeMs >= range.endMs - range.startMs ? 0 : rt.offsetInRangeMs;
+      await loadRange(rt.book, rt.chapters, rt.assets, rt.chapterIndex, rt.rangeIndex, offset, true, rt.rate);
       return;
     }
-    audio.playbackRate = rate;
-    try {
-      await audio.play();
-      playStateSet(true);
-      if (sleepMinutes > 0 && !sleepStartedAt) setSleepStartedAt(Date.now());
-    } catch {
-      setError(t('浏览器阻止或无法播放音频', 'Browser blocked or could not play audio'));
-    }
+    await startPlaybackInternal(audioGenRef.current);
   }
   async function pausePlaybackLocal() {
-    const book = playerBook;
-    const chapter = chapters[chapterIndex];
-    const range = chapter?.ranges[rangeIndex];
-    const audio = audioRef.current;
-    if (audio) {
-      const absMs = Math.round(audio.currentTime * 1000);
-      const offset = Math.max(0, absMs - (range?.startMs ?? 0));
-      if (book && chapter) await saveProgressNow(book, chapter.index, rangeIndex, offset);
-      audio.pause();
-      // Release decoded/streaming resources; resume reloads from bounded storage.
-      releaseObjectUrl();
+    const rt = runtimeRef.current;
+    if (!rt.book) {
+      stopAudioForSwitch();
+      return;
     }
-    playStateSet(false);
-    setSleepStartedAt(0);
-    setSleepRemaining(0);
+    rt.offsetInRangeMs = currentRuntimeOffsetMs();
+    await persistProgressNow(true);
+    const media = rt.rangeStartMs + rt.offsetInRangeMs;
+    stopAudioForSwitch();
+    rt.offsetInRangeMs = currentRuntimeOffsetMs();
+    setCurrentMs(media);
+    void saveProgressLastTime(media);
   }
-  async function seekToAbsolute(ms: number) {
-    const book = playerBook;
-    const chapter = chapters[chapterIndex];
+  function saveProgressLastTime(ms: number) {
+    setCurrentMs(ms);
+  }
+  async function seekToMediaMs(ms: number, assetId?: string) {
+    const rt = runtimeRef.current;
+    const book = rt.book;
+    const chapter = rt.chapters[rt.chapterIndex];
     if (!book || !chapter) return;
-    const range = chapter.ranges[rangeIndex];
-    if (!range) return;
-    if (ms < range.startMs || ms > range.endMs) {
-      // find chapter/range containing absolute media time
-      for (const c of chapters) {
-        const ri = c.ranges.findIndex((r) => ms >= r.startMs && ms <= r.endMs);
-        if (ri >= 0) {
-          setChapterIndex(c.index);
-          await loadChapterRange(book, c, ri, Math.max(0, ms - c.ranges[ri]!.startMs), playingRef.current);
-          return;
+    // Locate by asset identity and range, not ambiguous global milliseconds.
+    for (let ci = 0; ci < rt.chapters.length; ci++) {
+      const c = rt.chapters[ci]!;
+      const ri = c.ranges.findIndex((r) => (assetId ? r.assetId === assetId : r.assetId === rt.assetId) && ms >= r.startMs && ms <= r.endMs);
+      if (ri >= 0) {
+        const r = c.ranges[ri]!;
+        const targetOffset = Math.max(0, Math.min(r.endMs - r.startMs, ms - r.startMs));
+        if (ci === rt.chapterIndex && ri === rt.rangeIndex && rt.audio) {
+          rt.offsetInRangeMs = targetOffset;
+          rt.audio.currentTime = (r.startMs + targetOffset) / 1000;
+          setCurrentMs(r.startMs + targetOffset);
+          await persistProgressNow(true);
+        } else {
+          rt.offsetInRangeMs = currentRuntimeOffsetMs();
+          await persistProgressNow(true);
+          const wasPlaying = rt.playing;
+          setChapterIndex(ci);
+          await loadRange(book, rt.chapters, rt.assets, ci, ri, targetOffset, wasPlaying, rt.rate);
         }
+        return;
       }
     }
-    const offset = Math.max(0, Math.min(range.endMs - range.startMs, ms - range.startMs));
-    const audio = audioRef.current;
-    if (audio) audio.currentTime = (range.startMs + offset) / 1000;
-    setCurrentMs(range.startMs + offset);
-    await saveProgressNow(book, chapter.index, rangeIndex, offset);
+    // Clamp within current range if outside range coordinates.
+    const r = chapter.ranges[rt.rangeIndex];
+    if (!r) return;
+    const clamped = Math.max(r.startMs, Math.min(r.endMs, ms));
+    await seekToMediaMs(clamped, r.assetId);
+  }
+  async function seekToAbsolute(ms: number) {
+    await seekToMediaMs(ms, runtimeRef.current.assetId);
+  }
+  async function jumpRange(delta: number) {
+    const rt = runtimeRef.current;
+    const book = rt.book;
+    const chapter = rt.chapters[rt.chapterIndex];
+    if (!book || !chapter) return;
+    const next = rt.rangeIndex + delta;
+    if (next < 0 || next >= chapter.ranges.length) return;
+    await persistProgressNow(true);
+    const wasPlaying = rt.playing;
+    await loadRange(book, rt.chapters, rt.assets, rt.chapterIndex, next, 0, wasPlaying, rt.rate);
   }
   async function jumpChapter(index: number) {
-    const book = playerBook;
-    const chapter = chapters[index];
+    const rt = runtimeRef.current;
+    const book = rt.book;
+    const chapter = rt.chapters[index];
     if (!book || !chapter) return;
-    const wasPlaying = playingRef.current;
-    await pausePlaybackLocal();
+    await persistProgressNow(true);
+    const wasPlaying = rt.playing;
+    stopAudioForSwitch();
     setChapterIndex(index);
-    await loadChapterRange(book, chapter, 0, 0, wasPlaying);
+    await loadRange(book, rt.chapters, rt.assets, index, 0, 0, wasPlaying, rt.rate);
   }
   async function changeRate(v: number) {
+    const rt = runtimeRef.current;
+    rt.rate = v;
     setRate(v);
-    if (audioRef.current) audioRef.current.playbackRate = v;
-    if (playerBook) await saveProgressNow(playerBook, chapterIndex, rangeIndex, Math.max(0, currentMs - (currentRange?.startMs ?? 0)));
+    if (rt.audio) rt.audio.playbackRate = v;
+    await persistProgressNow(true);
   }
-  // Sleep timer tick
+  // 50ms MediaRange boundary watchdog (timeupdate alone is too coarse for range ends).
+  useEffect(() => {
+    const id = setInterval(() => {
+      const rt = runtimeRef.current;
+      if (!rt.playing || !rt.audio || !rt.ready) return;
+      const mediaMs = Math.round(rt.audio.currentTime * 1000);
+      if (mediaMs >= rt.rangeEndMs - 2) void handleRangeEnded(rt.generation);
+    }, 50);
+    return () => clearInterval(id);
+  }, []);
+  // Playback throttled persistence while playing + lifecycle persistence.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const rt = runtimeRef.current;
+      if (rt.playing && rt.book) void persistProgressNow();
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [owner]);
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') void persistProgressNow(true);
+    };
+    const onPageHide = () => { void persistProgressNow(true); };
+    const onBeforeUnload = () => { void persistProgressNow(true); };
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('beforeunload', onBeforeUnload);
+    };
+  }, [owner]);
+  // Sleep timer runs on wall clock; expiry pauses even across chapters/rate/pause.
   useEffect(() => {
     if (!sleepMinutes || !sleepStartedAt) return;
     const tick = () => {
@@ -494,13 +731,23 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
       setSleepRemaining(remaining);
       if (sleepTimerExpired(sleepStartedAt, sleepMinutes, Date.now())) {
         setSleepMinutes(0);
+        setSleepStartedAt(0);
         void pausePlaybackLocal();
       }
     };
-    const id = setInterval(tick, 1000);
+    const id = setInterval(tick, 500);
     tick();
     return () => clearInterval(id);
   }, [sleepMinutes, sleepStartedAt]);
+  // Unmount / book switch cleanup: save synchronously initiated + release audio ownership.
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      void persistProgressNow(true);
+      stopAudioForSwitch();
+    };
+  }, [owner]);
 
   async function importSubtitleFile(file: File) {
     if (!playerBook) return;
@@ -514,7 +761,8 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
       id: 'sub-' + crypto.randomUUID(),
       bookId: playerBook.id,
       chapterIndex,
-      ...(currentAsset ? { assetId: currentAsset.id } : {}),
+      ...(currentAsset ? { assetId: currentAsset.id, assetVersion: currentAsset.contentSha256 ?? currentAsset.storageKey } : {}),
+      coordinate: 'asset_media_ms',
       language: playerBook.language,
       format: parsed.format,
       cues: parsed.cues,
@@ -531,9 +779,10 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
     if (updated) setPlayerBook(updated);
     setSubtitleTracks([...subtitleTracks, saved.value]);
     setActiveSubtitleId(saved.value.id);
+    setCuePageOffset(0);
     setSubtitleMessage(
       `字幕已导入（${parsed.format.toUpperCase()}，${parsed.cues.length} 条）` +
-        (saved.validation.warnings.length ? `；注意：${saved.validation.warnings.join('、')}；仅显示，可信切片=${saved.validation.trustedSlices}` : ''),
+        (saved.validation.warnings.length ? `；注意：${saved.validation.warnings.join('、')}；仅显示，可信切片=${saved.validation.trustedSlices}，语义进度授权=否` : ''),
     );
   }
   async function updateSubtitleTrack(next: SubtitleTrack, message?: string) {
@@ -543,7 +792,7 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
       return;
     }
     setSubtitleTracks((list) => list.map((x) => (x.id === next.id ? saved.value : x)));
-    setSubtitleMessage(message ?? `字幕已更新；可信切片=${saved.validation.trustedSlices}`);
+    setSubtitleMessage(message ?? `字幕已更新；可信切片=${saved.validation.trustedSlices}，语义进度授权=否`);
   }
   async function linkTextBook() {
     if (!playerBook) return;
@@ -575,37 +824,97 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
     if (!playerBook) return;
     const assetId = replaceAssetId || assets[0]?.id;
     if (!assetId) return;
-    const r = await replaceAudioAssetFile(owner, playerBook.id, assetId, file);
-    if (!r.ok) {
-      setError(errLabel(r.error.code, t));
-      return;
+    await persistProgressNow(true);
+    const tryReplace = (opts: { confirmIncompatible?: boolean; userConfirmedSameFile?: boolean }) =>
+      replaceAudioAssetFile(owner, playerBook.id, assetId, file, opts);
+    let r = await tryReplace({});
+    if (!r.ok && r.error.code === 'INCOMPATIBLE_REPLACEMENT_REQUIRES_CONFIRM') {
+      if (
+        confirm(
+          t(
+            '新音源时长/范围与现有内容不兼容。替换将创建新音源版本并缩放章节范围，媒体进度标记待核对；原音源保留可恢复。继续？',
+            'New audio duration/ranges are incompatible. Replacement creates a new asset version, rescales ranges and flags media progress for review; original is preserved. Continue?',
+          ),
+        )
+      )
+        r = await tryReplace({ confirmIncompatible: true });
     }
+    if (!r.ok) {
+      if (r.error.code === 'FULL_IDENTITY_OR_CONFIRM_REQUIRED') {
+        if (
+          confirm(
+            t(
+              '大于 64MiB 的音源无法在不占内存的前提下直接比较完整内容；确认这是同一文件或受支持的新音源？',
+              'Audio over 64MiB cannot be fully hashed in memory; confirm this is the same file or a valid replacement?',
+            ),
+          )
+        )
+          r = await tryReplace({ userConfirmedSameFile: true, confirmIncompatible: true });
+      }
+      if (!r || !r.ok) {
+        setError(errLabel(r?.error.code ?? 'INVALID_REPLACEMENT_MEDIA', t) + (r?.error.detail ? ' · ' + r.error.detail : ''));
+        return;
+      }
+    }
+    const result = r;
     const updatedAssets = await getAudioAssets(owner, playerBook.id);
+    const updatedChapters = await getAudioChapters(owner, playerBook.id);
+    const updatedBook = (await getAudioBook(owner, playerBook.id)) ?? playerBook;
+    const prog = await getAudioProgress(owner, playerBook.id);
     setAssets(updatedAssets);
-    const updatedBook = await getAudioBook(owner, playerBook.id);
-    if (updatedBook) setPlayerBook(updatedBook);
-    setNotice(t('已替换/重新关联音源；章节范围、字幕与媒体进度保留', 'Audio source replaced/relinked; chapter ranges, subtitles and media progress preserved'));
-    const chapter = chapters[chapterIndex];
-    if (chapter) await loadChapterRange(updatedBook ?? playerBook, chapter, rangeIndex, Math.max(0, currentMs - (currentRange?.startMs ?? 0)), false);
+    setChapters(updatedChapters);
+    setPlayerBook(updatedBook);
+    setCurrentAsset(updatedAssets.find((a) => a.id === result.value.id) ?? result.value);
+    setNotice(
+      t(
+        `已替换/重新关联音源（${result.mode}）；原音源版本保留，章节范围/字幕/进度按兼容性迁移`,
+        `Audio source replaced/relinked (${result.mode}); original version preserved; ranges/subtitles/progress migrated by compatibility`,
+      ),
+    );
+    const ci = Math.max(0, Math.min(updatedChapters.length - 1, prog?.chapterIndex ?? chapterIndex));
+    const chapter = updatedChapters[ci];
+    if (chapter) {
+      const norm = normalizeMediaProgress(prog, chapter);
+      setChapterIndex(ci);
+      setRangeIndex(norm.rangeIndex);
+      setRate(norm.playbackRate);
+      await loadRange(updatedBook, updatedChapters, updatedAssets, ci, norm.rangeIndex, norm.offsetInRangeMs, false, norm.playbackRate);
+    }
   }
   async function mergeNextChapter() {
     if (!playerBook) return;
+    await persistProgressNow(true);
     const ok = await mergeStoredAudioChapters(owner, playerBook.id, chapterIndex);
     if (!ok) return;
-    const [chs, updated] = await Promise.all([getAudioChapters(owner, playerBook.id), getAudioBook(owner, playerBook.id)]);
+    const [chs, updated, prog] = await Promise.all([
+      getAudioChapters(owner, playerBook.id),
+      getAudioBook(owner, playerBook.id),
+      getAudioProgress(owner, playerBook.id),
+    ]);
     setChapters(chs);
     if (updated) setPlayerBook(updated);
+    setSubtitleTracks(await listSubtitleTracks(owner, playerBook.id));
     setNotice(t('已合并下一音频章节的范围引用（未复制音频）', 'Merged next audio chapter range references (no audio duplicated)'));
+    const ci = Math.max(0, Math.min(chs.length - 1, prog?.chapterIndex ?? chapterIndex));
+    const chapter = chs[ci];
+    if (chapter) {
+      const norm = normalizeMediaProgress(prog, chapter);
+      setChapterIndex(ci);
+      setRangeIndex(norm.rangeIndex);
+      await loadRange(updated ?? playerBook, chs, assets, ci, norm.rangeIndex, norm.offsetInRangeMs, false, norm.playbackRate);
+    }
   }
   async function backToLibrary() {
     await pausePlaybackLocal();
     await refreshLists();
     setView('library');
   }
-
   async function removeBook(book: AudioBookMeta) {
     if (!confirm(t(`删除本机音频书《${book.title}》？原始音频、字幕与媒体进度将删除，无法恢复。`, `Delete local audio book "${book.title}"? Original audio, subtitles and media progress will be removed.`))) return;
-    releaseObjectUrl();
+    if (runtimeRef.current.book?.id === book.id) {
+      await persistProgressNow(true);
+      stopAudioForSwitch();
+    }
     await deleteAudioBook(owner, book.id);
     if (playerBook?.id === book.id) {
       setPlayerBook(undefined);
@@ -616,14 +925,25 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
   }
 
   const activeTrack = subtitleTracks.find((s) => s.id === activeSubtitleId && (s.chapterIndex === undefined || s.chapterIndex === chapterIndex));
-  const activeCue = activeTrack ? activeCueAt(activeTrack.cues, currentMs, activeTrack.offsetMs) : undefined;
+  const cueIndex = useMemo(() => (activeTrack ? buildSubtitleCueIndex(activeTrack.cues) : undefined), [activeTrack]);
+  const activeCue = activeTrack && cueIndex ? subtitleCueAtIndex(cueIndex, activeTrack.cues, currentMs, activeTrack.offsetMs) : undefined;
+  useEffect(() => {
+    if (followCue && activeCue) setCuePageOffset(Math.floor(activeCue.index / 40) * 40);
+  }, [activeCue?.index, followCue]);
 
   // ---------------- Render ----------------
   if (view === 'player' && playerBook) {
     const chapter = chapters[chapterIndex];
     const rangeErrors = validateMediaRanges(chapters, assets);
     return (
-      <section className="audioWorkspace awPlayer" aria-label={t('原声音频播放', 'Original audio playback')}>
+      <section
+        className="audioWorkspace awPlayer"
+        aria-label={t('原声音频播放', 'Original audio playback')}
+        data-last-boundary-ms={lastBoundaryMs ?? ''}
+        data-last-persist-at={lastPersistAt ?? ''}
+        data-range-index={rangeIndex}
+        data-range-switches={rangeSwitches}
+      >
         <div className="awHeader">
           <div>
             <button className="link" onClick={() => void backToLibrary()}>
@@ -679,6 +999,12 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
             onChange={(e) => void seekToAbsolute(Number(e.target.value))}
           />
           <div className="awControls">
+            <button aria-label="Previous audio range" disabled={runtimeRef.current.rangeIndex <= 0} onClick={() => void jumpRange(-1)}>
+              {t('上一范围', 'Prev range')}
+            </button>
+            <button aria-label="Next audio range" disabled={runtimeRef.current.rangeIndex >= (chapters[chapterIndex]?.ranges.length ?? 1) - 1} onClick={() => void jumpRange(1)}>
+              {t('下一范围', 'Next range')}
+            </button>
             <button aria-label="Previous audio chapter" disabled={chapterIndex <= 0} onClick={() => void jumpChapter(Math.max(0, chapterIndex - 1))}>
               {t('上一章', 'Prev chapter')}
             </button>
@@ -760,14 +1086,62 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
                 )}
               </div>
               <small>{t('状态：原始字幕时间 vs 用户确认；重叠合法但仅用于显示，不提供可信切片。', 'States: original subtitle time vs user confirmed; overlaps allowed for display only, not trusted slices.')}</small>
-              <div className="awCueList">
-                {activeTrack.cues.slice(0, 120).map((c) => (
-                  <button key={c.index} className={activeCue?.index === c.index ? 'active' : ''} onClick={() => void seekToAbsolute((currentRange?.startMs ?? 0) + c.startMs + activeTrack.offsetMs)}>
-                    {fmtTime(c.startMs + activeTrack.offsetMs)}–{fmtTime(c.endMs + activeTrack.offsetMs)} · [{c.status}] {c.text}
-                  </button>
-                ))}
-                {activeTrack.cues.length > 120 && <small>{t(`仅显示前 120 条（共 ${activeTrack.cues.length} 条）`, `Showing first 120 of ${activeTrack.cues.length}`)}</small>}
+              <div className="awActions">
+                <label className="awInline">
+                  <input type="checkbox" aria-label="Follow active cue" checked={followCue} onChange={(e) => setFollowCue(e.target.checked)} />
+                  {t('跟随当前字幕', 'Follow active cue')}
+                </label>
+                <label className="awInline">
+                  {t('搜索字幕', 'Search cues')}
+                  <input aria-label="Subtitle search" value={cueQuery} onChange={(e) => { setCueQuery(e.target.value); setCueSearchOffset(0); }} />
+                </label>
+                <label className="awInline">
+                  {t('跳转序号', 'Jump index')}
+                  <input aria-label="Jump cue index" type="number" min={1} max={activeTrack.cues.length} value={jumpCue} onChange={(e) => setJumpCue(e.target.value)} style={{ width: 76 }} />
+                </label>
+                <button onClick={() => { const n = Math.max(1, Math.min(activeTrack.cues.length, Math.floor(Number(jumpCue) || 1))); setFollowCue(false); setCuePageOffset(Math.floor((n - 1) / 40) * 40); }}>{t('跳到序号', 'Go to index')}</button>
+                <label className="awInline">
+                  {t('跳转时间(ms)', 'Jump time (ms)')}
+                  <input aria-label="Jump subtitle time" type="number" min={0} value={jumpTime} onChange={(e) => setJumpTime(e.target.value)} style={{ width: 90 }} />
+                </label>
+                <button onClick={() => { const ms = Number(jumpTime) || 0; setFollowCue(false); void seekToMediaMs(ms, activeTrack.assetId ?? currentAsset?.id); const idx = buildSubtitleCueIndex(activeTrack.cues).queryIndex(ms, activeTrack.offsetMs); if (idx >= 0) setCuePageOffset(Math.floor(idx / 40) * 40); }}>{t('跳到时间', 'Go to time')}</button>
               </div>
+              {activeTrack.needsReview && <p className="awWarn">{t('字幕关联在换源/章节变更后需要重新核对；不会进入可信语义进度。', 'Subtitle association requires review after source/chapter changes; never trusted semantic progress.')}</p>}
+              {cueQuery.trim() ? (() => {
+                const res = subtitleCueSearch(activeTrack.cues, cueQuery, cueSearchOffset, 40);
+                return (
+                  <div className="awCueList">
+                    <small>{t('搜索结果：', 'Matches: ')} {res.total}</small>
+                    {res.items.map(({ cue: c, index }) => (
+                      <button key={`${c.index}-${index}`} className={activeCue?.index === c.index ? 'active' : ''} onClick={() => void seekToMediaMs(c.startMs + activeTrack.offsetMs, activeTrack.assetId ?? currentAsset?.id)}>
+                        #{index + 1} {fmtTime(c.startMs + activeTrack.offsetMs)}–{fmtTime(c.endMs + activeTrack.offsetMs)} · [{c.status}] {c.text}
+                      </button>
+                    ))}
+                    <div className="awActions">
+                      <button disabled={res.offset <= 0} onClick={() => setCueSearchOffset(Math.max(0, res.offset - 40))}>{t('上一组结果', 'Prev matches')}</button>
+                      <button disabled={!res.hasMore} onClick={() => setCueSearchOffset(res.offset + 40)}>{t('下一组结果', 'Next matches')}</button>
+                    </div>
+                  </div>
+                );
+              })() : (() => {
+                const page = subtitleCuePage(activeTrack.cues, cuePageOffset, 40);
+                return (
+                  <>
+                    <div className="awActions">
+                      <button disabled={!page.hasPrev} onClick={() => { setFollowCue(false); setCuePageOffset(Math.max(0, page.offset - 40)); }}>{t('上一页', 'Prev page')}</button>
+                      <small aria-label="Subtitle page info">{page.total ? `${page.offset + 1}–${Math.min(page.total, page.offset + page.limit)} / ${page.total}` : '0 / 0'}</small>
+                      <button disabled={!page.hasNext} onClick={() => { setFollowCue(false); setCuePageOffset(page.offset + 40); }}>{t('下一页', 'Next page')}</button>
+                    </div>
+                    <div className="awCueList">
+                      {page.items.map(({ cue: c, index }) => (
+                        <button key={`${c.index}-${index}`} className={activeCue?.index === c.index ? 'active' : ''} onClick={() => void seekToMediaMs(c.startMs + activeTrack.offsetMs, activeTrack.assetId ?? currentAsset?.id)}>
+                          #{index + 1} {fmtTime(c.startMs + activeTrack.offsetMs)}–{fmtTime(c.endMs + activeTrack.offsetMs)} · [{c.status}] {c.text}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                );
+              })()}
             </div>
           )}
         </div>
@@ -810,7 +1184,7 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
             <ul className="awAssets">
               {assets.map((a) => (
                 <li key={a.id}>
-                  {a.fileName} · {fmtBytes(a.sizeBytes)} · {a.format} · {fmtTime(a.durationMs)} · {a.storage} · {t('原始不可变', 'immutable original')}
+                  {a.fileName} · {fmtBytes(a.sizeBytes)} · {a.format} · {fmtTime(a.durationMs)} · {a.storage}{a.storageDiagnostics ? ` (${a.storageDiagnostics})` : ''} · {a.contentSha256 ? `sha256:${a.contentSha256.slice(7, 15)}…` : 'sampled-fp'} · {a.supersededBy ? t('历史原版保留', 'archived original') : t('原始不可变', 'immutable original')}
                 </li>
               ))}
             </ul>

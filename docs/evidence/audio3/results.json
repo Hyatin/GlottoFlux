@@ -19,12 +19,12 @@
     {
       "name": "10 audio chapters imported locally with immutable assets and honest capabilities",
       "status": "PASS",
-      "detail": "storage=idb_blob"
+      "detail": "storage=opfs"
     },
     {
       "name": "audio plays, pause releases media object URL/src and saves independent media progress",
       "status": "PASS",
-      "detail": "bytes=178"
+      "detail": "bytes=251"
     },
     {
       "name": "audio chapter navigation, rate, sleep timer, seek and single audio host",
@@ -54,12 +54,12 @@
     {
       "name": "30min single-file audio imported and seeked middle/end without full PCM decode",
       "status": "PASS",
-      "detail": "open=87ms"
+      "detail": "open=60ms"
     },
     {
       "name": "60min single-file audio imported and seeked middle/end without full PCM decode",
       "status": "PASS",
-      "detail": "open=98ms"
+      "detail": "open=62ms"
     },
     {
       "name": "private audio filename/title/author/subtitle stay local; zero network/API/outbox/log leak",
@@ -91,13 +91,13 @@
       "markerInBody": false
     },
     {
-      "url": "http://127.0.0.1:4294/assets/index-B7XpKKGO.js",
+      "url": "http://127.0.0.1:4294/assets/index-HOqk3HWZ.js",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
-      "url": "http://127.0.0.1:4294/assets/player-O1oFgYXm.js",
+      "url": "http://127.0.0.1:4294/assets/player-BOE3gxPn.js",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
@@ -133,134 +133,188 @@
       "markerInBody": false
     },
     {
-      "url": "http://127.0.0.1:4294/assets/text-worker-D34SARb0.js",
+      "url": "http://127.0.0.1:4294/assets/text-worker-B4s74aS_.js",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
-      "url": "blob:http://127.0.0.1:4294/c11da75f-509a-43fe-a853-a2dbec52ec33",
+      "url": "blob:http://127.0.0.1:4294/30d1a0f7-7252-4164-a740-6eac1e9193af",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
-      "url": "blob:http://127.0.0.1:4294/f58c1c24-656f-4c16-8294-db76416ad2ba",
+      "url": "blob:http://127.0.0.1:4294/1d813064-6f3b-42b1-9905-9456a6b94991",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
-      "url": "blob:http://127.0.0.1:4294/639734ee-588d-4480-8cd4-6f57f482592c",
+      "url": "blob:http://127.0.0.1:4294/6dca77a0-b84b-44d9-9305-8f21ef9b3e8b",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
-      "url": "blob:http://127.0.0.1:4294/0df0237d-a6a9-4684-8660-d28d698a0454",
+      "url": "blob:http://127.0.0.1:4294/b8d00bb0-a651-423f-9061-8ffc9cb421bb",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
-      "url": "blob:http://127.0.0.1:4294/ed7a5357-486c-4fce-8486-e9eabd0e5b3d",
+      "url": "blob:http://127.0.0.1:4294/cf51b530-0255-49e9-b5a6-7ba5f9fc8744",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
-      "url": "blob:http://127.0.0.1:4294/39f2f8f4-e61a-43e4-bd11-db1952e07e35",
+      "url": "blob:http://127.0.0.1:4294/84e5ea26-51e3-495c-9105-6f7f66add5d7",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
-      "url": "blob:http://127.0.0.1:4294/edcb9f47-6cf2-4921-9e8b-7778ff5b3f17",
+      "url": "blob:http://127.0.0.1:4294/f3774f8a-8914-4aba-a88c-eddd88a3a5aa",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
-      "url": "blob:http://127.0.0.1:4294/d822f3b4-8ff5-4ee3-be63-508fa410b40a",
+      "url": "blob:http://127.0.0.1:4294/d6723e43-579b-481a-9a23-ee352adf09a8",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
-      "url": "blob:http://127.0.0.1:4294/8dffa3dd-b120-4b87-9e44-c6b9258be195",
+      "url": "blob:http://127.0.0.1:4294/ea826621-b9b3-496a-af22-6969e7a4c260",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
-      "url": "blob:http://127.0.0.1:4294/ef86ff3c-9e8b-4652-bb62-5fb4794a54e3",
+      "url": "blob:http://127.0.0.1:4294/75f4fed8-b103-4a2e-9145-c78c37e93fe6",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
-      "url": "blob:http://127.0.0.1:4294/1eac4cb0-f656-454f-aae4-73552075b195",
+      "url": "blob:http://127.0.0.1:4294/ddd1e2eb-89a8-4ba9-b655-f8b68fd7dfb2",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
-      "url": "blob:http://127.0.0.1:4294/423e4ac9-1d60-4e2a-be8d-407a3582d50c",
+      "url": "blob:http://127.0.0.1:4294/f4bff97e-7a44-4e43-bb4a-c30eb23aac8f",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
-      "url": "blob:http://127.0.0.1:4294/b7e27114-d367-4105-ba79-1cf486d0615d",
+      "url": "blob:http://127.0.0.1:4294/505383d6-5c5f-4231-9327-3ba185c9a94b",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
-      "url": "blob:http://127.0.0.1:4294/c4a043c8-3109-490e-81c2-746c8be9cf12",
+      "url": "blob:http://127.0.0.1:4294/54a5504e-423c-4773-80c6-e6017d60c63f",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
-      "url": "blob:http://127.0.0.1:4294/31788c7c-8e94-4131-999a-75f30d9ddd79",
+      "url": "blob:http://127.0.0.1:4294/6cd86a76-0e1d-4cee-a494-80e620d84af8",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
-      "url": "blob:http://127.0.0.1:4294/51eca1dd-0f2e-40d3-a6f4-430c0117ca54",
+      "url": "blob:http://127.0.0.1:4294/82e04256-4d76-4c0a-a25f-aa15c1e0bfb5",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
-      "url": "blob:http://127.0.0.1:4294/1bd2b89d-d39a-44fe-8978-3284ffab3609",
+      "url": "blob:http://127.0.0.1:4294/6ed41c2a-a9d8-4a69-aae1-222332059fc0",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
-      "url": "blob:http://127.0.0.1:4294/8346362a-932b-4ba4-8378-ff9ed54e0ed9",
+      "url": "blob:http://127.0.0.1:4294/bb4c6f82-1991-4647-94d6-52d09aa58889",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
-      "url": "blob:http://127.0.0.1:4294/578adeaa-9a03-4b45-a491-b223f173aadf",
+      "url": "blob:http://127.0.0.1:4294/adff29de-f982-4641-ae65-c868557289e2",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     },
     {
-      "url": "blob:http://127.0.0.1:4294/f60903e4-76f7-4a1d-ad33-60b72c75a368",
+      "url": "blob:http://127.0.0.1:4294/63718fa4-9c1b-499d-8f5c-d72c9b35ebdd",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/63718fa4-9c1b-499d-8f5c-d72c9b35ebdd",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/63718fa4-9c1b-499d-8f5c-d72c9b35ebdd",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/1fe7c19f-b6b5-404e-862a-a9c9ca992900",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/163bcb15-7be5-4bad-bbbb-a6b22b1b7391",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/163bcb15-7be5-4bad-bbbb-a6b22b1b7391",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/163bcb15-7be5-4bad-bbbb-a6b22b1b7391",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/5b534f89-1be2-4d94-9adc-8e223982d761",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/971d0985-a0ab-4613-8ee5-fa1b9712bfaf",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/00b66465-ee91-47d0-88e5-b275d307c186",
       "method": "GET",
       "markerInUrl": false,
       "markerInBody": false
     }
   ],
   "destinations": {
-    "http://127.0.0.1:4294": 30
+    "http://127.0.0.1:4294": 39
   },
   "thirdPartyRequests": [],
   "consoleLogs": [],
@@ -278,31 +332,31 @@
   "screenshots": [
     {
       "name": "01-audio-library-empty",
-      "bytes": 77834
+      "bytes": 77872
     },
     {
       "name": "02-audio-import-preview",
-      "bytes": 80382
+      "bytes": 80396
     },
     {
       "name": "03-audio-library",
-      "bytes": 84383
+      "bytes": 84389
     },
     {
       "name": "04-audio-player-subtitles",
-      "bytes": 119087
+      "bytes": 123579
     },
     {
       "name": "05-audio-advanced",
-      "bytes": 134050
+      "bytes": 129463
     },
     {
       "name": "06-audio-dark",
-      "bytes": 62604
+      "bytes": 100981
     },
     {
       "name": "07-audio-english",
-      "bytes": 115326
+      "bytes": 115425
     },
     {
       "name": "08-audio-mobile",
@@ -310,7 +364,7 @@
     },
     {
       "name": "09-audio-mobile-player",
-      "bytes": 51852
+      "bytes": 53432
     }
   ],
   "privacy": {
@@ -328,7 +382,7 @@
     ]
   },
   "playback": {
-    "before": 10,
+    "before": 11,
     "after": 13,
     "status": "playing",
     "audit": {
@@ -340,11 +394,11 @@
   "media": {
     "30min": {
       "durationSec": 1800,
-      "openMs": 87
+      "openMs": 60
     },
     "60min": {
       "durationSec": 3600,
-      "openMs": 98
+      "openMs": 62
     }
   },
   "subtitle": {
@@ -353,8 +407,8 @@
     "invalidRejected": true
   },
   "storage": {
-    "firstAssetStorage": "idb_blob",
-    "progressRecordBytes": 178
+    "firstAssetStorage": "opfs",
+    "progressRecordBytes": 251
   },
   "status": "PASS"
 }

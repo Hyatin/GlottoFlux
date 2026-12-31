@@ -1,11 +1,13 @@
 import {
   buildAudioBookStructure,
+  classifyAudioReplacement,
   detectAudioFormat,
   formatPlayability,
   mergeAudioChapters,
   naturalCompare,
   parseId3v2,
   parseSubtitle,
+  Sha256Stream,
   sortAudioFiles,
   validateSubtitleTrack,
   type AudioAsset,
@@ -23,7 +25,7 @@ import {
 export type StoredAudioChapter = AudioChapter & { bookId: string };
 export type AudioSubtitleRecord = SubtitleTrack & { id: string };
 
-const STORES = ['books', 'assets', 'chapters', 'subtitles', 'progress', 'blobs'] as const;
+const STORES = ['books', 'assets', 'chapters', 'subtitles', 'progress', 'blobs', 'staging'] as const;
 type StoreName = (typeof STORES)[number];
 const dbName = (owner: string) => 'GlottoFlux.audio.' + (owner || 'guest');
 const OWNER_SEG = (owner: string) => (owner || 'guest').replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -37,7 +39,7 @@ function request<T>(r: IDBRequest<T>): Promise<T> {
 function open(owner: string): Promise<IDBDatabase> {
   if (owner.length > 512 || /[\u0000-\u001f\u007f]/.test(owner)) return Promise.reject(Error('INVALID_OWNER'));
   return new Promise((ok, no) => {
-    const r = indexedDB.open(dbName(owner), 1);
+    const r = indexedDB.open(dbName(owner), 2);
     r.onupgradeneeded = () => {
       for (const n of STORES) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n);
     };
@@ -93,109 +95,280 @@ export function audioErrorCode(e: unknown): string {
 
 // ---------------------------------------------------------------------------
 // Bounded media storage: OPFS streaming preferred; IndexedDB Blob fallback.
-// Never reads the whole large audio file into an ArrayBuffer.
+// Media is written under an independent mediaKey; assets reference it only in metadata.
 // ---------------------------------------------------------------------------
+export type OpfsDiagnostic = Readonly<{ available: boolean; reason?: string; detail?: string }>;
 type OpfsDir = {
   getDirectoryHandle?(name: string, opts?: { create?: boolean }): Promise<OpfsDir>;
-  getFileHandle(name: string, opts?: { create?: boolean }): Promise<{ createWritable(): Promise<{ write(data: Blob | BufferSource | string): Promise<void>; close(): Promise<void>; abort?(): Promise<void> }>; getFile(): Promise<File> }>;
-  removeEntry?(name: string): Promise<void>;
+  getFileHandle(name: string, opts?: { create?: boolean }): Promise<{
+    createWritable?(): Promise<{ write(data: Blob | BufferSource | string): Promise<void>; close(): Promise<void>; abort?(): Promise<void> }>;
+    getFile(): Promise<File>;
+  }>;
+  removeEntry?(name: string, options?: { recursive?: boolean }): Promise<void>;
 };
-async function opfsDir(owner: string): Promise<OpfsDir | undefined> {
+
+export function storageErrorCode(e: unknown): string {
+  if (e && typeof e === 'object') {
+    const name = String((e as { name?: string }).name ?? '');
+    if (name === 'QuotaExceededError') return 'QUOTA_EXCEEDED';
+    if (name === 'AbortError') return 'STORAGE_ABORTED';
+    if (name === 'SecurityError' || name === 'NotAllowedError') return 'PERMISSION_DENIED';
+    if (name === 'NotFoundError') return 'STORAGE_NOT_FOUND';
+    const msg = String((e as { message?: string }).message ?? '');
+    if (/quota/i.test(msg)) return 'QUOTA_EXCEEDED';
+    if (/^[A-Z_]+/.test(msg)) return msg.split(':')[0]!;
+  }
+  return 'STORAGE_IMPLEMENTATION_ERROR';
+}
+
+/** Native StorageManager.getDirectory must be invoked with its receiver bound. */
+export async function probeOpfs(owner: string): Promise<Readonly<{ dir?: OpfsDir; diagnostic: OpfsDiagnostic }>> {
+  const sm = typeof navigator !== 'undefined' ? (navigator.storage as unknown as { getDirectory?: () => Promise<OpfsDir> }) : undefined;
+  if (!sm || typeof sm.getDirectory !== 'function')
+    return { diagnostic: { available: false, reason: 'API_MISSING' } };
+  if (typeof isSecureContext !== 'undefined' && isSecureContext === false)
+    return { diagnostic: { available: false, reason: 'INSECURE_CONTEXT' } };
   try {
-    const storage = (navigator.storage as unknown as { getDirectory?: () => Promise<{ getDirectoryHandle(n: string, o?: { create?: boolean }): Promise<OpfsDir> }> })?.getDirectory;
-    if (!storage) return undefined;
-    const root = await storage();
-    const app = await root.getDirectoryHandle('glottoflux-audio', { create: true });
-    return await app.getDirectoryHandle!(OWNER_SEG(owner), { create: true });
-  } catch {
-    return undefined;
+    // Preserve receiver: calling an extracted function would throw Illegal invocation.
+    const root = await sm.getDirectory.call(sm);
+    if (!root || typeof root.getDirectoryHandle !== 'function')
+      return { diagnostic: { available: false, reason: 'OPFS_NOT_SUPPORTED', detail: 'getDirectoryHandle_missing' } };
+    const app = await root.getDirectoryHandle!('glottoflux-audio', { create: true });
+    const dir = await app.getDirectoryHandle!(OWNER_SEG(owner), { create: true });
+    return { dir, diagnostic: { available: true } };
+  } catch (e) {
+    const code = storageErrorCode(e);
+    return {
+      diagnostic: {
+        available: false,
+        reason:
+          code === 'QUOTA_EXCEEDED' || code === 'PERMISSION_DENIED' || code === 'STORAGE_ABORTED'
+            ? code
+            : 'OPFS_DIRECTORY_FAILED',
+        detail: code,
+      },
+    };
   }
 }
 
 export async function storagePrecheck(fileSize: number): Promise<{ ok: boolean; availableBytes?: number; reason?: string }> {
   try {
     if (!navigator.storage?.estimate) return { ok: true };
-    const est = await navigator.storage.estimate();
+    const est = await navigator.storage.estimate.call(navigator.storage);
     const available = (est.quota ?? 0) - (est.usage ?? 0);
     if (est.quota && available < fileSize * 1.1 + 32 * 1024 * 1024)
       return { ok: false, availableBytes: available, reason: 'QUOTA_PRECHECK_FAILED' };
     return { ok: true, availableBytes: available };
-  } catch {
+  } catch (e) {
+    const code = storageErrorCode(e);
+    if (code === 'QUOTA_EXCEEDED') return { ok: false, reason: 'QUOTA_PRECHECK_FAILED' };
     return { ok: true };
   }
 }
 
-async function writeMedia(
-  owner: string,
-  assetId: string,
-  file: File | Blob,
-  onProgress?: (written: number, total: number) => void,
-): Promise<Readonly<{ storage: AudioStorageKind; storageKey: string }>> {
-  const dir = await opfsDir(owner);
-  if (dir) {
-    try {
-      const handle = await dir.getFileHandle(assetId, { create: true });
-      const writable = await handle.createWritable();
-      const chunkSize = 1024 * 1024;
-      let written = 0;
-      for (let pos = 0; pos < file.size; pos += chunkSize) {
-        const chunk = file.slice(pos, Math.min(file.size, pos + chunkSize));
-        await writable.write(chunk);
-        written += chunk.size;
-        onProgress?.(written, file.size);
-      }
-      await writable.close();
-      return { storage: 'opfs', storageKey: `${OWNER_SEG(owner)}/${assetId}` };
-    } catch {
-      /* fall through to IDB blob fallback */
-    }
-  }
-  await withTx(owner, ['blobs'], 'readwrite', async (tx) => {
-    await request(tx.objectStore('blobs').put(file, assetId));
-  });
-  onProgress?.(file.size, file.size);
-  return { storage: 'idb_blob', storageKey: assetId };
-}
-
-export async function getMediaBlob(owner: string, asset: Pick<AudioAsset, 'storage' | 'storageKey' | 'id'>): Promise<Blob | undefined> {
-  if (asset.storage === 'opfs') {
-    const dir = await opfsDir(owner);
-    if (dir) {
-      try {
-        const handle = await dir.getFileHandle(asset.id);
-        return await handle.getFile();
-      } catch {
-        /* missing -> fallback check IDB */
-      }
-    }
-  }
+async function writeOpfsFile(dir: OpfsDir, mediaKey: string, file: Blob, onProgress?: (written: number, total: number) => void): Promise<void> {
+  const handle = await dir.getFileHandle(mediaKey, { create: true });
+  if (typeof handle.createWritable !== 'function') throw Error('OPFS_WRITABLE_UNSUPPORTED');
+  const writable = await handle.createWritable();
+  const chunkSize = 1024 * 1024;
+  let written = 0;
   try {
-    return await withTx(owner, ['blobs'], 'readonly', (tx) => request<Blob | undefined>(tx.objectStore('blobs').get(asset.id)));
-  } catch {
-    return undefined;
-  }
-}
-
-async function deleteMedia(owner: string, asset: Pick<AudioAsset, 'storage' | 'storageKey' | 'id'>): Promise<void> {
-  const dir = await opfsDir(owner);
-  if (dir) {
+    for (let pos = 0; pos < file.size; pos += chunkSize) {
+      const chunk = file.slice(pos, Math.min(file.size, pos + chunkSize));
+      await writable.write(chunk);
+      written += chunk.size;
+      onProgress?.(written, file.size);
+    }
+    await writable.close();
+  } catch (e) {
     try {
-      await dir.removeEntry?.(asset.id);
+      if (writable.abort) await writable.abort();
     } catch {
       /* ignore */
+    }
+    try {
+      await dir.removeEntry?.(mediaKey);
+    } catch {
+      /* ignore */
+    }
+    throw e;
+  }
+}
+
+async function deleteMediaKey(owner: string, storage: AudioStorageKind, mediaKey: string): Promise<void> {
+  if (storage === 'opfs') {
+    const probe = await probeOpfs(owner);
+    if (probe.dir) {
+      try {
+        await probe.dir.removeEntry?.(mediaKey);
+      } catch {
+        /* missing already */
+      }
     }
   }
   try {
     await withTx(owner, ['blobs'], 'readwrite', async (tx) => {
-      await request(tx.objectStore('blobs').delete(asset.id));
+      await request(tx.objectStore('blobs').delete(mediaKey));
     });
   } catch {
     /* ignore */
   }
 }
 
+type StagingMarker = { mediaKey: string; storage: AudioStorageKind; createdAt: number; operation: string };
+async function markStaging(owner: string, marker: StagingMarker): Promise<void> {
+  await withTx(owner, ['staging'], 'readwrite', async (tx) => {
+    await request(tx.objectStore('staging').put(marker, marker.mediaKey));
+  });
+}
+async function clearStaging(owner: string, mediaKey: string): Promise<void> {
+  try {
+    await withTx(owner, ['staging'], 'readwrite', async (tx) => {
+      await request(tx.objectStore('staging').delete(mediaKey));
+    });
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Cleanup interrupted/uncommitted media staged before metadata commit (bounded). */
+export async function cleanupStagedMedia(owner: string): Promise<number> {
+  let markers: StagingMarker[] = [];
+  try {
+    markers = await withTx(owner, ['staging'], 'readonly', (tx) => request<StagingMarker[]>(tx.objectStore('staging').getAll()));
+  } catch {
+    return 0;
+  }
+  let cleaned = 0;
+  for (const m of markers.slice(0, 256)) {
+    await deleteMediaKey(owner, m.storage, m.mediaKey);
+    await clearStaging(owner, m.mediaKey);
+    cleaned++;
+  }
+  return cleaned;
+}
+
+export type StagedMedia = Readonly<{
+  mediaKey: string;
+  storage: AudioStorageKind;
+  storageKey: string;
+  diagnostic?: string;
+}>;
+
+/**
+ * Stage media under a new independent key with bounded-memory streaming.
+ * Fallback to IDB Blob happens only for unsupported/unavailable OPFS; quota/abort/implementation
+ * errors are surfaced instead of swallowed.
+ */
+export async function stageMedia(
+  owner: string,
+  file: Blob,
+  operation: string,
+  onProgress?: (written: number, total: number) => void,
+): Promise<{ ok: true; value: StagedMedia } | { ok: false; error: { code: string; detail?: string } }> {
+  const pre = await storagePrecheck(file.size);
+  if (!pre.ok) return { ok: false, error: { code: pre.reason ?? 'QUOTA_PRECHECK_FAILED' } };
+  const mediaKey = 'media-' + crypto.randomUUID();
+  const probe = await probeOpfs(owner);
+  let storage: AudioStorageKind = 'opfs';
+  let storageKey = `${OWNER_SEG(owner)}/${mediaKey}`;
+  let diagnostic: string | undefined;
+  const fallbackReasons = new Set(['API_MISSING', 'INSECURE_CONTEXT', 'OPFS_NOT_SUPPORTED']);
+  if (!probe.dir) {
+    if (probe.diagnostic.reason && !fallbackReasons.has(probe.diagnostic.reason) && probe.diagnostic.reason !== 'QUOTA_EXCEEDED' && probe.diagnostic.reason !== 'PERMISSION_DENIED') {
+      return { ok: false, error: { code: probe.diagnostic.reason, ...(probe.diagnostic.detail ? { detail: probe.diagnostic.detail } : {}) } };
+    }
+    if (probe.diagnostic.reason === 'QUOTA_EXCEEDED') return { ok: false, error: { code: 'QUOTA_EXCEEDED' } };
+    storage = 'idb_blob';
+    storageKey = mediaKey;
+    diagnostic = `fallback:${probe.diagnostic.reason ?? 'OPFS_UNAVAILABLE'}`;
+  }
+  await markStaging(owner, { mediaKey, storage, createdAt: Date.now(), operation });
+  try {
+    if (storage === 'opfs') {
+      try {
+        await writeOpfsFile(probe.dir!, mediaKey, file, onProgress);
+      } catch (e) {
+        const code = storageErrorCode(e);
+        if (String(e instanceof Error ? e.message : e) === 'OPFS_WRITABLE_UNSUPPORTED') {
+          await deleteMediaKey(owner, 'opfs', mediaKey);
+          storage = 'idb_blob';
+          storageKey = mediaKey;
+          diagnostic = 'fallback:OPFS_WRITABLE_UNSUPPORTED';
+        } else {
+          await deleteMediaKey(owner, 'opfs', mediaKey);
+          await clearStaging(owner, mediaKey);
+          return { ok: false, error: { code: code === 'QUOTA_EXCEEDED' ? 'QUOTA_EXCEEDED' : code === 'STORAGE_ABORTED' ? 'STORAGE_ABORTED' : code } };
+        }
+      }
+    }
+    if (storage === 'idb_blob') {
+      try {
+        await withTx(owner, ['blobs'], 'readwrite', async (tx) => {
+          await request(tx.objectStore('blobs').put(file, mediaKey));
+        });
+        onProgress?.(file.size, file.size);
+      } catch (e) {
+        await clearStaging(owner, mediaKey);
+        const code = storageErrorCode(e);
+        return { ok: false, error: { code: code === 'QUOTA_EXCEEDED' ? 'QUOTA_EXCEEDED' : code } };
+      }
+    }
+    return { ok: true, value: { mediaKey, storage, storageKey, ...(diagnostic ? { diagnostic } : {}) } };
+  } catch (e) {
+    await deleteMediaKey(owner, storage, mediaKey);
+    await clearStaging(owner, mediaKey);
+    return { ok: false, error: { code: storageErrorCode(e) } };
+  }
+}
+
+export async function discardStagedMedia(owner: string, staged: Pick<StagedMedia, 'mediaKey' | 'storage'>): Promise<void> {
+  await deleteMediaKey(owner, staged.storage, staged.mediaKey);
+  await clearStaging(owner, staged.mediaKey);
+}
+
+export async function commitStagedMedia(owner: string, mediaKey: string): Promise<void> {
+  await clearStaging(owner, mediaKey);
+}
+
+function mediaKeyOf(asset: Pick<AudioAsset, 'id' | 'storageKey'>): string {
+  const k = asset.storageKey.includes('/') ? asset.storageKey.slice(asset.storageKey.lastIndexOf('/') + 1) : asset.storageKey;
+  return k || asset.id;
+}
+
+export async function getMediaBlob(owner: string, asset: Pick<AudioAsset, 'storage' | 'storageKey' | 'id'>): Promise<Blob | undefined> {
+  const key = mediaKeyOf(asset);
+  if (asset.storage === 'opfs') {
+    const probe = await probeOpfs(owner);
+    if (probe.dir) {
+      try {
+        const handle = await probe.dir.getFileHandle(key);
+        return await handle.getFile();
+      } catch {
+        /* missing */
+      }
+    }
+  }
+  try {
+    return await withTx(owner, ['blobs'], 'readonly', (tx) => request<Blob | undefined>(tx.objectStore('blobs').get(key)));
+  } catch {
+    return undefined;
+  }
+}
+
 export async function mediaMissing(owner: string, asset: AudioAsset): Promise<boolean> {
   return (await getMediaBlob(owner, asset)) === undefined;
+}
+
+export async function contentSha256Stream(file: Blob, onProgress?: (done: number, total: number) => void): Promise<string> {
+  const h = new Sha256Stream();
+  const chunk = 1024 * 1024;
+  for (let pos = 0; pos < file.size; pos += chunk) {
+    const slice = file.slice(pos, Math.min(file.size, pos + chunk));
+    h.update(new Uint8Array(await slice.arrayBuffer()));
+    onProgress?.(Math.min(file.size, pos + chunk), file.size);
+  }
+  return 'sha256:' + h.hex();
 }
 
 // ---------------------------------------------------------------------------
@@ -358,15 +531,18 @@ export async function saveAudioBook(
   const playable = preview.candidates.filter((c) => c.playable && c.durationMs !== null && !c.error);
   if (!playable.length) return { ok: false, error: { code: 'NO_PLAYABLE_AUDIO' } };
   const bookId = 'audiobook-' + crypto.randomUUID();
-  const written: Array<{ storage: AudioStorageKind; storageKey: string; id: string }> = [];
+  const stagedList: StagedMedia[] = [];
   try {
     const assets: AudioAsset[] = [];
     const now = Date.now();
     for (const c of playable) {
-      const pre = await storagePrecheck(c.sizeBytes);
-      if (!pre.ok) throw Error(pre.reason ?? 'QUOTA_PRECHECK_FAILED');
-      const stored = await writeMedia(owner, c.id, c.file, onProgress);
-      written.push({ ...stored, id: c.id });
+      const stagedRes = await stageMedia(owner, c.file, 'import', onProgress);
+      if (!stagedRes.ok) throw Error(stagedRes.error.code);
+      const staged = stagedRes.value;
+      stagedList.push(staged);
+      // Full content identity for <=64MiB; larger files keep sampled fingerprint and require explicit
+      // user confirmation for relink/replacement identity paths.
+      const contentSha256 = c.sizeBytes <= 64 * 1024 * 1024 ? await contentSha256Stream(c.file) : undefined;
       assets.push({
         id: c.id,
         bookId,
@@ -375,9 +551,11 @@ export async function saveAudioBook(
         mimeType: c.mimeType || c.format,
         format: c.format,
         fingerprint: c.fingerprint,
+        ...(contentSha256 ? { contentSha256 } : {}),
         durationMs: c.durationMs,
-        storage: stored.storage,
-        storageKey: stored.storageKey,
+        storage: staged.storage,
+        storageKey: staged.storageKey,
+        ...(staged.diagnostic ? { storageDiagnostics: staged.diagnostic } : {}),
         original: true,
         immutable: true,
         language: options.language ?? preview.language,
@@ -394,6 +572,7 @@ export async function saveAudioBook(
     }));
     const assetDurations: Record<string, number | null> = {};
     for (const a of assets) assetDurations[a.id] = a.durationMs;
+    const firstAssetId = assets[0]?.id;
     const meta: AudioBookMeta = {
       schemaVersion: 1,
       id: bookId,
@@ -427,24 +606,42 @@ export async function saveAudioBook(
       lastOpenedAt: now,
       revision: 1,
     };
-    await withTx(owner, ['books', 'assets', 'chapters', 'subtitles', 'progress'], 'readwrite', async (tx) => {
+    await withTx(owner, ['books', 'assets', 'chapters', 'subtitles', 'progress', 'staging'], 'readwrite', async (tx) => {
       const books = tx.objectStore('books');
       const assetStore = tx.objectStore('assets');
       const chapterStore = tx.objectStore('chapters');
       const progress = tx.objectStore('progress');
+      const stagingStore = tx.objectStore('staging');
       await request(books.put(meta, bookId));
       for (const a of assets) await request(assetStore.put(a, a.id));
       for (const c of chapters) await request(chapterStore.put(c, `${bookId}|${c.index}`));
-      await request(progress.put({ bookId, chapterIndex: 0, rangeIndex: 0, offsetInRangeMs: 0, absoluteMediaMs: 0, playbackRate: 1, updatedAt: now }, bookId));
+      await request(
+        progress.put(
+          {
+            bookId,
+            chapterIndex: 0,
+            rangeIndex: 0,
+            offsetInRangeMs: 0,
+            absoluteMediaMs: 0,
+            assetId: firstAssetId,
+            chapterId: chapters[0]?.id,
+            playbackRate: 1,
+            updatedAt: now,
+          },
+          bookId,
+        ),
+      );
+      for (const s of stagedList) stagingStore.delete(s.mediaKey);
     });
     return { ok: true, value: meta };
   } catch (e) {
-    for (const w of written) await deleteMedia(owner, { storage: w.storage, storageKey: w.storageKey, id: w.id });
+    for (const s of stagedList) await discardStagedMedia(owner, s);
     return { ok: false, error: { code: audioErrorCode(e) } };
   }
 }
 
 export async function listAudioBooks(owner: string): Promise<AudioBookMeta[]> {
+  await cleanupStagedMedia(owner);
   try {
     const all = await withTx(owner, ['books'], 'readonly', (tx) => request<AudioBookMeta[]>(tx.objectStore('books').getAll()));
     return all.sort((a, b) => (b.lastOpenedAt ?? b.updatedAt) - (a.lastOpenedAt ?? a.updatedAt));
@@ -492,7 +689,11 @@ export async function getAudioProgress(owner: string, bookId: string): Promise<A
 /** Independent media progress record; never writes semantic listening/session state. */
 export async function saveAudioProgress(owner: string, progress: AudioMediaProgress): Promise<void> {
   await withTx(owner, ['progress'], 'readwrite', async (tx) => {
-    await request(tx.objectStore('progress').put(progress, progress.bookId));
+    const store = tx.objectStore('progress');
+    const existing = await request<AudioMediaProgress | undefined>(store.get(progress.bookId));
+    // Multi-tab competition: older timestamps never overwrite newer persisted progress.
+    if (existing && existing.updatedAt > progress.updatedAt) return;
+    await request(store.put(progress, progress.bookId));
   });
 }
 export async function touchAudioBook(owner: string, bookId: string): Promise<void> {
@@ -508,7 +709,7 @@ export async function touchAudioBook(owner: string, bookId: string): Promise<voi
 }
 
 export async function saveAudioChapters(owner: string, bookId: string, chapters: readonly StoredAudioChapter[]): Promise<void> {
-  await withTx(owner, ['books', 'chapters'], 'readwrite', async (tx) => {
+  await withTx(owner, ['books', 'chapters', 'subtitles'], 'readwrite', async (tx) => {
     const store = tx.objectStore('chapters');
     const existing = await request<StoredAudioChapter[]>(store.getAll());
     for (const c of existing) if (c.bookId === bookId) store.delete(`${bookId}|${c.index}`);
@@ -529,6 +730,19 @@ export async function saveAudioChapters(owner: string, bookId: string, chapters:
           bookId,
         ),
       );
+    // Revalidate subtitle chapter association after split/merge/reorder.
+    const subStore = tx.objectStore('subtitles');
+    const tracks = (await request<SubtitleTrack[]>(subStore.getAll())).filter((t) => t.bookId === bookId);
+    for (const t of tracks) {
+      const chapterChanged =
+        t.chapterIndex !== undefined &&
+        (t.chapterIndex >= chapters.length || chapters[t.chapterIndex]?.ranges.some((r) => t.assetId && r.assetId !== t.assetId) === true);
+      if (t.chapterIndex !== undefined && t.chapterIndex >= chapters.length) {
+        await request(subStore.put({ ...t, needsReview: true }, t.id));
+      } else if (chapterChanged && t.needsReview !== true) {
+        await request(subStore.put({ ...t, needsReview: true }, t.id));
+      }
+    }
   });
 }
 
@@ -552,63 +766,278 @@ export async function deleteAudioBook(owner: string, bookId: string): Promise<vo
     for (const c of chapters) tx.objectStore('chapters').delete(`${bookId}|${c.index}`);
     for (const s of subs) tx.objectStore('subtitles').delete(s.id);
   });
-  for (const a of assets) await deleteMedia(owner, a);
+  for (const a of assets) await deleteMediaKey(owner, a.storage, mediaKeyOf(a));
   void book;
 }
 
-/** Replace an audio source while preserving chapter ranges, subtitles and media progress. */
+export type ReplaceAudioResult = Readonly<{
+  ok: true;
+  value: AudioAsset;
+  mode: 'relink_same_asset' | 'replace_compatible_asset' | 'replace_new_recording' | 'replace_incompatible_content';
+  notice?: string;
+}> | Readonly<{ ok: false; error: { code: string; detail?: string } }>;
+
+/**
+ * Safely relink or replace an audio source.
+ * - Same full content identity (or explicit same-file confirmation): relink missing/changed backend.
+ * - Different content: write NEW immutable asset version/mediaKey, then atomically switch ranges,
+ *   subtitles and progress; old original remains untouched/recoverable on failure.
+ */
 export async function replaceAudioAssetFile(
   owner: string,
   bookId: string,
-  assetId: string,
+  oldAssetId: string,
   file: File,
-): Promise<{ ok: true; value: AudioAsset } | { ok: false; error: { code: string } }> {
+  options: Readonly<{ confirmIncompatible?: boolean; userConfirmedSameFile?: boolean }> = {},
+): Promise<ReplaceAudioResult> {
+  let staged: StagedMedia | undefined;
   try {
+    const book = await getAudioBook(owner, bookId);
+    if (!book) return { ok: false, error: { code: 'BOOK_NOT_FOUND' } };
     const assets = await getAudioAssets(owner, bookId);
-    const old = assets.find((a) => a.id === assetId);
+    const old = assets.find((a) => a.id === oldAssetId);
     if (!old) return { ok: false, error: { code: 'ASSET_NOT_FOUND' } };
-    const pre = await storagePrecheck(file.size);
-    if (!pre.ok) return { ok: false, error: { code: pre.reason ?? 'QUOTA_PRECHECK_FAILED' } };
+    if (file.size === 0) return { ok: false, error: { code: 'INVALID_REPLACEMENT_MEDIA', detail: 'EMPTY_FILE' } };
     const format = detectAudioFormat(file.name, file.type);
     const duration = await probeAudioDuration(file);
+    if (!duration.ok || duration.durationMs <= 0)
+      return { ok: false, error: { code: 'INVALID_REPLACEMENT_MEDIA', detail: duration.ok ? 'ZERO_DURATION' : duration.error } };
+    const chapters = await getAudioChapters(owner, bookId);
+    const maxRangeEnd = chapters.reduce((m, c) => {
+      for (const r of c.ranges) if (r.assetId === oldAssetId) m = Math.max(m, r.endMs);
+      return m;
+    }, 0);
     const fingerprint = await fingerprintAudioFile(file);
-    const stored = await writeMedia(owner, assetId, file);
-    const nextAsset: AudioAsset = {
-      ...old,
-      fileName: file.name,
-      sizeBytes: file.size,
-      mimeType: file.type || format,
-      format,
-      fingerprint,
-      durationMs: duration.ok ? duration.durationMs : old.durationMs,
-      storage: stored.storage,
-      storageKey: stored.storageKey,
-    };
-    await withTx(owner, ['books', 'assets'], 'readwrite', async (tx) => {
-      const assetStore = tx.objectStore('assets');
-      await request(assetStore.put(nextAsset, assetId));
-      const books = tx.objectStore('books');
-      const b = await request<AudioBookMeta | undefined>(books.get(bookId));
-      if (b) {
-        const warnings = duration.ok ? [] : ['replacement_duration_unverified'];
-        await request(
-          books.put(
-            {
-              ...b,
-              assetDurationsMs: { ...b.assetDurationsMs, [assetId]: nextAsset.durationMs },
-              warnings,
-              updatedAt: Date.now(),
-              revision: b.revision + 1,
-            } as AudioBookMeta,
-            bookId,
-          ),
-        );
+    const newHash = file.size <= 64 * 1024 * 1024 ? await contentSha256Stream(file) : undefined;
+    let oldHash = old.contentSha256;
+    if (!oldHash && old.sizeBytes <= 64 * 1024 * 1024) {
+      const oldBlob = await getMediaBlob(owner, old);
+      if (oldBlob) oldHash = await contentSha256Stream(oldBlob);
+    }
+    const newMeta = (() => {
+      try {
+        return undefined;
+      } catch {
+        return undefined;
       }
+    })();
+    void newMeta;
+    const classification = classifyAudioReplacement({
+      oldDurationMs: old.durationMs,
+      newDurationMs: duration.durationMs,
+      maxRangeEndMs: maxRangeEnd,
+      ...(oldHash ? { oldContentSha256: oldHash } : {}),
+      ...(newHash ? { newContentSha256: newHash } : {}),
+      oldFormat: old.format,
+      newFormat: format,
+      ...(old.language ? { oldLanguage: old.language } : {}),
+      newLanguage: book.language,
+      ...(old.metadata ? { oldMetadata: old.metadata } : {}),
+      ...(options.userConfirmedSameFile ? { userConfirmedSameFile: true } : {}),
     });
-    return { ok: true, value: nextAsset };
+    if (classification.requiresConfirm && options.confirmIncompatible !== true)
+      return { ok: false, error: { code: 'INCOMPATIBLE_REPLACEMENT_REQUIRES_CONFIRM', detail: classification.reason } };
+    if (
+      classification.mode !== 'relink_same_asset' &&
+      !newHash &&
+      !oldHash &&
+      options.userConfirmedSameFile !== true &&
+      options.confirmIncompatible !== true
+    )
+      return { ok: false, error: { code: 'FULL_IDENTITY_OR_CONFIRM_REQUIRED', detail: 'large_file' } };
+    const stagedRes = await stageMedia(owner, file, classification.mode);
+    if (!stagedRes.ok) return { ok: false, error: { code: stagedRes.error.code } };
+    staged = stagedRes.value;
+    const now = Date.now();
+    const newAssetId = classification.mode === 'relink_same_asset' ? old.id : 'aud-' + crypto.randomUUID();
+    const scale =
+      classification.mode === 'replace_incompatible_content' && old.durationMs && old.durationMs > 0
+        ? duration.durationMs / old.durationMs
+        : 1;
+    let resultAsset: AudioAsset = old;
+    const notice = classification.mode;
+    await withTx(owner, ['books', 'assets', 'chapters', 'subtitles', 'progress', 'staging'], 'readwrite', async (tx) => {
+      const books = tx.objectStore('books');
+      const assetStore = tx.objectStore('assets');
+      const chapterStore = tx.objectStore('chapters');
+      const subtitleStore = tx.objectStore('subtitles');
+      const progressStore = tx.objectStore('progress');
+      const stagingStore = tx.objectStore('staging');
+      const currentOld = await request<AudioAsset | undefined>(assetStore.get(oldAssetId));
+      if (!currentOld || currentOld.storageKey !== old.storageKey || currentOld.fingerprint !== old.fingerprint)
+        throw Error('CONCURRENT_ASSET_CHANGE');
+      const currentBook = await request<AudioBookMeta | undefined>(books.get(bookId));
+      if (!currentBook || currentBook.revision !== book.revision) throw Error('CONCURRENT_BOOK_CHANGE');
+      if (classification.mode === 'relink_same_asset') {
+        const updated: AudioAsset = {
+          ...currentOld,
+          fileName: file.name,
+          sizeBytes: file.size,
+          mimeType: file.type || format,
+          format,
+          fingerprint,
+          ...(newHash ? { contentSha256: newHash } : {}),
+          durationMs: currentOld.durationMs ?? duration.durationMs,
+          storage: staged!.storage,
+          storageKey: staged!.storageKey,
+          ...(staged!.diagnostic ? { storageDiagnostics: staged!.diagnostic } : {}),
+        };
+        resultAsset = updated;
+        await request(assetStore.put(updated, oldAssetId));
+        // Progress offset preserved; recompute absolute canonical coordinates.
+        const existingProgress = await request<AudioMediaProgress | undefined>(progressStore.get(bookId));
+        if (existingProgress) {
+          const freshChapters = (await request<StoredAudioChapter[]>(chapterStore.getAll())).filter((c) => c.bookId === bookId).sort((a, b) => a.index - b.index);
+          const ch = freshChapters[existingProgress.chapterIndex] ?? freshChapters[0];
+          if (ch) {
+            const range = ch.ranges[existingProgress.rangeIndex] ?? ch.ranges[0];
+            if (range) {
+              const offset = Math.max(0, Math.min(range.endMs - range.startMs, existingProgress.offsetInRangeMs));
+              await request(
+                progressStore.put(
+                  {
+                    ...existingProgress,
+                    rangeIndex: ch.ranges.indexOf(range),
+                    offsetInRangeMs: offset,
+                    absoluteMediaMs: range.startMs + offset,
+                    assetId: range.assetId,
+                    chapterId: ch.id,
+                    updatedAt: now,
+                  },
+                  bookId,
+                ),
+              );
+            }
+          }
+        }
+        await request(books.put({ ...currentBook, revision: currentBook.revision + 1, updatedAt: now }, bookId));
+      } else {
+        const newAsset: AudioAsset = {
+          ...currentOld,
+          id: newAssetId,
+          fileName: file.name,
+          sizeBytes: file.size,
+          mimeType: file.type || format,
+          format,
+          fingerprint,
+          ...(newHash ? { contentSha256: newHash } : {}),
+          durationMs: duration.durationMs,
+          storage: staged!.storage,
+          storageKey: staged!.storageKey,
+          ...(staged!.diagnostic ? { storageDiagnostics: staged!.diagnostic } : {}),
+          original: true,
+          immutable: true,
+          supersedes: oldAssetId,
+          importedAt: now,
+        };
+        delete (newAsset as unknown as Record<string, unknown>).supersededBy;
+        resultAsset = newAsset;
+        const archivedOld: AudioAsset = { ...currentOld, supersededBy: newAssetId };
+        await request(assetStore.put(archivedOld, oldAssetId));
+        await request(assetStore.put(newAsset, newAssetId));
+        const allChapters = (await request<StoredAudioChapter[]>(chapterStore.getAll())).filter((c) => c.bookId === bookId).sort((a, b) => a.index - b.index);
+        const nextChapters: StoredAudioChapter[] = allChapters.map((c) => ({
+          ...c,
+          ranges: c.ranges.map((r) => {
+            if (r.assetId !== oldAssetId) return r;
+            if (scale === 1) return { ...r, assetId: newAssetId };
+            const start = Math.max(0, Math.min(duration.durationMs - 1, Math.round(r.startMs * scale)));
+            const end = Math.max(start + 1, Math.min(duration.durationMs, Math.round(r.endMs * scale)));
+            return { assetId: newAssetId, startMs: start, endMs: end };
+          }),
+        }));
+        for (const c of nextChapters) await request(chapterStore.put(c, `${bookId}|${c.index}`));
+        const activeAssetIds = [...currentBook.assetIds.filter((x) => x !== oldAssetId), newAssetId];
+        const activeAssets = [...assets.filter((a) => a.id !== oldAssetId), newAsset];
+        const totalChapterDurationMs = nextChapters.reduce((n, c) => n + c.ranges.reduce((m, r) => m + Math.max(0, r.endMs - r.startMs), 0), 0);
+        const distinctAssetDurationMs = activeAssets.reduce((n, a) => n + (a.durationMs ?? 0), 0);
+        const nextBook: AudioBookMeta = {
+          ...currentBook,
+          assetIds: activeAssetIds,
+          assetCount: activeAssetIds.length,
+          assetDurationsMs: { ...currentBook.assetDurationsMs, [newAssetId]: duration.durationMs },
+          totalChapterDurationMs,
+          distinctAssetDurationMs,
+          tracks: currentBook.tracks.map((t) => ({
+            ...t,
+            assetIds: t.assetIds.map((x) => (x === oldAssetId ? newAssetId : x)),
+          })),
+          updatedAt: now,
+          revision: currentBook.revision + 1,
+        };
+        await request(books.put(nextBook, bookId));
+        // Subtitles: compatible replacements keep cues with new asset identity; incompatible mark review.
+        const tracks = (await request<SubtitleTrack[]>(subtitleStore.getAll())).filter((t) => t.bookId === bookId);
+        for (const t of tracks) {
+          if (t.assetId !== oldAssetId) continue;
+          const nextTrack: SubtitleTrack = {
+            ...t,
+            assetId: newAssetId,
+            assetVersion: newHash ?? newAsset.storageKey,
+            ...(classification.mode === 'replace_incompatible_content' ? { needsReview: true } : {}),
+          };
+          await request(subtitleStore.put(nextTrack, t.id));
+        }
+        // Progress: compatible keeps offset; incompatible rescales offset and flags review. Never inherits blindly.
+        const existingProgress = await request<AudioMediaProgress | undefined>(progressStore.get(bookId));
+        if (existingProgress) {
+          const ch = nextChapters[existingProgress.chapterIndex] ?? nextChapters[0];
+          if (ch) {
+            let ri = Math.max(0, Math.min(ch.ranges.length - 1, existingProgress.rangeIndex));
+            const oldRange = allChapters[existingProgress.chapterIndex]?.ranges[existingProgress.rangeIndex];
+            if (oldRange?.assetId === oldAssetId) ri = Math.max(0, Math.min(ch.ranges.length - 1, existingProgress.rangeIndex));
+            const range = ch.ranges[ri]!;
+            const offset = scale === 1 ? Math.max(0, Math.min(range.endMs - range.startMs, existingProgress.offsetInRangeMs)) : Math.max(0, Math.min(range.endMs - range.startMs, Math.round(existingProgress.offsetInRangeMs * scale)));
+            await request(
+              progressStore.put(
+                {
+                  ...existingProgress,
+                  chapterIndex: ch.index,
+                  chapterId: ch.id,
+                  rangeIndex: ri,
+                  assetId: range.assetId,
+                  offsetInRangeMs: offset,
+                  absoluteMediaMs: range.startMs + offset,
+                  ...(classification.mode === 'replace_incompatible_content' ? { needsReview: true } : {}),
+                  updatedAt: now,
+                },
+                bookId,
+              ),
+            );
+          }
+        }
+      }
+      stagingStore.delete(staged!.mediaKey);
+    });
+    // Relink identical asset: old media copy can be removed after successful metadata commit.
+    if (classification.mode === 'relink_same_asset' && mediaKeyOf(old) !== staged.mediaKey) {
+      await deleteMediaKey(owner, old.storage, mediaKeyOf(old));
+    }
+    return { ok: true, value: resultAsset, mode: classification.mode as Exclude<typeof classification.mode, 'delete_source_asset'>, ...(notice ? { notice } : {}) };
   } catch (e) {
-    return { ok: false, error: { code: audioErrorCode(e) } };
+    if (staged) await discardStagedMedia(owner, staged);
+    return { ok: false, error: { code: storageErrorCode(e) } };
   }
+}
+
+/** Delete an unreferenced source asset explicitly; referenced assets are protected. */
+export async function deleteSourceAsset(
+  owner: string,
+  bookId: string,
+  assetId: string,
+): Promise<{ ok: true } | { ok: false; error: { code: string } }> {
+  const book = await getAudioBook(owner, bookId);
+  if (!book) return { ok: false, error: { code: 'BOOK_NOT_FOUND' } };
+  const chapters = await getAudioChapters(owner, bookId);
+  const referenced = chapters.some((c) => c.ranges.some((r) => r.assetId === assetId)) || book.assetIds.includes(assetId);
+  if (referenced) return { ok: false, error: { code: 'ASSET_IN_USE' } };
+  const asset = (await getAudioAssets(owner, bookId)).find((a) => a.id === assetId);
+  if (!asset) return { ok: false, error: { code: 'ASSET_NOT_FOUND' } };
+  await deleteMediaKey(owner, asset.storage, mediaKeyOf(asset));
+  await withTx(owner, ['assets'], 'readwrite', async (tx) => {
+    tx.objectStore('assets').delete(assetId);
+  });
+  return { ok: true };
 }
 
 // ---------------------------------------------------------------------------
@@ -620,9 +1049,26 @@ export async function saveSubtitleTrack(
   track: SubtitleTrack,
 ): Promise<{ ok: true; value: SubtitleTrack; validation: ReturnType<typeof validateSubtitleTrack> } | { ok: false; error: { code: string } }> {
   const assets = await getAudioAssets(owner, bookId);
-  const duration = assets.reduce((max, a) => Math.max(max, a.durationMs ?? 0), 0) || null;
-  const validation = validateSubtitleTrack(track, { mediaDurationMs: duration });
+  const chapters = await getAudioChapters(owner, bookId);
+  const chapter = track.chapterIndex !== undefined ? chapters[track.chapterIndex] : undefined;
+  const rangeAssetId = chapter?.ranges.find((r) => !track.assetId || r.assetId === track.assetId)?.assetId;
+  const asset = assets.find((a) => a.id === (track.assetId ?? rangeAssetId)) ?? assets[0];
+  if (!asset) return { ok: false, error: { code: 'ASSET_NOT_FOUND' } };
+  const duration = asset.durationMs;
+  const normalized: SubtitleTrack = {
+    ...track,
+    coordinate: 'asset_media_ms',
+    assetId: asset.id,
+    assetVersion: track.assetVersion ?? asset.contentSha256 ?? asset.storageKey,
+  };
+  const validation = validateSubtitleTrack(normalized, {
+    mediaDurationMs: duration,
+    assetId: asset.id,
+    ...(normalized.assetVersion ? { assetVersion: normalized.assetVersion } : {}),
+    allowedRange: duration != null ? { startMs: 0, endMs: duration } : null,
+  });
   if (!validation.ok) return { ok: false, error: { code: validation.errors[0] ?? 'INVALID_SUBTITLE' } };
+  track = normalized;
   await withTx(owner, ['books', 'subtitles'], 'readwrite', async (tx) => {
     await request(tx.objectStore('subtitles').put(track, track.id));
     const books = tx.objectStore('books');
@@ -718,13 +1164,15 @@ export async function audioBookByTextBook(owner: string, textBookId: string): Pr
 }
 
 export async function eraseAudioData(owner: string): Promise<void> {
-  const dir = await opfsDir(owner);
-  if (dir) {
-    try {
-      await dir.removeEntry?.(''); // best-effort; individual assets also deleted by DB removal
-    } catch {
-      /* ignore */
+  try {
+    const sm = navigator.storage as unknown as { getDirectory?: () => Promise<OpfsDir> };
+    if (sm && typeof sm.getDirectory === 'function') {
+      const root = await sm.getDirectory.call(sm);
+      const app = await root.getDirectoryHandle?.('glottoflux-audio', { create: false });
+      await app?.removeEntry?.(OWNER_SEG(owner), { recursive: true });
     }
+  } catch {
+    /* OPFS may be unavailable; DB deletion below still applies */
   }
   await new Promise<void>((ok, no) => {
     const r = indexedDB.deleteDatabase(dbName(owner));

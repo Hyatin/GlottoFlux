@@ -1,3 +1,8 @@
+## 2027-01-01 · II-3-R 独立评审修复与 II-3-V 场景验收（可执行范围完成，含 NOT RUN）
+
+- 修复：A-R01 规范化恢复/生命周期覆盖保存；A-R02 媒体时间不再乘倍速；A-R03 OPFS 接收者绑定（真实 OPFS 验证）、回退诊断/配额/staging；A-R04 不可变新资产版本原子替换/旧版保留；A-R05 runtime/generation/MediaRange 边界 watchdog/100 切换；A-R06 零时长字幕拒绝与信任分离；A-R07 分页/搜索/跳转/100k O(n log n) 与 O(log n) 索引。
+- 验证：lint/typecheck、29 文件 380 项测试、build、diff check、probe、browser smoke、`test:audio-v`（11 项）、`test:audio`（15 项）；此前 `test:text`/`test:text-perf`/`test:services`/`test:account` 保持通过（本轮最终修改主要限于音频领域与工作区）。
+- NOT RUN/PARTIAL：1M/3M/5M/10M 文本浏览器全链路；>256MiB 音频实测；100 章 UI；1000 对齐 UI；损坏备份并发；睡眠真实分钟到期；30 分钟真实时间耐久；场景 B/D/E/F/G 完整连续脚本；物理听感。证据见 PHASE_II_3_R / PHASE_II_3_V。
 # Phase II 工程进度记录
 
 起点 `e49e7e3cd9964725d5e31c0455820fc14b137d3d`，分支 `phase-ii/content-and-direct-services`。

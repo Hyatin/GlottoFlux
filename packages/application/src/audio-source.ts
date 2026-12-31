@@ -22,6 +22,11 @@ export type AudioAsset = Readonly<{
   language?: string;
   metadata?: Readonly<{ title?: string; artist?: string; album?: string; coverDataUrl?: string; coverMediaType?: string }>;
   embeddedChapters?: readonly Readonly<{ title: string; startMs: number; endMs: number }>[];
+  /** Full streaming content identity (bounded memory) when available; used for safe relink/replace. */
+  contentSha256?: string;
+  supersededBy?: string;
+  supersedes?: string;
+  storageDiagnostics?: string;
   importedAt: number;
 }>;
 
@@ -69,16 +74,33 @@ export type SubtitleTrack = Readonly<{
   offsetMs: number;
   source: 'original_subtitle' | 'user_corrected' | 'inferred';
   provenance: string;
+  /** Time coordinate: asset media milliseconds (default for parsed subtitle files). */
+  coordinate?: 'asset_media_ms';
+  assetVersion?: string;
+  needsReview?: boolean;
 }>;
 export type SubtitleValidation = Readonly<{
   ok: boolean;
+  parsed: true;
+  timeValid: boolean;
+  displayable: boolean;
+  userConfirmed: boolean;
+  /** Time-coherent non-overlapping slices within the referenced media; never semantic trust by itself. */
+  trustedSlices: boolean;
+  /** Subtitles never establish semantic alignment without a verified pipeline/user workflow. */
+  trustedAlignment: false;
+  eligibleForSemanticProgress: false;
+  requiresReview: boolean;
   errors: readonly string[];
   warnings: readonly string[];
   overlaps: readonly Readonly<{ a: number; b: number }>[];
+  overlapCount: number;
   duplicates: readonly number[];
+  duplicateCount: number;
   empty: readonly number[];
+  emptyCount: number;
   outOfRange: readonly number[];
-  trustedSlices: boolean;
+  outOfRangeCount: number;
 }>;
 
 export type AudioBookMeta = Readonly<{
@@ -120,10 +142,16 @@ export type AudioMediaProgress = Readonly<{
   bookId: string;
   chapterIndex: number;
   rangeIndex: number;
+  /** Canonical source-of-truth offset inside the current MediaRange (original media ms). */
   offsetInRangeMs: number;
+  /** Original asset media time: range.startMs + offsetInRangeMs (never multiplied by rate). */
   absoluteMediaMs: number;
+  /** Identity of the asset containing the range (multi-file same timestamps are distinct). */
+  assetId?: string;
+  chapterId?: string;
   playbackRate: number;
   updatedAt: number;
+  needsReview?: boolean;
 }>;
 
 export type AudioImportCandidate = Readonly<{
@@ -423,9 +451,17 @@ export function parseSubtitle(content: string, format?: 'srt' | 'vtt' | 'lrc'): 
 }
 
 /** Validate subtitle cues; overlaps are display-allowed but disable trusted slicing. */
+const SUBTITLE_DIAGNOSTIC_CAP = 200;
+
 export function validateSubtitleTrack(
-  track: Pick<SubtitleTrack, 'cues' | 'offsetMs'>,
-  options: Readonly<{ mediaDurationMs?: number | null }> = {},
+  track: Pick<SubtitleTrack, 'cues' | 'offsetMs'> & Partial<Pick<SubtitleTrack, 'assetId' | 'assetVersion' | 'coordinate' | 'needsReview'>>,
+  options: Readonly<{
+    mediaDurationMs?: number | null;
+    assetId?: string;
+    assetVersion?: string;
+    allowedRange?: Readonly<{ startMs: number; endMs: number }> | null;
+    userConfirmed?: boolean;
+  }> = {},
 ): SubtitleValidation {
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -433,37 +469,155 @@ export function validateSubtitleTrack(
   const duplicates: number[] = [];
   const empty: number[] = [];
   const outOfRange: number[] = [];
-  const cues = track.cues.map((c) => ({ ...c, startMs: c.startMs + track.offsetMs, endMs: c.endMs + track.offsetMs }));
-  const seenTimes = new Map<string, number>();
-  cues.forEach((c, i) => {
-    if (c.startMs < 0 || c.endMs < 0) errors.push(`NEGATIVE_TIME:${i}`);
-    if (c.endMs < c.startMs) errors.push(`END_BEFORE_START:${i}`);
-    if (!c.text.trim()) empty.push(i);
-    if (options.mediaDurationMs != null && (c.startMs > options.mediaDurationMs || c.endMs > options.mediaDurationMs)) outOfRange.push(i);
-    const k = `${c.startMs}|${c.endMs}|${c.text}`;
-    if (seenTimes.has(k)) duplicates.push(i);
-    else seenTimes.set(k, i);
-  });
-  for (let i = 0; i < cues.length; i++) {
-    for (let j = i + 1; j < cues.length; j++) {
-      const a = cues[i]!;
-      const b = cues[j]!;
-      if (a.startMs < b.endMs && b.startMs < a.endMs) overlaps.push({ a: i, b: j });
-    }
+  let overlapCount = 0;
+  let duplicateCount = 0;
+  let emptyCount = 0;
+  let outOfRangeCount = 0;
+  let requiresReview = track.needsReview === true;
+  if (!Number.isFinite(track.offsetMs)) errors.push('NON_FINITE_OFFSET');
+  if (track.assetId && options.assetId && track.assetId !== options.assetId) errors.push('ASSET_MISMATCH');
+  if (track.assetVersion && options.assetVersion && track.assetVersion !== options.assetVersion) {
+    warnings.push('ASSET_VERSION_MISMATCH');
+    requiresReview = true;
   }
-  if (overlaps.length) warnings.push(`OVERLAPPING_CUES:${overlaps.length}`);
-  if (outOfRange.length) warnings.push(`OUT_OF_MEDIA_RANGE:${outOfRange.length}`);
-  if (duplicates.length) warnings.push(`DUPLICATE_CUES:${duplicates.length}`);
-  if (empty.length) warnings.push(`EMPTY_CUES:${empty.length}`);
+  if (options.allowedRange) {
+    if (!Number.isFinite(options.allowedRange.startMs) || !Number.isFinite(options.allowedRange.endMs) || options.allowedRange.endMs <= options.allowedRange.startMs)
+      errors.push('INVALID_ALLOWED_RANGE');
+  }
+  const cues = track.cues.map((c) => ({ ...c, startMs: c.startMs + (Number.isFinite(track.offsetMs) ? track.offsetMs : 0), endMs: c.endMs + (Number.isFinite(track.offsetMs) ? track.offsetMs : 0) }));
+  const seenIndices = new Set<number>();
+  const seenTimes = new Set<string>();
+  const sorted: Array<{ startMs: number; endMs: number; index: number; valid: boolean }> = [];
+  cues.forEach((c, pos) => {
+    let valid = true;
+    if (!Number.isInteger(c.index) || c.index < 0 || seenIndices.has(c.index)) {
+      errors.push(`INVALID_CUE_INDEX:${pos}`);
+      valid = false;
+    } else seenIndices.add(c.index);
+    if (!Number.isFinite(c.startMs) || !Number.isFinite(c.endMs)) {
+      errors.push(`NON_FINITE_TIME:${pos}`);
+      valid = false;
+    } else {
+      if (c.startMs < 0 || c.endMs < 0) {
+        errors.push(`NEGATIVE_TIME:${pos}`);
+        valid = false;
+      }
+      if (c.endMs < c.startMs) {
+        errors.push(`END_BEFORE_START:${pos}`);
+        valid = false;
+      } else if (c.endMs === c.startMs) {
+        errors.push(`NON_POSITIVE_DURATION:${pos}`);
+        valid = false;
+      }
+    }
+    if (!c.text.trim()) {
+      emptyCount++;
+      if (empty.length < SUBTITLE_DIAGNOSTIC_CAP) empty.push(pos);
+      valid = false;
+    }
+    if (Number.isFinite(c.startMs) && Number.isFinite(c.endMs)) {
+      if (options.mediaDurationMs != null) {
+        if (!Number.isFinite(options.mediaDurationMs) || c.startMs > options.mediaDurationMs || c.endMs > options.mediaDurationMs) {
+          outOfRangeCount++;
+          if (outOfRange.length < SUBTITLE_DIAGNOSTIC_CAP) outOfRange.push(pos);
+          valid = false;
+        }
+      } else if (!warnings.includes('UNKNOWN_MEDIA_DURATION')) {
+        warnings.push('UNKNOWN_MEDIA_DURATION');
+      }
+      if (options.allowedRange && (c.startMs < options.allowedRange.startMs || c.endMs > options.allowedRange.endMs)) {
+        outOfRangeCount++;
+        if (outOfRange.length < SUBTITLE_DIAGNOSTIC_CAP) outOfRange.push(pos);
+        valid = false;
+      }
+    }
+    const k = `${c.startMs}|${c.endMs}|${c.text}`;
+    if (seenTimes.has(k)) {
+      duplicateCount++;
+      if (duplicates.length < SUBTITLE_DIAGNOSTIC_CAP) duplicates.push(pos);
+    } else seenTimes.add(k);
+    if (valid) sorted.push({ startMs: c.startMs, endMs: c.endMs, index: pos, valid: true });
+  });
+  // O(n log n) sweep: active cues with end > current.start all overlap current.
+  sorted.sort((a, c) => a.startMs - c.startMs || a.index - c.index);
+  type HeapItem = { endMs: number; index: number };
+  const heap: HeapItem[] = [];
+  const push = (x: HeapItem) => {
+    heap.push(x);
+    let i = heap.length - 1;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (heap[p]!.endMs <= heap[i]!.endMs) break;
+      [heap[p], heap[i]] = [heap[i]!, heap[p]!];
+      i = p;
+    }
+  };
+  const pop = () => {
+    const top = heap[0]!;
+    const last = heap.pop()!;
+    if (heap.length) {
+      heap[0] = last;
+      let i = 0;
+      while (true) {
+        const l = i * 2 + 1;
+        const r = l + 1;
+        let m = i;
+        if (l < heap.length && heap[l]!.endMs < heap[m]!.endMs) m = l;
+        if (r < heap.length && heap[r]!.endMs < heap[m]!.endMs) m = r;
+        if (m === i) break;
+        [heap[m], heap[i]] = [heap[i]!, heap[m]!];
+        i = m;
+      }
+    }
+    return top;
+  };
+  for (const cur of sorted) {
+    while (heap.length && heap[0]!.endMs <= cur.startMs) pop();
+    overlapCount += heap.length;
+    if (overlaps.length < SUBTITLE_DIAGNOSTIC_CAP) {
+      for (const item of heap) {
+        if (overlaps.length >= SUBTITLE_DIAGNOSTIC_CAP) break;
+        overlaps.push({ a: item.index, b: cur.index });
+      }
+    }
+    push({ endMs: cur.endMs, index: cur.index });
+  }
+  if (overlapCount) warnings.push(`OVERLAPPING_CUES:${overlapCount}`);
+  if (outOfRangeCount) warnings.push(`OUT_OF_MEDIA_RANGE:${outOfRangeCount}`);
+  if (duplicateCount) warnings.push(`DUPLICATE_CUES:${duplicateCount}`);
+  if (emptyCount) warnings.push(`EMPTY_CUES:${emptyCount}`);
   if (errors.length) warnings.push(`TIMING_ERRORS:${errors.length}`);
-  const trustedSlices = errors.length === 0 && overlaps.length === 0 && outOfRange.length === 0 && empty.length === 0 && duplicates.length === 0;
-  return { ok: errors.length === 0, errors, warnings, overlaps, duplicates, empty, outOfRange, trustedSlices };
+  const timeValid = errors.length === 0;
+  const displayable = timeValid && outOfRangeCount === 0 && cues.length > 0;
+  const userConfirmed = cues.length > 0 ? cues.every((c) => c.status === 'confirmed') || options.userConfirmed === true : false;
+  const trustedSlices = timeValid && overlapCount === 0 && duplicateCount === 0 && emptyCount === 0 && outOfRangeCount === 0 && options.mediaDurationMs != null && !requiresReview;
+  return {
+    ok: timeValid,
+    parsed: true,
+    timeValid,
+    displayable,
+    userConfirmed,
+    trustedSlices,
+    trustedAlignment: false,
+    eligibleForSemanticProgress: false,
+    requiresReview,
+    errors: errors.slice(0, 500),
+    warnings,
+    overlaps,
+    overlapCount,
+    duplicates,
+    duplicateCount,
+    empty,
+    emptyCount,
+    outOfRange,
+    outOfRangeCount,
+  };
 }
 
 export function shiftSubtitleTrack(track: SubtitleTrack, deltaMs: number): SubtitleTrack {
   return {
     ...track,
-    offsetMs: track.offsetMs + deltaMs,
+    offsetMs: track.offsetMs + (Number.isFinite(deltaMs) ? deltaMs : 0),
     source: 'user_corrected',
   };
 }
@@ -494,9 +648,110 @@ export function correctSubtitleCue(
   };
 }
 
+/** Bounded page of subtitle cues for windowed UI/list without rendering the whole track. */
+export function subtitleCuePage(
+  cues: readonly SubtitleCue[],
+  offset: number,
+  limit = 40,
+): { items: readonly (Readonly<{ cue: SubtitleCue; index: number }>)[]; offset: number; limit: number; total: number; hasPrev: boolean; hasNext: boolean } {
+  const lim = Math.max(1, Math.min(100, Math.floor(limit)));
+  const total = cues.length;
+  const maxOff = Math.max(0, Math.ceil(total / lim) - 1) * lim;
+  const off = Math.max(0, Math.min(maxOff, Math.floor(offset / lim) * lim));
+  return {
+    items: cues.slice(off, off + lim).map((cue, i) => ({ cue, index: off + i })),
+    offset: off,
+    limit: lim,
+    total,
+    hasPrev: off > 0,
+    hasNext: off + lim < total,
+  };
+}
+
+export function subtitleCueSearch(
+  cues: readonly SubtitleCue[],
+  query: string,
+  offset = 0,
+  limit = 40,
+): { items: readonly (Readonly<{ cue: SubtitleCue; index: number }>)[]; offset: number; limit: number; total: number; hasMore: boolean } {
+  const lim = Math.max(1, Math.min(100, Math.floor(limit)));
+  const off = Math.max(0, Math.floor(offset));
+  const q = query.trim().toLowerCase();
+  const items: Array<{ cue: SubtitleCue; index: number }> = [];
+  let total = 0;
+  if (q) {
+    for (let i = 0; i < cues.length; i++) {
+      if (!cues[i]!.text.toLowerCase().includes(q)) continue;
+      if (total >= off && items.length < lim) items.push({ cue: cues[i]!, index: i });
+      total++;
+    }
+  }
+  return { items, offset: off, limit: lim, total, hasMore: off + lim < total };
+}
+
+export type SubtitleCueIndex = Readonly<{
+  count: number;
+  size: number;
+  queryIndex: (mediaMs: number, offsetMs?: number) => number;
+}>;
+
+/** Segment-tree interval index over cue.endMs for O(log n) current-cue lookup. */
+export function buildSubtitleCueIndex(cues: readonly SubtitleCue[]): SubtitleCueIndex {
+  const n = cues.length;
+  const sorted = cues.map((c, i) => ({ c, i })).sort((a, b) => a.c.startMs - b.c.startMs || a.c.endMs - b.c.endMs);
+  let size = 1;
+  while (size < n) size <<= 1;
+  const tree = new Float64Array(size * 2);
+  tree.fill(-Infinity);
+  for (let i = 0; i < n; i++) tree[size + i] = sorted[i]!.c.endMs;
+  for (let i = size - 1; i >= 1; i--) tree[i] = Math.max(tree[i * 2]!, tree[i * 2 + 1]!);
+  const starts = sorted.map((x) => x.c.startMs);
+  // upper bound: rightmost index with start <= t
+  const upper = (t: number) => {
+    let lo = 0;
+    let hi = n;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (starts[mid]! <= t) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo - 1;
+  };
+  const queryIndex = (mediaMs: number, offsetMs = 0): number => {
+    if (!n) return -1;
+    const t = mediaMs - (Number.isFinite(offsetMs) ? offsetMs : 0);
+    const end = upper(t);
+    if (end < 0) return -1;
+    // find rightmost leaf in [0,end] with endMs >= t
+    const visit = (node: number, l: number, r: number): number => {
+      if (l > end || tree[node]! < t) return -1;
+      if (l === r) return l < n ? sorted[l]!.i : -1;
+      const mid = (l + r) >> 1;
+      const right = visit(node * 2 + 1, mid + 1, r);
+      if (right !== -1) return right;
+      return visit(node * 2, l, mid);
+    };
+    return visit(1, 0, size - 1);
+  };
+  return {
+    count: n,
+    size,
+    queryIndex,
+  };
+}
+
+export function subtitleCueAtIndex(index: SubtitleCueIndex, cues: readonly SubtitleCue[], mediaMs: number, offsetMs = 0): SubtitleCue | undefined {
+  const i = index.queryIndex(mediaMs, offsetMs);
+  return i >= 0 ? cues[i] : undefined;
+}
+
+export function subtitleCueIndexForTime(cues: readonly SubtitleCue[], mediaMs: number, offsetMs = 0): number {
+  return buildSubtitleCueIndex(cues).queryIndex(mediaMs, offsetMs);
+}
+
 export function activeCueAt(cues: readonly SubtitleCue[], mediaMs: number, offsetMs = 0): SubtitleCue | undefined {
   const t = mediaMs - offsetMs;
-  // Prefer the latest-starting cue when overlaps exist (display only; slicing trust is separate).
+  // Backwards scan from latest start <= t (small lists/tests); UI uses buildSubtitleCueIndex.
   let best: SubtitleCue | undefined;
   for (const c of cues) if (c.startMs <= t && t <= c.endMs && (!best || c.startMs >= best.startMs)) best = c;
   return best;
@@ -662,13 +917,36 @@ export function clampMediaProgress(
   rangeIndex: number,
   offsetInRangeMs: number,
   playbackRate = 1,
-): Readonly<{ rangeIndex: number; offsetInRangeMs: number; absoluteMediaMs: number }> {
+): Readonly<{ rangeIndex: number; offsetInRangeMs: number; absoluteMediaMs: number; assetId: string; chapterId: string; playbackRate: number }> {
   const ri = Math.max(0, Math.min(Math.max(0, chapter.ranges.length - 1), Math.floor(rangeIndex)));
   const range = chapter.ranges[ri];
-  if (!range) return { rangeIndex: 0, offsetInRangeMs: 0, absoluteMediaMs: 0 };
-  const off = Math.max(0, Math.min(Math.max(0, range.endMs - range.startMs), offsetInRangeMs));
+  if (!range) return { rangeIndex: 0, offsetInRangeMs: 0, absoluteMediaMs: 0, assetId: '', chapterId: chapter.id, playbackRate: 1 };
+  const off = Math.max(0, Math.min(Math.max(0, range.endMs - range.startMs), Number.isFinite(offsetInRangeMs) ? offsetInRangeMs : 0));
   const rate = Number.isFinite(playbackRate) ? Math.max(0.25, Math.min(4, playbackRate)) : 1;
-  return { rangeIndex: ri, offsetInRangeMs: off, absoluteMediaMs: range.startMs + off * rate };
+  return {
+    rangeIndex: ri,
+    offsetInRangeMs: off,
+    // Original media position is range.start + original offset; playbackRate never scales media time.
+    absoluteMediaMs: range.startMs + off,
+    assetId: range.assetId,
+    chapterId: chapter.id,
+    playbackRate: rate,
+  };
+}
+
+/** Recover trusted canonical progress from offset; ignore untrusted legacy absolute/rate calculations. */
+export function normalizeMediaProgress(
+  progress: Partial<AudioMediaProgress> | undefined,
+  chapter: AudioChapter,
+): Readonly<{ rangeIndex: number; offsetInRangeMs: number; absoluteMediaMs: number; assetId: string; chapterId: string; playbackRate: number; needsReview: boolean }> {
+  const ri = typeof progress?.rangeIndex === 'number' ? progress.rangeIndex : 0;
+  const off = typeof progress?.offsetInRangeMs === 'number' ? progress.offsetInRangeMs : 0;
+  const rate = typeof progress?.playbackRate === 'number' ? progress.playbackRate : 1;
+  const clamped = clampMediaProgress(chapter, ri, off, rate);
+  const needsReview =
+    progress?.needsReview === true ||
+    (typeof progress?.absoluteMediaMs === 'number' && Math.abs(progress.absoluteMediaMs - clamped.absoluteMediaMs) > 1);
+  return { ...clamped, needsReview };
 }
 
 export const AUDIO_CAPABILITY_MATRIX = Object.freeze({
@@ -681,3 +959,145 @@ export const AUDIO_CAPABILITY_MATRIX = Object.freeze({
   storageAdapters: ['opfs', 'idb_blob'],
   originalAndSynthesizedCoexist: true,
 });
+
+/** Bounded-memory streaming SHA-256 (used for full audio content identity). */
+export class Sha256Stream {
+  #h = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
+  #buf = new Uint8Array(64);
+  #bufLen = 0;
+  #total = 0;
+  #w = new Uint32Array(64);
+  static readonly K = new Uint32Array([
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+  ]);
+  #rotr(x: number, n: number) {
+    return (x >>> n) | (x << (32 - n));
+  }
+  #block(b: Uint8Array, off: number) {
+    const w = this.#w;
+    for (let i = 0; i < 16; i++)
+      w[i] = ((b[off + i * 4]! << 24) | (b[off + i * 4 + 1]! << 16) | (b[off + i * 4 + 2]! << 8) | b[off + i * 4 + 3]!) >>> 0;
+    for (let i = 16; i < 64; i++) {
+      const s0 = this.#rotr(w[i - 15]!, 7) ^ this.#rotr(w[i - 15]!, 18) ^ (w[i - 15]! >>> 3);
+      const s1 = this.#rotr(w[i - 2]!, 17) ^ this.#rotr(w[i - 2]!, 19) ^ (w[i - 2]! >>> 10);
+      w[i] = (w[i - 16]! + s0 + w[i - 7]! + s1) >>> 0;
+    }
+    let [a, b0, c, d, e, f, g, h] = this.#h;
+    for (let i = 0; i < 64; i++) {
+      const S1 = this.#rotr(e!, 6) ^ this.#rotr(e!, 11) ^ this.#rotr(e!, 25);
+      const ch = (e! & f!) ^ (~e! & g!);
+      const t1 = (h! + S1 + ch + Sha256Stream.K[i]! + w[i]!) >>> 0;
+      const S0 = this.#rotr(a!, 2) ^ this.#rotr(a!, 13) ^ this.#rotr(a!, 22);
+      const maj = (a! & b0!) ^ (a! & c!) ^ (b0! & c!);
+      const t2 = (S0 + maj) >>> 0;
+      h = g; g = f; f = e; e = (d! + t1) >>> 0; d = c; c = b0; b0 = a; a = (t1 + t2) >>> 0;
+    }
+    this.#h[0] = (this.#h[0]! + a!) >>> 0;
+    this.#h[1] = (this.#h[1]! + b0!) >>> 0;
+    this.#h[2] = (this.#h[2]! + c!) >>> 0;
+    this.#h[3] = (this.#h[3]! + d!) >>> 0;
+    this.#h[4] = (this.#h[4]! + e!) >>> 0;
+    this.#h[5] = (this.#h[5]! + f!) >>> 0;
+    this.#h[6] = (this.#h[6]! + g!) >>> 0;
+    this.#h[7] = (this.#h[7]! + h!) >>> 0;
+  }
+  update(bytes: Uint8Array): void {
+    this.#total += bytes.length;
+    let off = 0;
+    if (this.#bufLen) {
+      const need = Math.min(64 - this.#bufLen, bytes.length);
+      this.#buf.set(bytes.subarray(0, need), this.#bufLen);
+      this.#bufLen += need;
+      off += need;
+      if (this.#bufLen === 64) {
+        this.#block(this.#buf, 0);
+        this.#bufLen = 0;
+      }
+    }
+    while (off + 64 <= bytes.length) {
+      this.#block(bytes, off);
+      off += 64;
+    }
+    if (off < bytes.length) {
+      this.#buf.set(bytes.subarray(off), 0);
+      this.#bufLen = bytes.length - off;
+    }
+  }
+  hex(): string {
+    const bitLen = this.#total * 8;
+    this.#buf[this.#bufLen++] = 0x80;
+    if (this.#bufLen > 56) {
+      while (this.#bufLen < 64) this.#buf[this.#bufLen++] = 0;
+      this.#block(this.#buf, 0);
+      this.#bufLen = 0;
+    }
+    while (this.#bufLen < 56) this.#buf[this.#bufLen++] = 0;
+    const hi = Math.floor(bitLen / 0x100000000);
+    const lo = bitLen >>> 0;
+    this.#buf[56] = (hi >>> 24) & 255;
+    this.#buf[57] = (hi >>> 16) & 255;
+    this.#buf[58] = (hi >>> 8) & 255;
+    this.#buf[59] = hi & 255;
+    this.#buf[60] = (lo >>> 24) & 255;
+    this.#buf[61] = (lo >>> 16) & 255;
+    this.#buf[62] = (lo >>> 8) & 255;
+    this.#buf[63] = lo & 255;
+    this.#block(this.#buf, 0);
+    return Array.from(this.#h, (x) => x.toString(16).padStart(8, '0')).join('');
+  }
+}
+
+export async function sha256TextStream(text: string): Promise<string> {
+  const h = new Sha256Stream();
+  h.update(new TextEncoder().encode(text));
+  return h.hex();
+}
+
+export type AudioReplacementClassification =
+  | 'relink_same_asset'
+  | 'replace_compatible_asset'
+  | 'replace_new_recording'
+  | 'replace_incompatible_content'
+  | 'delete_source_asset';
+
+export function classifyAudioReplacement(input: Readonly<{
+  oldDurationMs: number | null;
+  newDurationMs: number | null;
+  maxRangeEndMs: number;
+  oldContentSha256?: string;
+  newContentSha256?: string;
+  oldFormat?: AudioFormat;
+  newFormat?: AudioFormat;
+  oldLanguage?: string;
+  newLanguage?: string;
+  oldMetadata?: AudioAsset['metadata'];
+  newMetadata?: AudioAsset['metadata'];
+  userConfirmedSameFile?: boolean;
+}>): Readonly<{ mode: AudioReplacementClassification; requiresConfirm: boolean; reason: string }> {
+  if (input.newDurationMs === null || !Number.isFinite(input.newDurationMs) || input.newDurationMs <= 0)
+    return { mode: 'replace_incompatible_content', requiresConfirm: true, reason: 'INVALID_DURATION' };
+  const sameHash =
+    Boolean(input.oldContentSha256 && input.newContentSha256 && input.oldContentSha256 === input.newContentSha256) ||
+    (input.userConfirmedSameFile === true && input.oldDurationMs === input.newDurationMs);
+  if (sameHash) return { mode: 'relink_same_asset', requiresConfirm: false, reason: 'FULL_CONTENT_IDENTITY_MATCH' };
+  const oldDur = input.oldDurationMs;
+  if (oldDur === null || oldDur <= 0)
+    return { mode: 'replace_incompatible_content', requiresConfirm: true, reason: 'OLD_DURATION_UNKNOWN' };
+  const tol = Math.max(2000, oldDur * 0.02);
+  if (input.maxRangeEndMs > input.newDurationMs || Math.abs(input.newDurationMs - oldDur) > tol)
+    return { mode: 'replace_incompatible_content', requiresConfirm: true, reason: 'DURATION_OR_RANGE_INCOMPATIBLE' };
+  const metadataChanged =
+    input.oldMetadata?.artist !== input.newMetadata?.artist ||
+    input.oldMetadata?.title !== input.newMetadata?.title ||
+    input.oldFormat !== input.newFormat ||
+    input.oldLanguage !== input.newLanguage;
+  if (metadataChanged) return { mode: 'replace_new_recording', requiresConfirm: false, reason: 'DURATION_COMPATIBLE_NEW_IDENTITY' };
+  return { mode: 'replace_compatible_asset', requiresConfirm: false, reason: 'DURATION_COMPATIBLE' };
+}

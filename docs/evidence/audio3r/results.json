@@ -1,0 +1,102 @@
+{
+  "browser": "156.0.8078.159",
+  "checks": [
+    {
+      "name": "A-R03 real OPFS streaming write/read (bound getDirectory receiver)",
+      "status": "PASS",
+      "detail": "storage=opfs bytes=960044"
+    },
+    {
+      "name": "A-R01/A-R02 close & reopen restores rangeIndex/offset/rate, paused, rate-independent absolute media time",
+      "status": "PASS",
+      "detail": "offset=45558 abs=75558"
+    },
+    {
+      "name": "A-R03 explicit IndexedDB Blob fallback with diagnostic when OPFS API missing",
+      "status": "PASS",
+      "detail": "fallback:API_MISSING"
+    },
+    {
+      "name": "A-R03 quota precheck failure surfaces error before write",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "A-R04 metadata transaction failure preserves original asset and cleans staged replacement",
+      "status": "PASS",
+      "detail": "oldBlob=12844"
+    },
+    {
+      "name": "A-R04 different source creates new immutable asset id and atomically switches ranges/subtitles/progress; old retained",
+      "status": "PASS",
+      "detail": "new=aud-aff24045 mode preserve"
+    },
+    {
+      "name": "A-R04 corrupt replacement rejected; original intact",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "A-R05 MediaRange boundary advances before whole-file end and skips middle [15s,40s)",
+      "status": "PASS",
+      "detail": "boundaryError=99ms media=40633"
+    },
+    {
+      "name": "A-R05 100 sequential MediaRange switches completed with generation guard",
+      "status": "PASS",
+      "detail": "switches=100 elapsed=15838ms"
+    },
+    {
+      "name": "A-R06 zero-duration subtitle rejected (non-positive duration), no trusted track created",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "A-R07 1000-cue subtitle paged list, jump 121/1000/last, search and time jump",
+      "status": "PASS",
+      "detail": "961–1000 / 1000"
+    }
+  ],
+  "screenshots": [
+    "01-restored-range-rate",
+    "02-range-subtitle"
+  ],
+  "recovery": {
+    "rangeIndex": 1,
+    "savedOffsetMs": 45558,
+    "restoredOffsetMs": 45558,
+    "rate": 2,
+    "defaultPaused": true,
+    "boundaryToleranceMs": 800
+  },
+  "storage": {
+    "opfs": true,
+    "fallback": {
+      "storage": "idb_blob",
+      "diagnostic": "fallback:API_MISSING"
+    }
+  },
+  "replacement": {
+    "metadataFailurePreserved": true,
+    "newAssetId": true,
+    "oldRetained": true,
+    "progressPreserved": true,
+    "subtitleRebound": true
+  },
+  "range": {
+    "boundaryErrorMs": 99,
+    "skippedMiddle": true,
+    "advancedRangeIndex": 1,
+    "switches100": {
+      "switches": 100,
+      "elapsedMs": 15838
+    }
+  },
+  "subtitle": {
+    "zeroRejected": true,
+    "cues": 1000,
+    "pageInfo": "961–1000 / 1000"
+  },
+  "error": "",
+  "status": "PASS"
+}

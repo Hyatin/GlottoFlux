@@ -176,3 +176,22 @@ flowchart LR
 ## Phase II-3 · 原声音频（ADR-030）
 
 不可变 AudioAsset（OPFS 流式 / IDB Blob 回退）→ MediaRange → AudioChapter/Track；字幕 SubtitleTrack 区分展示与可信切片；本地 HTMLAudioElement 单宿主（播放前暂停故事宿主，暂停释放资源）；独立媒体进度，不伪造语义锚点；文本关联仅顺序、未验证对齐；未来 ASR/对齐/翻译/TTS 经统一服务中心执行器，可跳过/复用/局部重做，当前不自动外呼。
+
+## Phase II-3-R · 音频资产与播放运行时（ADR-031）
+
+```mermaid
+flowchart LR
+  File[音频文件] --> Stage[staging mediaKey + 分块流式写]
+  Stage --> OPFS[(OPFS 优先 / IDB Blob 回退)]
+  Stage --> Meta[元数据事务: assets/chapters/subtitles/progress/books]
+  OldAsset[旧不可变资产版本] -->|保留 supersededBy| Archive[(历史原版)]
+  Replace[替换/重关联] --> Stage
+  Replace -->|兼容| Meta
+  Replace -->|不兼容需确认| Meta
+  Runtime[PlaybackRuntime: generation/book/chapter/range/asset/rate] --> Range{range.endMs 边界}
+  Range -->|下一范围/章节| Runtime
+  Range -->|最终| Stop[保存并释放 src/objectURL]
+  Runtime --> Progress[规范化 offset/absoluteMediaMs/assetId/rate 覆盖保存]
+```
+
+字幕信任分离：parsed → timeValid → displayable → userConfirmed → trustedSlices；`trustedAlignment=false`、`eligibleForSemanticProgress=false` 始终成立；换源/分章后 needsReview 重算。

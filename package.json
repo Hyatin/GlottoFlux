@@ -26,7 +26,8 @@
     "test:services": "node scripts/services-accept.mjs",
     "test:text": "node scripts/text-accept.mjs",
     "test:text-perf": "node --expose-gc --experimental-transform-types scripts/text-perf.mjs",
-    "test:audio": "node scripts/audio-accept.mjs"
+    "test:audio": "node scripts/audio-accept.mjs",
+    "test:audio-v": "node scripts/audio-v-accept.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.58.2",
