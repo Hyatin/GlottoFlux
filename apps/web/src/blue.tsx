@@ -16,6 +16,8 @@ const paths = {
   modes:
     'M3 7h3m5 0h10M3 17h10m5 0h3M6 7a2.5 2.5 0 1 1 5 0 2.5 2.5 0 1 1-5 0M13 17a2.5 2.5 0 1 1 5 0 2.5 2.5 0 1 1-5 0',
   editor: 'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
+  services:
+    'M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7zM7 8h.01M16 8h.01M7 16h.01M16 16h.01',
   settings:
     'M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2M19 12a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
   heart: 'M12 21 3 12C-2 4 7 1 12 7c5-6 14-3 9 5z',
@@ -62,7 +64,7 @@ export function Cover({ id }: { id: string }) {
 }
 export function useView() {
   const valid = () =>
-    ['home', 'library', 'player', 'wide', 'lyrics', 'modes', 'editor', 'settings'].find(
+    ['home', 'library', 'player', 'wide', 'lyrics', 'modes', 'editor', 'services', 'settings'].find(
       (x) => location.hash === '#' + x,
     ) ?? 'player';
   const [page, set] = useState(valid);
@@ -84,6 +86,7 @@ export function Navigation({ t, page }: { t: T; page: string }) {
     lyrics: t('同步阅读', 'Reading'),
     modes: t('收听模式', 'Modes'),
     editor: t('编排', 'Arrange'),
+    services: t('AI 服务中心', 'AI services'),
     settings: t('设置', 'Settings'),
   };
   return (

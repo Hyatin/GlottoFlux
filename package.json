@@ -22,7 +22,8 @@
     "check": "npm run lint && npm run typecheck && npm test && npm run build",
     "probe:browser": "node scripts/probe-browser.mjs",
     "api": "node --experimental-transform-types apps/api/server.ts",
-    "test:account": "node scripts/accounts.mjs"
+    "test:account": "node scripts/accounts.mjs",
+    "test:services": "node scripts/services-accept.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.58.2",

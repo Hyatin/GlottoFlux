@@ -2,6 +2,7 @@ import { Timeline, Preferences, useOptions, Seconds } from './refine.tsx';
 import { display, clock, cues } from './reference.ts';
 import { Cover, Favorite, Navigation, Theme, Reader, Glyph, useView, sentences, starKey } from './blue.tsx';
 import { PrivateShelf } from './private.tsx';
+import { ServiceCenter } from './services.tsx';
 import { flatten, toTree } from './tree.ts';
 import { selected, privateKey } from './private.tsx';
 import { PublicDemoSource, LocalPrivateSource } from './content.ts';
@@ -1215,6 +1216,7 @@ function App() {
       )}
       <main className="shell layout">
         <div className="left">
+          {page === 'services' && <ServiceCenter t={t} owner={account} />}
           {page === 'home' && (
             <section className="landing">
               <h1>{t('听见故事', 'Listen in')}</h1>
@@ -1245,6 +1247,10 @@ function App() {
                 <a href="#modes">
                   <Glyph k="modes" />
                   {t('收听模式', 'Listening modes')}
+                </a>
+                <a href="#services">
+                  <Glyph k="services" />
+                  {t('AI 服务中心', 'AI Service Center')}
                 </a>
               </div>
             </section>
