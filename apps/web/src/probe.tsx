@@ -29,7 +29,7 @@ function Probe(){
   },[]);
   const play=async()=>{try{await audio.current?.play();setError('');}catch(e){setError(String(e));}};
   return <main>
-    <p className="label">GlottoFlux · 语漾</p>
+    <p className="label">GlottoFlux · 语样</p>
     <h1>Audio feasibility probe</h1>
     <p>This is a development-only media test, not the listening product. No story progress or exposure is inferred. The four-second signal is generated locally.</p>
     <audio data-testid="audio" ref={audio} src={url} preload="metadata"
