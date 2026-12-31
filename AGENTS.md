@@ -49,3 +49,7 @@ Phase I-F · [播放器边界](docs/PHASE_I_F_SPECIFICATION.md) · [视觉系统
 I-F.1 遵循[语义定位和显示契约](docs/PHASE_I_F_1_SPECIFICATION.md)与[评审路径](docs/OWNER_VALIDATION_I_F_1.md)。时间轴索引和揭示状态仅留在客户端。
 
 [多源内容基线](docs/CONTENT_SOURCES.md)要求文本与原音平级。原音不要求文字稿或重新合成，原始输入与已对齐播放包分层处理。
+
+## Phase II · owner decisions after 13db908
+
+Before content or service work read [the Phase II baseline](docs/PHASE_II_BASELINE.md) and [direct service gates](docs/DIRECT_SERVICES.md). Start with II-0 and II-1A. Authorized free client-direct translation is a standalone P0 delivery. Never substitute BYOK, local inference, account credits, mocked transport or a proxy. Keep it BLOCKED if authorization or real evidence is absent. Treat sending content for processing, paid use, and publishing as separate opt-ins. Preserve all prior privacy, resource and deployment limits. Track unmet FR40 and hardware checks independently.
