@@ -46,12 +46,49 @@ export type ProcessingWindow = Readonly<{
   stages: readonly StageProgress[];
   state: ProcessingWindowState;
   completedRanges: readonly Range[];
-  /** Artifact-proven coverage; manual progress entries never count as verified completion. */
+  /**
+   * Global completion coverage: ranges where every REQUIRED stage requirement is satisfied.
+   * Manual progress entries and single-stage artifacts never count as global completion.
+   */
   verifiedCoverage?: readonly Range[];
   verificationPending?: boolean;
+  /** Required/optional stage requirements and trusted existing-resource satisfaction. */
+  stageRequirements?: readonly StageRequirement[];
+  /** Per-stage artifact-proven and trusted-existing coverage (bounded, not event history). */
+  stageCoverage?: readonly StageCoverage[];
   languages?: Readonly<{ source: string; target: string; native: string }>;
   resumeToken?: Id;
   failureReason?: Id;
+}>;
+
+export type ExistingResourceKind =
+  | 'original_audio'
+  | 'original_text'
+  | 'existing_translation'
+  | 'existing_alignment'
+  | 'existing_speech'
+  | 'existing_transcript';
+export type ExistingResourceSatisfaction = Readonly<{
+  resource: SourceInputRef;
+  resourceKind: ExistingResourceKind;
+  trust: 'trusted' | 'user_confirmed';
+  evidenceRef: Id;
+  ranges: readonly Range[];
+}>;
+export type StageRequirement = Readonly<{
+  stage: ProcessingStage;
+  necessity: 'required' | 'optional';
+  /** Artifact kinds accepted as evidence for this stage (never shared across stages by default). */
+  evidenceKinds: readonly ArtifactKind[];
+  /** Trusted existing resources satisfying ranges without regeneration. */
+  satisfiedBy?: readonly ExistingResourceSatisfaction[];
+  /** Optional stage may be explicitly skipped; required stages may not. */
+  skipped?: boolean;
+}>;
+export type StageCoverage = Readonly<{
+  stage: ProcessingStage;
+  artifactRanges: readonly Range[];
+  existingRanges: readonly Range[];
 }>;
 
 export type ChapterAvailability = Readonly<{
@@ -142,6 +179,132 @@ function rangeWithin(x: unknown, p: string, version: string, start: number, end:
     fail('RANGE_VERSION_OR_BOUNDS', p);
 }
 
+export const STAGE_EVIDENCE_KINDS: Readonly<Record<ProcessingStage, readonly ArtifactKind[]>> = {
+  import: [],
+  vad: [],
+  asr: ['transcript'],
+  segmentation: [],
+  alignment: ['alignment'],
+  translation: ['translation'],
+  auxiliary: ['auxiliary'],
+  synthesis: ['speech'],
+  proofreading: ['transcript', 'translation'],
+};
+const DEFAULT_OPTIONAL_STAGES: readonly ProcessingStage[] = [
+  'import', 'vad', 'segmentation', 'auxiliary',
+];
+const STAGE_RESOURCE_KINDS: Readonly<Record<ProcessingStage, readonly ExistingResourceKind[]>> = {
+  import: ['original_audio', 'original_text', 'existing_translation', 'existing_speech', 'existing_transcript', 'existing_alignment'],
+  vad: ['original_audio', 'existing_alignment'],
+  asr: ['original_text', 'existing_transcript'],
+  segmentation: ['original_text', 'existing_transcript'],
+  alignment: ['existing_alignment'],
+  translation: ['existing_translation'],
+  auxiliary: ['existing_translation', 'existing_transcript', 'original_text'],
+  synthesis: ['original_audio', 'existing_speech'],
+  proofreading: ['existing_translation', 'existing_transcript', 'original_text'],
+};
+export const EXISTING_RESOURCE_KINDS: readonly ExistingResourceKind[] = [
+  'original_audio', 'original_text', 'existing_translation', 'existing_alignment', 'existing_speech',
+  'existing_transcript',
+];
+
+export function deriveStageRequirements(stages: readonly ProcessingStage[]): readonly StageRequirement[] {
+  return stages.map((stage) => ({
+    stage,
+    necessity:
+      DEFAULT_OPTIONAL_STAGES.includes(stage) || STAGE_EVIDENCE_KINDS[stage].length === 0
+        ? 'optional'
+        : 'required',
+    evidenceKinds: [...STAGE_EVIDENCE_KINDS[stage]],
+  }));
+}
+export function resolveStageRequirements(
+  window: Pick<ProcessingWindow, 'stages' | 'stageRequirements'>,
+): readonly StageRequirement[] {
+  return window.stageRequirements ?? deriveStageRequirements(window.stages.map((s) => s.stage));
+}
+export function mergeRanges(ranges: readonly Range[]): Range[] {
+  return [...ranges]
+    .sort((a, b) => a.start - b.start || a.end - b.end)
+    .reduce<Range[]>((acc, r) => {
+      const last = acc.at(-1);
+      if (last && last.contentVersionId === r.contentVersionId && r.start <= last.end)
+        acc[acc.length - 1] = {
+          contentVersionId: last.contentVersionId,
+          start: last.start,
+          end: Math.max(last.end, r.end),
+        };
+      else acc.push({ ...r });
+      return acc;
+    }, []);
+}
+function intersectRanges(a: readonly Range[], b: readonly Range[]): Range[] {
+  const out: Range[] = [];
+  const left = mergeRanges(a),
+    right = mergeRanges(b);
+  let i = 0,
+    j = 0;
+  while (i < left.length && j < right.length) {
+    const l = left[i]!,
+      r = right[j]!;
+    if (l.contentVersionId !== r.contentVersionId) {
+      if (l.contentVersionId < r.contentVersionId) i++;
+      else j++;
+      continue;
+    }
+    const start = Math.max(l.start, r.start),
+      end = Math.min(l.end, r.end);
+    if (start < end) {
+      const last = out.at(-1);
+      if (last && last.contentVersionId === l.contentVersionId && start <= last.end)
+        out[out.length - 1] = {
+          contentVersionId: last.contentVersionId,
+          start: last.start,
+          end: Math.max(last.end, end),
+        };
+      else out.push({ contentVersionId: l.contentVersionId, start, end });
+    }
+    if (l.end < r.end) i++;
+    else j++;
+  }
+  return out;
+}
+export function stageSatisfiedRanges(
+  window: Pick<ProcessingWindow, 'stages' | 'range' | 'stageRequirements' | 'stageCoverage'>,
+  stage: ProcessingStage,
+): Range[] {
+  const req = resolveStageRequirements(window).find((r) => r.stage === stage);
+  if (!req) return [];
+  const cov = window.stageCoverage?.find((c) => c.stage === stage);
+  const existing = (req.satisfiedBy ?? []).flatMap((s) => s.ranges);
+  const ranges = mergeRanges([...(cov?.artifactRanges ?? []), ...existing]);
+  return ranges.filter((r) => r.start >= window.range.start && r.end <= window.range.end);
+}
+/**
+ * Intersection of satisfied ranges across all REQUIRED stage requirements. Empty when any
+ * required stage has no proof or when required stages cover disjoint ranges.
+ */
+export function requiredStageCoverage(
+  window: Pick<ProcessingWindow, 'stages' | 'range' | 'stageRequirements' | 'stageCoverage'>,
+): Range[] {
+  const required = resolveStageRequirements(window).filter((r) => r.necessity === 'required');
+  if (!required.length) return [];
+  let result: Range[] = [{ ...window.range }];
+  for (const req of required) {
+    result = intersectRanges(result, stageSatisfiedRanges(window, req.stage));
+    if (!result.length) break;
+  }
+  return result;
+}
+export function isWindowProductionComplete(
+  window: Pick<ProcessingWindow, 'stages' | 'range' | 'stageRequirements' | 'stageCoverage'>,
+): boolean {
+  const required = resolveStageRequirements(window).filter((r) => r.necessity === 'required');
+  if (!required.length) return false;
+  return coverageCovers(requiredStageCoverage(window), window.range);
+}
+
 function coverageCovers(ranges: readonly Range[], target: Range): boolean {
   let next = target.start;
   for (const r of [...ranges].sort((a, b) => a.start - b.start || a.end - b.end)) {
@@ -158,7 +321,8 @@ export function validateProcessingWindow(x: unknown): Result<ProcessingWindow> {
       o = rec(v, p, [
         'schemaVersion', 'id', 'version', 'contentVersionId', 'chapterId', 'range', 'inputRefs',
         'processingProfile', 'stages', 'state', 'completedRanges', 'verifiedCoverage',
-        'verificationPending', 'languages', 'resumeToken', 'failureReason',
+        'verificationPending', 'stageRequirements', 'stageCoverage', 'languages',
+        'resumeToken', 'failureReason',
       ]);
     schemaOne(o.schemaVersion, p + '.schemaVersion');
     id(o.id, p + '.id');
@@ -190,6 +354,130 @@ export function validateProcessingWindow(x: unknown): Result<ProcessingWindow> {
     });
     if (!stages.length) fail('EMPTY_SEQUENCE', p + '.stages');
     unique(stages.map((s) => s.stage), p + '.stages');
+    const stageNames = stages.map((s) => s.stage as ProcessingStage);
+    let stageRequirements: StageRequirement[] | undefined;
+    if (Object.hasOwn(o, 'stageRequirements')) {
+      const rawReqs = list(o.stageRequirements, p + '.stageRequirements', STAGES.length);
+      if (rawReqs.length !== stageNames.length)
+        fail('STAGE_REQUIREMENTS_MISMATCH', p + '.stageRequirements');
+      const seenStages = new Set<string>();
+      stageRequirements = rawReqs.map((x, i) => {
+        const q = p + '.stageRequirements.' + i;
+        const so = rec(x, q, ['stage', 'necessity', 'evidenceKinds', 'satisfiedBy', 'skipped']);
+        const st = one(so.stage, STAGES, q + '.stage');
+        if (!stageNames.includes(st)) fail('STAGE_REQUIREMENTS_MISMATCH', q + '.stage');
+        if (seenStages.has(st)) fail('DUPLICATE_STAGE_REQUIREMENT', q + '.stage');
+        seenStages.add(st);
+        const necessity = one(so.necessity, ['required', 'optional'], q + '.necessity');
+        const kinds = list(so.evidenceKinds, q + '.evidenceKinds', ARTIFACT_KINDS.length).map((w, j) =>
+          one(w, ARTIFACT_KINDS, q + '.evidenceKinds.' + j),
+        );
+        unique(kinds, q + '.evidenceKinds');
+        if (necessity === 'required' && !kinds.length)
+          fail('REQUIRED_STAGE_WITHOUT_EVIDENCE', q + '.evidenceKinds');
+        let skipped = false;
+        if (Object.hasOwn(so, 'skipped')) {
+          skipped = bool(so.skipped, q + '.skipped');
+          if (skipped && necessity === 'required') fail('CANNOT_SKIP_REQUIRED_STAGE', q + '.skipped');
+        }
+        let satisfiedBy: ExistingResourceSatisfaction[] | undefined;
+        if (Object.hasOwn(so, 'satisfiedBy')) {
+          satisfiedBy = list(so.satisfiedBy, q + '.satisfiedBy', 16).map((w, j) => {
+            const sq = q + '.satisfiedBy.' + j;
+            const sat = rec(w, sq, ['resource', 'resourceKind', 'trust', 'evidenceRef', 'ranges']);
+            const resource = sourceInputRef(sat.resource, sq + '.resource');
+            const matched = inputs.some(
+              (inp) =>
+                inp.assetId === resource.assetId &&
+                inp.assetVersion === resource.assetVersion &&
+                (inp.digest ?? '') === (resource.digest ?? ''),
+            );
+            if (!matched) fail('SATISFACTION_RESOURCE_MISMATCH', sq + '.resource');
+            const resourceKind = one(sat.resourceKind, EXISTING_RESOURCE_KINDS, sq + '.resourceKind');
+            if (!STAGE_RESOURCE_KINDS[st].includes(resourceKind))
+              fail('INCOMPATIBLE_RESOURCE_SATISFACTION', sq + '.resourceKind');
+            const trust = one(
+              sat.trust,
+              ['trusted', 'user_confirmed', 'approximate', 'untrusted', 'rejected'],
+              sq + '.trust',
+            );
+            if (trust !== 'trusted' && trust !== 'user_confirmed')
+              fail('UNTRUSTED_RESOURCE_SATISFACTION', sq + '.trust');
+            id(sat.evidenceRef, sq + '.evidenceRef');
+            const ranges = list(sat.ranges, sq + '.ranges', 100_000).map((rr, ri) => {
+              rangeWithin(rr, sq + '.ranges.' + ri, cv, r.start, r.end);
+              return rr as Range;
+            });
+            if (!ranges.length) fail('EMPTY_SATISFACTION_RANGES', sq + '.ranges');
+            let lastEnd = r.start;
+            for (const rr of [...ranges].sort((a, b) => a.start - b.start || a.end - b.end)) {
+              if (rr.start < lastEnd) fail('OVERLAPPING_SATISFACTION_RANGES', sq + '.ranges');
+              lastEnd = rr.end;
+            }
+            return {
+              resource,
+              resourceKind,
+              trust,
+              evidenceRef: sat.evidenceRef as string,
+              ranges,
+            } as ExistingResourceSatisfaction;
+          });
+        }
+        return {
+          stage: st,
+          necessity,
+          evidenceKinds: kinds,
+          ...(satisfiedBy ? { satisfiedBy } : {}),
+          ...(skipped ? { skipped: true } : {}),
+        } as StageRequirement;
+      });
+      if (seenStages.size !== stageNames.length)
+        fail('STAGE_REQUIREMENTS_MISMATCH', p + '.stageRequirements');
+    }
+    const requirementsForCheck = stageRequirements ?? deriveStageRequirements(stageNames);
+    let stageCoverage: StageCoverage[] | undefined;
+    if (Object.hasOwn(o, 'stageCoverage')) {
+      const seenCoverage = new Set<string>();
+      stageCoverage = list(o.stageCoverage, p + '.stageCoverage', STAGES.length).map((x, i) => {
+        const q = p + '.stageCoverage.' + i;
+        const co = rec(x, q, ['stage', 'artifactRanges', 'existingRanges']);
+        const st = one(co.stage, STAGES, q + '.stage');
+        if (!stageNames.includes(st)) fail('STAGE_COVERAGE_UNKNOWN_STAGE', q + '.stage');
+        if (seenCoverage.has(st)) fail('DUPLICATE_STAGE_COVERAGE', q + '.stage');
+        seenCoverage.add(st);
+        const readRanges = (w: unknown, wp: string) => {
+          const ranges = list(w, wp, 100_000).map((rr, ri) => {
+            rangeWithin(rr, wp + '.' + ri, cv, r.start, r.end);
+            return rr as Range;
+          });
+          let lastEnd = r.start;
+          for (const rr of [...ranges].sort((a, b) => a.start - b.start || a.end - b.end)) {
+            if (rr.start < lastEnd) fail('OVERLAPPING_STAGE_COVERAGE', wp);
+            lastEnd = rr.end;
+          }
+          return ranges;
+        };
+        const artifactRanges = readRanges(co.artifactRanges, q + '.artifactRanges');
+        const existingRanges = readRanges(co.existingRanges, q + '.existingRanges');
+        const req = requirementsForCheck.find((rr) => rr.stage === st);
+        const expectedExisting = mergeRanges((req?.satisfiedBy ?? []).flatMap((sat) => sat.ranges));
+        const norm = (rs: readonly Range[]) =>
+          JSON.stringify(
+            [...rs]
+              .sort((a, b) => a.start - b.start || a.end - b.end)
+              .map((x) => [x.start, x.end]),
+          );
+        if (norm(existingRanges) !== norm(expectedExisting))
+          fail('STAGE_COVERAGE_MISMATCH', q + '.existingRanges');
+        return { stage: st, artifactRanges, existingRanges } as StageCoverage;
+      });
+    }
+    const requirementCoverage = requiredStageCoverage({
+      stages: stages as unknown as StageProgress[],
+      range: r,
+      stageRequirements: requirementsForCheck,
+      stageCoverage: stageCoverage ?? [],
+    });
     const state = one(o.state, WINDOW_STATES, p + '.state');
     const verified = Object.hasOwn(o, 'verifiedCoverage')
       ? list(o.verifiedCoverage, p + '.verifiedCoverage', 100_000).map((c, i) => {
@@ -203,6 +491,18 @@ export function validateProcessingWindow(x: unknown): Result<ProcessingWindow> {
         if (rr.start < lastEnd) fail('OVERLAPPING_VERIFIED_RANGE', p + '.verifiedCoverage');
         lastEnd = rr.end;
       }
+      const legacySnapshotShape =
+        !Object.hasOwn(o, 'stageRequirements') && !Object.hasOwn(o, 'stageCoverage');
+      if (!legacySnapshotShape) {
+        const norm = (rs: readonly Range[]) =>
+          JSON.stringify(
+            [...rs]
+              .sort((a, b) => a.start - b.start || a.end - b.end)
+              .map((x) => [x.start, x.end]),
+          );
+        if (norm(verified) !== norm(requirementCoverage))
+          fail('VERIFIED_COVERAGE_MISMATCH', p + '.verifiedCoverage');
+      }
     }
     if (state === 'queued' && stages.some((s) => s.status !== 'pending')) fail('INVALID_WINDOW_STATE', p + '.state');
     if (state === 'running' && stages.some((s) => s.status === 'cancelled' || s.status === 'failed'))
@@ -210,8 +510,7 @@ export function validateProcessingWindow(x: unknown): Result<ProcessingWindow> {
     if (state === 'running' && !stages.some((s) => s.status === 'running')) fail('INVALID_WINDOW_STATE', p + '.state');
     if (state === 'paused' && stages.some((s) => s.status === 'running')) fail('INVALID_WINDOW_STATE', p + '.state');
     if (state === 'complete') {
-      if (stages.some((s) => s.status !== 'done')) fail('INVALID_WINDOW_STATE', p + '.state');
-      if (!verified || !coverageCovers(verified, r)) fail('UNVERIFIED_COMPLETION', p + '.verifiedCoverage');
+      if (!coverageCovers(requirementCoverage, r)) fail('UNVERIFIED_COMPLETION', p + '.stageCoverage');
     }
     if (state === 'partial' && !stages.some((s) => s.status === 'done'))
       fail('INVALID_WINDOW_STATE', p + '.state');

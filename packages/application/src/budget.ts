@@ -12,12 +12,30 @@ import type {
 import { validateAuthorizationGrant, validateBudgetLimits } from '@glottoflux/contracts';
 
 export type ReservationState = 'held' | 'settled' | 'released';
+export type BudgetOperationIdentity = Readonly<{
+  /** Stable operation issuer (e.g. local actor/device/task issuer). */
+  issuer: string;
+  /** Budget scope identifier; different scopes have independent sequence watermarks. */
+  scope: string;
+  /** Monotonically issued sequence number per (issuer, scope). */
+  sequence: number;
+}>;
 export type Reservation = Readonly<{
   id: string;
   amountMinor: number | null;
   known: boolean;
   state: ReservationState;
   purpose?: string;
+  operationKey?: string;
+  sequence?: number;
+}>;
+export type WatermarkWindowEntry = Readonly<{ sequence: number; state: 'held' | 'done' }>;
+export type BudgetWatermark = Readonly<{
+  key: string;
+  /** Highest confirmed/retired sequence; -1 when nothing is retired yet. */
+  watermark: number;
+  /** Bounded out-of-order window of active/terminal sequences above the watermark. */
+  window: readonly WatermarkWindowEntry[];
 }>;
 export type LedgerSnapshot = Readonly<{
   schemaVersion: 1;
@@ -27,6 +45,8 @@ export type LedgerSnapshot = Readonly<{
   monthSpentMinor: number;
   /** Active held reservations plus a bounded window of terminal receipts. */
   reservations: readonly Reservation[];
+  /** Bounded monotonic operation watermarks and out-of-order windows. */
+  watermarks: readonly BudgetWatermark[];
 }>;
 export type ReserveRequest = Readonly<{
   id: string;
@@ -34,10 +54,22 @@ export type ReserveRequest = Readonly<{
   service?: Pick<AiServiceProfile, 'cost'>;
   paid?: boolean;
   purpose?: string;
+  /** Recommended structured operation identity for replay-safe bounded idempotency. */
+  operation?: BudgetOperationIdentity;
 }>;
-export type BudgetLedgerOptions = Readonly<{ maxHeld?: number; maxReceipts?: number }>;
+export type BudgetLedgerOptions = Readonly<{
+  maxHeld?: number;
+  maxReceipts?: number;
+  maxWatermarkKeys?: number;
+  maxOutOfOrder?: number;
+}>;
 
-export const BUDGET_LEDGER_DEFAULTS = Object.freeze({ maxHeld: 1024, maxReceipts: 128 });
+export const BUDGET_LEDGER_DEFAULTS = Object.freeze({
+  maxHeld: 1024,
+  maxReceipts: 128,
+  maxWatermarkKeys: 128,
+  maxOutOfOrder: 256,
+});
 
 function isEstimate(x: CostEstimate): boolean {
   if (typeof x !== 'object' || x === null) return false;
@@ -53,7 +85,7 @@ function reservationRecord(
 ): { ok: true; value: Reservation } | { ok: false } {
   if (typeof x !== 'object' || x === null || Array.isArray(x)) return { ok: false };
   const o = x as Record<string, unknown>;
-  const allowed = ['id', 'amountMinor', 'known', 'state', 'purpose'];
+  const allowed = ['id', 'amountMinor', 'known', 'state', 'purpose', 'operationKey', 'sequence'];
   if (Object.keys(o).some((k) => !allowed.includes(k))) return { ok: false };
   if (typeof o.id !== 'string' || !o.id.trim() || o.id.length > 512) return { ok: false };
   if (typeof o.known !== 'boolean') return { ok: false };
@@ -66,6 +98,19 @@ function reservationRecord(
     return { ok: false };
   }
   if (o.state === 'settled' && !o.known) return { ok: false };
+  const hasKey = o.operationKey !== undefined;
+  const hasSeq = o.sequence !== undefined;
+  if (hasKey !== hasSeq) return { ok: false };
+  if (hasKey) {
+    if (
+      typeof o.operationKey !== 'string' ||
+      !o.operationKey.trim() ||
+      o.operationKey.length > 600 ||
+      !Number.isSafeInteger(o.sequence) ||
+      (o.sequence as number) < 0
+    )
+      return { ok: false };
+  }
   return {
     ok: true,
     value: {
@@ -74,18 +119,69 @@ function reservationRecord(
       known: o.known,
       state: o.state as ReservationState,
       ...(o.purpose !== undefined ? { purpose: o.purpose as string } : {}),
+      ...(hasKey
+        ? { operationKey: o.operationKey as string, sequence: o.sequence as number }
+        : {}),
     },
   };
+}
+
+function operationFromRequest(
+  req: ReserveRequest,
+): { ok: true; value?: { key: string; sequence: number } } | { ok: false; error: { code: string } } {
+  if (req.operation !== undefined) {
+    const raw = req.operation as unknown;
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return { ok: false, error: { code: 'INVALID_OPERATION' } };
+    const o = raw as Record<string, unknown>;
+    if (Object.keys(o).some((k) => !['issuer', 'scope', 'sequence'].includes(k)))
+      return { ok: false, error: { code: 'INVALID_OPERATION' } };
+    if (
+      typeof o.issuer !== 'string' ||
+      !o.issuer.trim() ||
+      o.issuer.length > 256 ||
+      o.issuer.includes('\u0000') ||
+      typeof o.scope !== 'string' ||
+      !o.scope.trim() ||
+      o.scope.length > 256 ||
+      o.scope.includes('\u0000') ||
+      !Number.isSafeInteger(o.sequence) ||
+      (o.sequence as number) < 0
+    )
+      return { ok: false, error: { code: 'INVALID_OPERATION' } };
+    return {
+      ok: true,
+      value: { key: `o:${o.issuer}\u0000${o.scope}`, sequence: o.sequence as number },
+    };
+  }
+  // Legacy compatibility: simple short-prefix ids with a trailing decimal sequence use a
+  // bounded monotonic watermark. Arbitrary/opaque ids still use bounded terminal receipts.
+  const match = /^([A-Za-z0-9_.:-]{0,32}?)(\d+)$/.exec(req.id);
+  if (match && match[2]!.length <= 15) {
+    const sequence = Number(match[2]);
+    if (Number.isSafeInteger(sequence) && sequence >= 0)
+      return { ok: true, value: { key: `l:${match[1]!}`, sequence } };
+  }
+  return { ok: true };
+}
+
+interface WatermarkState {
+  watermark: number;
+  window: Map<number, 'held' | 'done'>;
 }
 
 /**
  * Deterministic single-threaded budget ledger. `reserve` is synchronous so concurrent callers
  * cannot both pass the remaining-budget check; callers settle or release after completion.
  *
- * Storage is bounded: active held reservations are capped (`maxHeld`), and terminal receipts
- * are kept only in a bounded window (`maxReceipts`) for recent duplicate/conflict detection.
- * Settlement only accepts currently held reservations, so an evicted old receipt can never
- * re-settle or double charge.
+ * Storage is bounded:
+ * - active held reservations (`maxHeld`);
+ * - recent terminal receipts (`maxReceipts`);
+ * - monotonic operation watermarks (`maxWatermarkKeys`) with bounded out-of-order windows
+ *   (`maxOutOfOrder`) that reject replayed old operations even after receipts are evicted.
+ *
+ * Local logical spend is distinct from provider billing: when a provider does not support
+ * idempotency, this ledger can prevent local double counting/replay but cannot guarantee
+ * exactly-once external billing. Unknown external results remain held/reconciliation states.
  */
 export class BudgetLedger {
   readonly #limits: BudgetLimits;
@@ -94,8 +190,11 @@ export class BudgetLedger {
   #monthSpent = 0;
   readonly #held = new Map<string, Reservation>();
   readonly #receipts = new Map<string, Reservation>();
+  readonly #watermarks = new Map<string, WatermarkState>();
   readonly #maxHeld: number;
   readonly #maxReceipts: number;
+  readonly #maxWatermarkKeys: number;
+  readonly #maxOutOfOrder: number;
 
   constructor(limits: BudgetLimits, options: BudgetLedgerOptions = {}) {
     const valid = validateBudgetLimits(limits);
@@ -103,12 +202,11 @@ export class BudgetLedger {
     this.#limits = valid.value;
     this.#maxHeld = options.maxHeld ?? BUDGET_LEDGER_DEFAULTS.maxHeld;
     this.#maxReceipts = options.maxReceipts ?? BUDGET_LEDGER_DEFAULTS.maxReceipts;
-    if (
-      !Number.isSafeInteger(this.#maxHeld) ||
-      this.#maxHeld < 1 ||
-      !Number.isSafeInteger(this.#maxReceipts) ||
-      this.#maxReceipts < 0
-    )
+    this.#maxWatermarkKeys = options.maxWatermarkKeys ?? BUDGET_LEDGER_DEFAULTS.maxWatermarkKeys;
+    this.#maxOutOfOrder = options.maxOutOfOrder ?? BUDGET_LEDGER_DEFAULTS.maxOutOfOrder;
+    for (const n of [this.#maxHeld, this.#maxWatermarkKeys, this.#maxOutOfOrder])
+      if (!Number.isSafeInteger(n) || n < 1) throw Error('INVALID_LEDGER_OPTIONS');
+    if (!Number.isSafeInteger(this.#maxReceipts) || this.#maxReceipts < 0)
       throw Error('INVALID_LEDGER_OPTIONS');
   }
   static fromSnapshot(snapshot: LedgerSnapshot, options: BudgetLedgerOptions = {}): BudgetLedger {
@@ -116,7 +214,8 @@ export class BudgetLedger {
       throw Error('INVALID_SNAPSHOT');
     const raw = snapshot as unknown as Record<string, unknown>;
     const allowed = [
-      'schemaVersion', 'limits', 'bookSpentMinor', 'daySpentMinor', 'monthSpentMinor', 'reservations',
+      'schemaVersion', 'limits', 'bookSpentMinor', 'daySpentMinor', 'monthSpentMinor',
+      'reservations', 'watermarks',
     ];
     if (Object.keys(raw).some((k) => !allowed.includes(k)) || raw.schemaVersion !== 1)
       throw Error('INVALID_SNAPSHOT');
@@ -164,6 +263,72 @@ export class BudgetLedger {
       [limits.value.monthLimitMinor, monthSpent] as const,
     ])
       if (limit !== null && value + heldKnown > limit) throw Error('INVALID_SNAPSHOT');
+    const rawWatermarks = raw.watermarks ?? [];
+    if (!Array.isArray(rawWatermarks) || rawWatermarks.length > ledger.#maxWatermarkKeys)
+      throw Error('INVALID_SNAPSHOT');
+    for (const entry of rawWatermarks) {
+      if (typeof entry !== 'object' || entry === null || Array.isArray(entry))
+        throw Error('INVALID_SNAPSHOT');
+      const entryObj = entry as Record<string, unknown>;
+      if (Object.keys(entryObj).some((k) => !['key', 'watermark', 'window'].includes(k)))
+        throw Error('INVALID_SNAPSHOT');
+      if (
+        typeof entryObj.key !== 'string' ||
+        !entryObj.key.trim() ||
+        entryObj.key.length > 600 ||
+        ledger.#watermarks.has(entryObj.key)
+      )
+        throw Error('INVALID_SNAPSHOT');
+      if (!Number.isSafeInteger(entryObj.watermark) || (entryObj.watermark as number) < -1)
+        throw Error('INVALID_SNAPSHOT');
+      const watermark = entryObj.watermark as number;
+      if (!Array.isArray(entryObj.window) || entryObj.window.length > ledger.#maxOutOfOrder)
+        throw Error('INVALID_SNAPSHOT');
+      const window = new Map<number, 'held' | 'done'>();
+      for (const item of entryObj.window) {
+        if (typeof item !== 'object' || item === null || Array.isArray(item))
+          throw Error('INVALID_SNAPSHOT');
+        const it = item as Record<string, unknown>;
+        if (Object.keys(it).some((k) => !['sequence', 'state'].includes(k)))
+          throw Error('INVALID_SNAPSHOT');
+        if (!Number.isSafeInteger(it.sequence) || (it.sequence as number) <= watermark)
+          throw Error('INVALID_SNAPSHOT');
+        if (it.state !== 'held' && it.state !== 'done') throw Error('INVALID_SNAPSHOT');
+        if (window.has(it.sequence as number)) throw Error('INVALID_SNAPSHOT');
+        window.set(it.sequence as number, it.state);
+      }
+      ledger.#watermarks.set(entryObj.key, { watermark, window });
+    }
+    // Reservation ↔ watermark consistency validation.
+    for (const r of ledger.#held.values()) {
+      if (r.operationKey === undefined) continue;
+      const state = ledger.#watermarks.get(r.operationKey);
+      if (!state) throw Error('INVALID_SNAPSHOT');
+      if (r.sequence === undefined || r.sequence <= state.watermark) throw Error('INVALID_SNAPSHOT');
+      if (state.window.get(r.sequence) !== 'held') throw Error('INVALID_SNAPSHOT');
+    }
+    for (const [key, state] of ledger.#watermarks) {
+      for (const [sequence, status] of state.window) {
+        if (status === 'held') {
+          const found = [...ledger.#held.values()].some(
+            (r) => r.operationKey === key && r.sequence === sequence,
+          );
+          if (!found) throw Error('INVALID_SNAPSHOT');
+        } else {
+          const isHeld = [...ledger.#held.values()].some(
+            (r) => r.operationKey === key && r.sequence === sequence,
+          );
+          if (isHeld) throw Error('INVALID_SNAPSHOT');
+        }
+      }
+    }
+    for (const r of ledger.#receipts.values()) {
+      if (r.operationKey === undefined) continue;
+      const state = ledger.#watermarks.get(r.operationKey);
+      if (!state || r.sequence === undefined) throw Error('INVALID_SNAPSHOT');
+      if (r.sequence <= state.watermark) continue;
+      if (state.window.get(r.sequence) !== 'done') throw Error('INVALID_SNAPSHOT');
+    }
     return ledger;
   }
   snapshot(): LedgerSnapshot {
@@ -174,6 +339,15 @@ export class BudgetLedger {
       daySpentMinor: this.#daySpent,
       monthSpentMinor: this.#monthSpent,
       reservations: [...this.#held.values(), ...this.#receipts.values()].map((r) => ({ ...r })),
+      watermarks: [...this.#watermarks.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([key, state]) => ({
+          key,
+          watermark: state.watermark,
+          window: [...state.window.entries()]
+            .sort((a, b) => a[0] - b[0])
+            .map(([sequence, status]) => ({ sequence, state: status })),
+        })),
     };
   }
   limits(): BudgetLimits {
@@ -208,7 +382,23 @@ export class BudgetLedger {
       this.#receipts.delete(oldest);
     }
   }
-  /** Calendar boundary rollover: "month" also resets the day counter. */
+  #completeOperation(r: Reservation): void {
+    if (r.operationKey === undefined || r.sequence === undefined) return;
+    const state = this.#watermarks.get(r.operationKey);
+    if (!state) return;
+    if (r.sequence <= state.watermark) return;
+    state.window.set(r.sequence, 'done');
+    let maxDone = -1;
+    for (const [seq, status] of state.window) if (status === 'done' && seq > maxDone) maxDone = seq;
+    if (maxDone < 0) return;
+    let hasEarlierHeld = false;
+    for (const [seq, status] of state.window)
+      if (status === 'held' && seq < maxDone) hasEarlierHeld = true;
+    if (hasEarlierHeld) return;
+    if (maxDone > state.watermark) state.watermark = maxDone;
+    for (const seq of [...state.window.keys()]) if (seq <= state.watermark) state.window.delete(seq);
+  }
+  /** Calendar boundary rollover: "month" also resets the day counter. Watermarks persist. */
   rollover(boundary: 'day' | 'month'): void {
     if (boundary === 'day') this.#daySpent = 0;
     else if (boundary === 'month') {
@@ -226,8 +416,17 @@ export class BudgetLedger {
     if (typeof req.id !== 'string' || !req.id || req.id.length > 512)
       return { ok: false, error: { code: 'INVALID_ID', path: 'id' } };
     if (!isEstimate(req.estimate)) return { ok: false, error: { code: 'INVALID_ESTIMATE' } };
+    const opResult = operationFromRequest(req);
+    if (!opResult.ok) return opResult;
+    const op = opResult.value;
     const existing = this.#held.get(req.id) ?? this.#receipts.get(req.id);
     if (existing) {
+      if (
+        op &&
+        existing.operationKey !== undefined &&
+        (existing.operationKey !== op.key || existing.sequence !== op.sequence)
+      )
+        return { ok: false, error: { code: 'RESERVATION_CONFLICT', path: 'id' } };
       if (existing.state === 'released')
         return { ok: false, error: { code: 'RESERVATION_RELEASED', path: 'id' } };
       const sameKnown = existing.known === req.estimate.known;
@@ -247,20 +446,52 @@ export class BudgetLedger {
         if (!this.#limits.allowPaid) return { ok: false, error: { code: 'PAID_NOT_AUTHORIZED' } };
       }
     }
+    let checkWatermark: WatermarkState | undefined;
+    if (op) {
+      checkWatermark = this.#watermarks.get(op.key);
+      if (!checkWatermark) {
+        if (this.#watermarks.size >= this.#maxWatermarkKeys)
+          return { ok: false, error: { code: 'TOO_MANY_OPERATION_SCOPES' } };
+      } else {
+        if (op.sequence <= checkWatermark.watermark)
+          return { ok: false, error: { code: 'OPERATION_ALREADY_CONFIRMED', path: 'operation' } };
+        if (checkWatermark.window.has(op.sequence))
+          return { ok: false, error: { code: 'SEQUENCE_CONFLICT', path: 'operation' } };
+        if (op.sequence > checkWatermark.watermark + this.#maxOutOfOrder)
+          return { ok: false, error: { code: 'OPERATION_OUT_OF_WINDOW', path: 'operation' } };
+        if (checkWatermark.window.size >= this.#maxOutOfOrder)
+          return { ok: false, error: { code: 'OPERATION_WINDOW_FULL' } };
+      }
+      if (!checkWatermark && op.sequence > -1 + this.#maxOutOfOrder)
+        return { ok: false, error: { code: 'OPERATION_OUT_OF_WINDOW', path: 'operation' } };
+    }
+    const makeReservation = (amountMinor: number | null, known: boolean): Reservation => ({
+      id: req.id,
+      amountMinor,
+      known,
+      state: 'held',
+      ...(req.purpose ? { purpose: req.purpose } : {}),
+      ...(op ? { operationKey: op.key, sequence: op.sequence } : {}),
+    });
+    const commitOperation = (reservation: Reservation): void => {
+      if (op) {
+        let state = this.#watermarks.get(op.key);
+        if (!state) {
+          state = { watermark: -1, window: new Map() };
+          this.#watermarks.set(op.key, state);
+        }
+        state.window.set(op.sequence, 'held');
+      }
+      this.#held.set(reservation.id, reservation);
+    };
     if (!req.estimate.known) {
       if (this.isZeroBudget())
         return { ok: false, error: { code: 'ZERO_BUDGET_UNKNOWN_COST' } };
       if (!this.#limits.allowUnknownCost)
         return { ok: false, error: { code: 'UNKNOWN_COST_NOT_ALLOWED' } };
-      const r: Reservation = {
-        id: req.id,
-        amountMinor: null,
-        known: false,
-        state: 'held',
-        ...(req.purpose ? { purpose: req.purpose } : {}),
-      };
-      this.#held.set(req.id, r);
-      return { ok: true, value: { reservationId: r.id } };
+      const reservation = makeReservation(null, false);
+      commitOperation(reservation);
+      return { ok: true, value: { reservationId: reservation.id } };
     }
     const amount = req.estimate.amountMinor;
     const held = this.heldMinor();
@@ -272,22 +503,19 @@ export class BudgetLedger {
       if (limit !== null && spent + held + amount > limit)
         return { ok: false, error: { code: 'BUDGET_EXCEEDED', path: name } };
     }
-    const r: Reservation = {
-      id: req.id,
-      amountMinor: amount,
-      known: true,
-      state: 'held',
-      ...(req.purpose ? { purpose: req.purpose } : {}),
-    };
-    this.#held.set(req.id, r);
-    return { ok: true, value: { reservationId: r.id } };
+    const reservation = makeReservation(amount, true);
+    commitOperation(reservation);
+    return { ok: true, value: { reservationId: reservation.id } };
   }
   settle(id: string, actualMinor: number | null): Result<{ spentMinor: number }> {
     const r = this.#held.get(id);
     if (!r) return { ok: false, error: { code: 'RESERVATION_NOT_HELD', path: 'id' } };
-    if (r.known && actualMinor === null)
-      return { ok: false, error: { code: 'INVALID_SETTLEMENT' } };
-    const actual = actualMinor ?? 0;
+    if (actualMinor === null)
+      return {
+        ok: false,
+        error: { code: r.known ? 'INVALID_SETTLEMENT' : 'UNKNOWN_COST_REQUIRES_ACTUAL' },
+      };
+    const actual = actualMinor;
     if (!Number.isSafeInteger(actual) || actual < 0)
       return { ok: false, error: { code: 'INVALID_SETTLEMENT' } };
     const otherHeld = this.heldMinor() - (r.known && r.amountMinor !== null ? r.amountMinor : 0);
@@ -303,14 +531,18 @@ export class BudgetLedger {
     this.#daySpent += actual;
     this.#monthSpent += actual;
     this.#held.delete(id);
-    this.#addReceipt({ ...r, state: 'settled', amountMinor: actual, known: true });
+    const receipt: Reservation = { ...r, state: 'settled', amountMinor: actual, known: true };
+    this.#addReceipt(receipt);
+    this.#completeOperation(receipt);
     return { ok: true, value: { spentMinor: actual } };
   }
   release(id: string): Result<{ released: boolean }> {
     const r = this.#held.get(id);
     if (!r) return { ok: false, error: { code: 'RESERVATION_NOT_HELD', path: 'id' } };
     this.#held.delete(id);
-    this.#addReceipt({ ...r, state: 'released' });
+    const receipt: Reservation = { ...r, state: 'released' };
+    this.#addReceipt(receipt);
+    this.#completeOperation(receipt);
     return { ok: true, value: { released: true } };
   }
   /** Cancellation/revocation path: held reservations stop consuming budget. */

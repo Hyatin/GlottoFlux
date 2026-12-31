@@ -1437,7 +1437,9 @@ describe('review R06 translation success assessment', () => {
     }
   });
 
-  it('marks uncertain/duplicate outputs and rejects repeated output for different sources in the runner', async () => {
+  // RR03 product-rule revision: short reasonable duplicates are allowed; burst anomalies are
+  // handled in tests/review-fixes-2.test.ts. Original failure evidence is kept in the reports.
+  it('marks uncertain outputs and allows reasonable duplicate translations in the runner', async () => {
     const t1 = transportMock((q) => st(q, '译文'));
     const r1 = await runDirectTranslation(
       [
@@ -1446,10 +1448,13 @@ describe('review R06 translation success assessment', () => {
       ],
       options(t1.transport),
     );
-    expect(r1.error?.code).toBe('REPEATED_TRANSLATION');
-    expect(r1.persisted).toBe(1);
+    expect(r1.error).toBeUndefined();
+    expect(r1.persisted).toBe(2);
     expect(r1.task.results.s0?.status).toBe('done');
-    expect(r1.task.results.s1?.status).toBe('failed');
+    expect(r1.task.results.s1?.status).toBe('done');
+    expect(r1.task.results.s1?.flags).toEqual(
+      expect.arrayContaining(['REPEATED_OUTPUT', 'REASONABLE_DUPLICATE']),
+    );
     // Wrong target language is rejected.
     const t2 = transportMock(() => st('x', 'This is still English.'));
     const r2 = await runDirectTranslation([segment('The rain stopped.')], options(t2.transport));

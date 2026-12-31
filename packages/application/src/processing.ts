@@ -11,10 +11,20 @@ import type {
   Result,
   SourceInputRef,
   StageProgress,
+  StageRequirement,
+  StageCoverage,
   ProcessingProfile,
   PlaybackProfile,
 } from '@glottoflux/contracts';
-import { validateProcessingArtifact, validateProcessingWindow, validateReuseKeyInput } from '@glottoflux/contracts';
+import {
+  deriveStageRequirements,
+  isWindowProductionComplete,
+  requiredStageCoverage,
+  resolveStageRequirements,
+  validateProcessingArtifact,
+  validateProcessingWindow,
+  validateReuseKeyInput,
+} from '@glottoflux/contracts';
 
 function bump(w: ProcessingWindow): string {
   const n = Number(w.version);
@@ -65,9 +75,15 @@ function coverageCovers(ranges: readonly Range[], target: Range): boolean {
   return next >= target.end;
 }
 function afterStagesDone(w: ProcessingWindow, stages: readonly StageProgress[]) {
-  const verified = w.verifiedCoverage ?? [];
-  if (coverageCovers(verified, w.range)) return { state: 'complete' as const, stages };
+  if (isWindowProductionComplete(w)) return { state: 'complete' as const, stages };
   return { state: 'partial' as const, stages, verificationPending: true };
+}
+function initialStageCoverage(requirements: readonly StageRequirement[]): StageCoverage[] {
+  return requirements.map((req) => ({
+    stage: req.stage,
+    artifactRanges: [],
+    existingRanges: mergeRanges((req.satisfiedBy ?? []).flatMap((sat) => sat.ranges.map((r) => ({ ...r })))),
+  }));
 }
 
 export type StageSeed = Readonly<{ stage: ProcessingStage; totalUnits: number }>;
@@ -80,10 +96,17 @@ export type OpenWindowInput = Readonly<{
   processingProfile: Readonly<{ id: string; version: string }>;
   stages: readonly StageSeed[];
   languages?: Readonly<{ source: string; target: string; native: string }>;
+  stageRequirements?: readonly StageRequirement[];
 }>;
 
 export function openWindow(input: OpenWindowInput): Result<ProcessingWindow> {
-  const w: ProcessingWindow = {
+  const stages = input.stages.map((s) => ({
+    stage: s.stage,
+    status: 'pending' as const,
+    doneUnits: 0,
+    totalUnits: s.totalUnits,
+  }));
+  const base: ProcessingWindow = {
     schemaVersion: 1,
     id: input.id,
     version: '1',
@@ -92,15 +115,26 @@ export function openWindow(input: OpenWindowInput): Result<ProcessingWindow> {
     range: { ...input.range },
     inputRefs: input.inputRefs.map((r) => ({ ...r })),
     processingProfile: { ...input.processingProfile },
-    stages: input.stages.map((s) => ({
-      stage: s.stage,
-      status: 'pending',
-      doneUnits: 0,
-      totalUnits: s.totalUnits,
-    })),
+    stages,
     state: 'queued',
     completedRanges: [],
     ...(input.languages ? { languages: { ...input.languages } } : {}),
+  };
+  if (!input.stageRequirements) return validateProcessingWindow(base);
+  const requirements = structuredClone(input.stageRequirements);
+  const coverage = initialStageCoverage(requirements);
+  const withRequirements: ProcessingWindow = {
+    ...base,
+    completedRanges: mergeRanges(coverage.flatMap((c) => c.existingRanges)),
+    stageRequirements: requirements,
+    stageCoverage: coverage,
+  };
+  const required = requiredStageCoverage(withRequirements);
+  const complete = required.length > 0 && coverageCovers(required, withRequirements.range);
+  const w: ProcessingWindow = {
+    ...withRequirements,
+    ...(required.length ? { verifiedCoverage: required } : {}),
+    state: complete ? 'complete' : 'queued',
   };
   return validateProcessingWindow(w);
 }
@@ -231,13 +265,33 @@ export function chapterAvailability(input: Readonly<{
 }>): ChapterAvailability {
   const done = (stage: ProcessingStage) =>
     input.window?.stages.some((s) => s.stage === stage && s.status === 'done') ?? false;
-  const transcriptReady = input.hasTextSource || done('asr');
+  const covered = (stage: ProcessingStage) => {
+    const w = input.window;
+    if (!w) return false;
+    const cov = w.stageCoverage?.find((c) => c.stage === stage);
+    if (cov && [...cov.artifactRanges, ...cov.existingRanges].length > 0) return true;
+    const req = (w.stageRequirements ?? deriveStageRequirements(w.stages.map((s) => s.stage))).find(
+      (r) => r.stage === stage,
+    );
+    return (req?.satisfiedBy ?? []).some((sat) => sat.ranges.length > 0);
+  };
+  const ready = (stage: ProcessingStage) => done(stage) || covered(stage);
+  const originalFromExisting = input.window
+    ? (input.window.stageRequirements ?? []).some(
+        (r) =>
+          r.stage === 'synthesis' &&
+          (r.satisfiedBy ?? []).some(
+            (sat) => (sat.resourceKind === 'original_audio' || sat.resourceKind === 'existing_speech') && sat.ranges.length > 0,
+          ),
+      )
+    : false;
+  const transcriptReady = input.hasTextSource || ready('asr');
   return {
-    originalAudioPlayable: input.hasOriginalAudio,
+    originalAudioPlayable: input.hasOriginalAudio || originalFromExisting,
     transcriptReady,
-    alignmentTrusted: done('alignment'),
-    translationReadable: done('translation'),
-    speechPlayable: done('synthesis'),
+    alignmentTrusted: ready('alignment'),
+    translationReadable: ready('translation'),
+    speechPlayable: ready('synthesis'),
     ...(input.window?.failureReason ? { failureReason: input.window.failureReason } : {}),
   };
 }
@@ -386,24 +440,6 @@ export type AcceptedProcessingResult = Readonly<{
   incomplete: boolean;
 }>;
 
-const KIND_STAGES: Readonly<Record<ArtifactKind, readonly ProcessingStage[]>> = {
-  transcript: ['asr', 'import', 'proofreading'],
-  translation: ['translation', 'proofreading'],
-  auxiliary: ['auxiliary'],
-  alignment: ['alignment'],
-  speech: ['synthesis'],
-};
-const STAGE_KINDS: Readonly<Partial<Record<ProcessingStage, readonly ArtifactKind[]>>> = {
-  import: ['transcript'],
-  vad: ['alignment'],
-  asr: ['transcript'],
-  segmentation: ['transcript'],
-  alignment: ['alignment'],
-  translation: ['translation'],
-  auxiliary: ['auxiliary'],
-  synthesis: ['speech'],
-  proofreading: ['transcript', 'translation'],
-};
 const KIND_LINEAGE: Readonly<Record<ArtifactKind, readonly string[]>> = {
   transcript: ['asr', 'human_revision', 'import'],
   translation: ['translation', 'human_revision'],
@@ -526,9 +562,17 @@ export function acceptProcessingResult(
   if (result.artifacts.length === 0)
     return { ok: false, error: { code: 'EMPTY_RESULT' } };
   const artifacts: ProcessingArtifact[] = [];
+  const requirementList = resolveStageRequirements(window);
+  const assignedStages: ProcessingStage[] = [];
   const ids = new Set<string>();
-  let inferredKind: ArtifactKind | undefined;
   const groups = new Map<string, Range[]>();
+  const canonicalStageForKind: Readonly<Record<ArtifactKind, ProcessingStage>> = {
+    transcript: 'asr',
+    alignment: 'alignment',
+    translation: 'translation',
+    speech: 'synthesis',
+    auxiliary: 'auxiliary',
+  };
   for (const raw of result.artifacts) {
     const checked = validateProcessingArtifact(raw);
     if (!checked.ok) return { ok: false, error: checked.error };
@@ -577,17 +621,17 @@ export function acceptProcessingResult(
       !art.language
     )
       return { ok: false, error: { code: 'MISSING_LANGUAGE', path: art.id } };
+    let assignedStage: ProcessingStage | undefined;
     if (result.stage !== undefined) {
-      const allowed = STAGE_KINDS[result.stage as ProcessingStage] ?? [];
-      if (!allowed.includes(art.kind))
+      const req = requirementList.find((r) => r.stage === result.stage);
+      if (!req || !req.evidenceKinds.includes(art.kind))
         return { ok: false, error: { code: 'UNEXPECTED_ARTIFACT_KIND', path: art.id } };
+      assignedStage = req.stage;
     } else {
-      if (inferredKind === undefined) inferredKind = art.kind;
-      else if (inferredKind !== art.kind)
-        return { ok: false, error: { code: 'MIXED_ARTIFACT_KINDS', path: art.id } };
-      if (
-        !KIND_STAGES[art.kind].some((st) => window.stages.some((ws) => ws.stage === st))
-      )
+      const candidates = requirementList.filter((r) => r.evidenceKinds.includes(art.kind));
+      const preferred = candidates.find((r) => r.stage === canonicalStageForKind[art.kind]);
+      assignedStage = (preferred ?? candidates[0])?.stage;
+      if (!assignedStage)
         return { ok: false, error: { code: 'UNEXPECTED_ARTIFACT_KIND', path: art.id } };
     }
     if (languages) {
@@ -601,6 +645,7 @@ export function acceptProcessingResult(
         return { ok: false, error: { code: 'LANGUAGE_MISMATCH', path: art.id } };
     }
     artifacts.push(art);
+    assignedStages.push(assignedStage);
     const group = `${art.kind}|${art.language ?? ''}|${art.role ?? ''}`;
     const list = groups.get(group) ?? [];
     for (const other of list) {
@@ -639,26 +684,62 @@ export function acceptProcessingResult(
     if (visit(art.id)) return { ok: false, error: { code: 'INVALID_DEPENDENCY', path: art.id } };
   }
   const confirmedRanges = mergeRanges(artifacts.map((a) => a.range));
-  const mergedVerified = mergeRanges([...(window.verifiedCoverage ?? []), ...confirmedRanges]);
+  const artifactByStage = new Map<ProcessingStage, Range[]>();
+  for (const req of requirementList) artifactByStage.set(req.stage, []);
+  for (const cov of window.stageCoverage ?? []) {
+    if (!artifactByStage.has(cov.stage)) continue;
+    artifactByStage.set(
+      cov.stage,
+      mergeRanges([...(artifactByStage.get(cov.stage) ?? []), ...cov.artifactRanges]),
+    );
+  }
+  for (const [i, art] of artifacts.entries()) {
+    const stage = assignedStages[i]!;
+    artifactByStage.set(stage, mergeRanges([...(artifactByStage.get(stage) ?? []), art.range]));
+  }
+  const nextCoverage: StageCoverage[] = requirementList.map((req) => ({
+    stage: req.stage,
+    artifactRanges: mergeRanges(artifactByStage.get(req.stage) ?? []),
+    existingRanges: mergeRanges(
+      (req.satisfiedBy ?? []).flatMap((sat) => sat.ranges.map((r) => ({ ...r }))),
+    ),
+  }));
+  const completedRanges = mergeRanges(
+    nextCoverage.flatMap((cov) => [...cov.artifactRanges, ...cov.existingRanges]),
+  );
+  const nextRequirements = requirementList;
+  const required = requiredStageCoverage({
+    stages: window.stages,
+    range: window.range,
+    stageRequirements: nextRequirements,
+    stageCoverage: nextCoverage,
+  });
   const stagesDone = allDone(window.stages);
-  const covered = coverageCovers(mergedVerified, window.range);
+  const complete = required.length > 0 && coverageCovers(required, window.range);
   let nextState: ProcessingWindow['state'] = window.state;
   let verificationPending = window.verificationPending;
-  if (stagesDone) {
-    if (covered) {
-      nextState = 'complete';
-      verificationPending = undefined;
-    } else {
-      nextState = 'partial';
-      verificationPending = true;
-    }
+  if (complete) {
+    nextState = 'complete';
+    verificationPending = undefined;
+  } else if (stagesDone) {
+    nextState = 'partial';
+    verificationPending = true;
+  } else if (window.state !== 'failed') {
+    verificationPending = true;
   }
-  const { verificationPending: _oldPending, ...windowBase } = window;
+  const {
+    verificationPending: _oldPending,
+    verifiedCoverage: _oldVerified,
+    ...windowBase
+  } = window;
   void _oldPending;
+  void _oldVerified;
   const next: ProcessingWindow = {
     ...windowBase,
-    completedRanges: mergedVerified,
-    verifiedCoverage: mergedVerified,
+    stageRequirements: nextRequirements,
+    stageCoverage: nextCoverage,
+    completedRanges,
+    ...(required.length ? { verifiedCoverage: required } : {}),
     ...(verificationPending !== undefined ? { verificationPending } : {}),
     state: nextState,
     version: bump(window),

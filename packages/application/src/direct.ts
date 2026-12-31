@@ -36,7 +36,8 @@ export type DirectTaskBlock =
   | 'PAID'
   | 'CANCELLED'
   | 'POLICY'
-  | 'CORRUPT';
+  | 'CORRUPT'
+  | 'REVIEW';
 
 /** Reliable task identity: unrelated task identities never inherit old results. */
 export type TaskIdentity = Readonly<{
@@ -69,6 +70,8 @@ export type DirectTask = Readonly<{
   blocked?: DirectTaskBlock;
   resumeAfterMs?: number;
   lastError?: string;
+  /** Set when a request may have reached the provider but its result was discarded. */
+  quotaUncertain?: boolean;
 }>;
 
 export type DirectRequest = Readonly<{
@@ -383,8 +386,18 @@ export type RunOptions = Readonly<{
   onPersist?: (segmentId: Id, result: SegmentResult) => void | Promise<void>;
   /** Test/host hook invoked immediately before each outbound request. */
   beforeRequest?: (segmentId: Id) => void | Promise<void>;
-  /** Re-checked before every actual send (initial, retry, resume and after async hooks). */
+  /**
+   * Pure permission check (must not mutate budget or other side-effect state). It may be
+   * invoked before and after async waits, and is always followed by a synchronous final check.
+   */
   authorize?: (context: SendContext) => Result<void> | Promise<Result<void>>;
+  /**
+   * Side-effectful budget reservation hook, executed synchronously at most once per actual
+   * outbound request attempt (never once per pure permission check).
+   */
+  reserveBudget?: (context: SendContext) => Result<void>;
+  /** Explicitly acknowledge a repeated-output review pause to continue processing. */
+  acknowledgeRepeatedOutput?: boolean;
   localOnly?: boolean | (() => boolean);
   serviceEnabled?: boolean | (() => boolean);
   rateLimitStore?: RateLimitStore;
@@ -458,7 +471,7 @@ function validatePreviousTask(input: unknown): Result<DirectTask> {
   if (!isPlainObject(input) || input.schemaVersion !== 1) return corrupt('schemaVersion');
   const allowed = [
     'schemaVersion', 'key', 'identity', 'bookId', 'contentVersionId', 'languagePair', 'segments',
-    'results', 'quotaUsed', 'blocked', 'resumeAfterMs', 'lastError',
+    'results', 'quotaUsed', 'blocked', 'resumeAfterMs', 'lastError', 'quotaUncertain',
   ];
   if (Object.keys(input).some((k) => !allowed.includes(k))) return corrupt('unknown field');
   const ident = input.identity;
@@ -528,12 +541,14 @@ function validatePreviousTask(input: unknown): Result<DirectTask> {
     return corrupt('resumeAfterMs');
   if (
     input.blocked !== undefined &&
-    !['QUOTA', 'RATE_LIMIT', 'AUTH', 'NETWORK', 'PAID', 'CANCELLED', 'POLICY', 'CORRUPT'].includes(
+    !['QUOTA', 'RATE_LIMIT', 'AUTH', 'NETWORK', 'PAID', 'CANCELLED', 'POLICY', 'CORRUPT', 'REVIEW'].includes(
       input.blocked as string,
     )
   )
     return corrupt('blocked');
   if (input.lastError !== undefined && typeof input.lastError !== 'string') return corrupt('lastError');
+  if (input.quotaUncertain !== undefined && typeof input.quotaUncertain !== 'boolean')
+    return corrupt('quotaUncertain');
   return { ok: true, value: structuredClone(input) as unknown as DirectTask };
 }
 
@@ -596,6 +611,7 @@ export async function runDirectTranslation(
     blocked?: DirectTaskBlock;
     resumeAfterMs?: number;
     lastError?: string;
+    quotaUncertain?: boolean;
   } = {
     schemaVersion: 1,
     key,
@@ -668,6 +684,9 @@ export async function runDirectTranslation(
     }
   }
 
+  if (previousSame && previousValid?.blocked === 'REVIEW' && options.acknowledgeRepeatedOutput !== true)
+    return fail('REPEATED_OUTPUT_REVIEW', undefined, 'REVIEW');
+
   const free = assertFreeProfile(options.profile, options.allowPaid === true);
   if (!free.ok) return fail(free.error.code, undefined, 'PAID');
   if (options.grant.purpose !== 'translation') return fail('PURPOSE_NOT_AUTHORIZED', undefined, 'AUTH');
@@ -688,6 +707,14 @@ export async function runDirectTranslation(
     return p.disabled === true || p.enabled === false;
   };
   const storeKey = rateLimitKey(effectiveProvider, adapter);
+  const initialGrantId = options.grant.id;
+  const initialGrantVersion = options.grant.version;
+  const initialAdapterIdentity = {
+    id: adapter.id,
+    version: adapter.version,
+    providerId: adapter.providerId,
+    endpointHost: adapter.endpointHost,
+  };
   const flagValue = (v: boolean | (() => boolean) | undefined, fallback: boolean) =>
     v === undefined ? fallback : typeof v === 'function' ? v() : v;
   const authFor = (seg: TranslationSegment) => {
@@ -710,16 +737,28 @@ export async function runDirectTranslation(
       now(),
     );
   };
-  const checkSend = async (
-    seg: TranslationSegment,
-    phase: SendContext['phase'],
-    attempt: number,
-  ): Promise<{ ok: true } | { ok: false; code: string; block: DirectTaskBlock; resumeAfterMs?: number }> => {
+  type SendFailure = { ok: false; code: string; block: DirectTaskBlock; resumeAfterMs?: number };
+  const mapGuardFailure = (code: string): DirectTaskBlock =>
+    /GRANT|AUTH|UNAUTHORIZED/i.test(code) ? 'AUTH' : /PAID|QUOTA/i.test(code) ? 'PAID' : 'POLICY';
+  /** Purely synchronous real-time state verification (no awaits, no side effects). */
+  const syncCheck = (seg: TranslationSegment): { ok: true } | SendFailure => {
     if (options.signal?.aborted) return { ok: false, code: 'CANCELLED', block: 'CANCELLED' };
     if (flagValue(options.localOnly, false) || localProfile())
       return { ok: false, code: 'LOCAL_MODE', block: 'POLICY' };
     if (!flagValue(options.serviceEnabled, true) || disabledProfile())
       return { ok: false, code: 'SERVICE_DISABLED', block: 'POLICY' };
+    if (options.grant.id !== initialGrantId || options.grant.version !== initialGrantVersion)
+      return { ok: false, code: 'GRANT_VERSION_MISMATCH', block: 'AUTH' };
+    if (
+      adapter.id !== initialAdapterIdentity.id ||
+      adapter.version !== initialAdapterIdentity.version ||
+      adapter.providerId !== initialAdapterIdentity.providerId ||
+      adapter.endpointHost !== initialAdapterIdentity.endpointHost ||
+      options.profile.id !== identity.serviceProfileId ||
+      options.profile.version !== identity.serviceProfileVersion ||
+      (options.providerId ?? options.profile.providerId) !== identity.providerId
+    )
+      return { ok: false, code: 'SERVICE_MISMATCH', block: 'AUTH' };
     const freeNow = assertFreeProfile(options.profile, options.allowPaid === true);
     if (!freeNow.ok) return { ok: false, code: freeNow.error.code, block: 'PAID' };
     if (options.rateLimitStore) {
@@ -731,6 +770,15 @@ export async function runDirectTranslation(
       return { ok: false, code: 'RATE_LIMITED', block: 'RATE_LIMIT', resumeAfterMs: task.resumeAfterMs };
     const auth = authFor(seg);
     if (!auth.ok) return { ok: false, code: auth.error.code, block: 'AUTH' };
+    return { ok: true };
+  };
+  const checkSend = async (
+    seg: TranslationSegment,
+    phase: SendContext['phase'],
+    attempt: number,
+  ): Promise<{ ok: true } | SendFailure> => {
+    const before = syncCheck(seg);
+    if (!before.ok) return before;
     if (options.authorize) {
       let guard: Result<void>;
       try {
@@ -738,15 +786,12 @@ export async function runDirectTranslation(
       } catch {
         guard = { ok: false, error: { code: 'AUTHORIZATION_CHECK_FAILED' } };
       }
-      if (!guard.ok) {
-        const block: DirectTaskBlock = /GRANT|AUTH|UNAUTHORIZED/i.test(guard.error.code)
-          ? 'AUTH'
-          : /PAID|QUOTA/i.test(guard.error.code)
-            ? 'PAID'
-            : 'POLICY';
-        return { ok: false, code: guard.error.code, block };
-      }
+      if (!guard.ok)
+        return { ok: false, code: guard.error.code, block: mapGuardFailure(guard.error.code) };
     }
+    // Synchronous final verification after all async waits (including async guard hooks).
+    const after = syncCheck(seg);
+    if (!after.ok) return after;
     if (options.signal?.aborted) return { ok: false, code: 'CANCELLED', block: 'CANCELLED' };
     return { ok: true };
   };
@@ -790,12 +835,33 @@ export async function runDirectTranslation(
   const maxRetries = options.maxRetries ?? 2;
   const maxRetryWaitMs = options.maxRetryWaitMs ?? 60_000;
   const sleep = options.sleep ?? defaultSleep;
+  const REASONABLE_DUPLICATE_MAX_CHARS = 24;
+  const REASONABLE_DUPLICATE_MAX_STREAK = 2;
+  const REPEATED_OUTPUT_BURST_LIMIT = 5;
   const seenOutputs = new Map<string, string>();
-  for (const [id, r] of Object.entries(task.results)) {
-    if (r.status !== 'done' || !r.translation) continue;
-    const seg = segments.find((s) => s.id === id);
-    if (seg) seenOutputs.set(normalizeText(r.translation), normalizeText(seg.text));
+  let lastOutputKey: string | undefined;
+  let lastSourceKey: string | undefined;
+  let repeatStreak = 0;
+  for (const seg of segments) {
+    const r = task.results[seg.id];
+    if (!r || r.status !== 'done' || !r.translation) continue;
+    const outputKey = normalizeText(r.translation);
+    const sourceKey = normalizeText(seg.text);
+    if (!seenOutputs.has(outputKey)) seenOutputs.set(outputKey, sourceKey);
+    if (lastOutputKey === undefined) {
+      lastOutputKey = outputKey;
+      lastSourceKey = sourceKey;
+      repeatStreak = 0;
+    } else if (outputKey === lastOutputKey) {
+      if (sourceKey !== lastSourceKey) repeatStreak++;
+      lastSourceKey = sourceKey;
+    } else {
+      lastOutputKey = outputKey;
+      lastSourceKey = sourceKey;
+      repeatStreak = 0;
+    }
   }
+  if (options.acknowledgeRepeatedOutput === true) repeatStreak = 0;
 
   for (const seg of segments) {
     if (options.signal?.aborted) {
@@ -862,6 +928,20 @@ export async function runDirectTranslation(
         task.lastError = post.code;
         return outcome({ error: { code: post.code, segmentId: seg.id } });
       }
+      if (options.reserveBudget) {
+        let reserved: Result<void>;
+        try {
+          reserved = options.reserveBudget({ segmentId: seg.id, phase, attempt: attempts + 1 });
+        } catch {
+          reserved = { ok: false, error: { code: 'BUDGET_RESERVATION_FAILED' } };
+        }
+        if (!reserved.ok) {
+          task.blocked = mapGuardFailure(reserved.error.code);
+          task.lastError = reserved.error.code;
+          return outcome({ error: { code: reserved.error.code, segmentId: seg.id } });
+        }
+      }
+      // No awaits between the synchronous final checks above and the actual send.
       requests++;
       if (retry > 0) retries++;
       attempts++;
@@ -875,6 +955,7 @@ export async function runDirectTranslation(
         if (options.signal?.aborted) {
           task.blocked = 'CANCELLED';
           task.lastError = 'CANCELLED';
+          task.quotaUncertain = true;
           task.results[seg.id] = { status: 'failed', error: 'CANCELLED', attempts, inputKey };
           return outcome({ requests, retries, skipped, persisted, error: { code: 'CANCELLED', segmentId: seg.id } });
         }
@@ -890,6 +971,7 @@ export async function runDirectTranslation(
       if (options.signal?.aborted) {
         task.blocked = 'CANCELLED';
         task.lastError = 'CANCELLED';
+        task.quotaUncertain = true;
         task.results[seg.id] = { status: 'failed', error: 'CANCELLED', attempts, inputKey };
         return outcome({ requests, retries, skipped, persisted, error: { code: 'CANCELLED', segmentId: seg.id } });
       }
@@ -958,26 +1040,66 @@ export async function runDirectTranslation(
       const outputKey = normalizeText(parsed.value.translation);
       const sourceKey = normalizeText(seg.text);
       const priorSource = seenOutputs.get(outputKey);
-      if (priorSource !== undefined && priorSource !== sourceKey) {
-        task.results[seg.id] = { status: 'failed', error: 'REPEATED_TRANSLATION', attempts, inputKey };
-        task.lastError = 'REPEATED_TRANSLATION';
-        return outcome({ requests, retries, skipped, persisted, error: { code: 'REPEATED_TRANSLATION', segmentId: seg.id } });
+      const repeatedDifferentSource =
+        (priorSource !== undefined && priorSource !== sourceKey) ||
+        (lastOutputKey === outputKey && lastSourceKey !== undefined && lastSourceKey !== sourceKey);
+      const newStreak =
+        lastOutputKey === undefined
+          ? 0
+          : outputKey === lastOutputKey
+            ? sourceKey !== lastSourceKey
+              ? repeatStreak + 1
+              : repeatStreak
+            : 0;
+      const flags = [...assessed.value.flags];
+      let assessment = assessed.value.assessment;
+      let repeatPause = false;
+      if (repeatedDifferentSource) {
+        flags.push('REPEATED_OUTPUT');
+        const outputLength = charLength(parsed.value.translation.trim());
+        const reasonable =
+          outputLength <= REASONABLE_DUPLICATE_MAX_CHARS &&
+          newStreak <= REASONABLE_DUPLICATE_MAX_STREAK;
+        if (reasonable) flags.push('REASONABLE_DUPLICATE');
+        else {
+          assessment = 'needs_review';
+          if (newStreak >= 3) flags.push('REPEATED_OUTPUT_SUSPICIOUS');
+        }
+        if (newStreak >= REPEATED_OUTPUT_BURST_LIMIT) {
+          assessment = 'needs_review';
+          flags.push('REPEATED_OUTPUT_BURST');
+          repeatPause = true;
+        }
       }
       const result: SegmentResult = {
         status: 'done',
         translation: parsed.value.translation,
         attempts,
         inputKey,
-        assessment: assessed.value.assessment,
-        ...(assessed.value.flags.length ? { flags: assessed.value.flags } : {}),
+        assessment,
+        ...(flags.length ? { flags } : {}),
       };
       // Idempotent per segment/input identity: duplicate responses never double persist.
       if (task.results[seg.id]!.status !== 'done') {
         task.results[seg.id] = result;
-        seenOutputs.set(outputKey, sourceKey);
+        if (!seenOutputs.has(outputKey)) seenOutputs.set(outputKey, sourceKey);
+        lastOutputKey = outputKey;
+        lastSourceKey = sourceKey;
+        repeatStreak = newStreak;
         task.quotaUsed += unitOf(adapter, seg.text);
         if (options.onPersist) await options.onPersist(seg.id, result);
         persisted++;
+        if (repeatPause) {
+          task.blocked = 'REVIEW';
+          task.lastError = 'REPEATED_OUTPUT_REVIEW';
+          return outcome({
+            requests,
+            retries,
+            skipped,
+            persisted,
+            error: { code: 'REPEATED_OUTPUT_REVIEW', segmentId: seg.id },
+          });
+        }
       }
       settled = true;
     }
