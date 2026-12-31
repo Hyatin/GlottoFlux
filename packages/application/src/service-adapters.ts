@@ -2,8 +2,10 @@ import type {
   AdapterContext,
   AdapterHttpRequest,
   AdapterHttpResponse,
+  AdapterRuntimeState,
   AiServiceProfile,
   Capability,
+  ConnectionKind,
   CostEstimateInput,
   DomainFailure,
   Result,
@@ -14,11 +16,14 @@ import type {
   ServiceError,
   ServiceErrorCategory,
   ServiceHealthState,
+  ServiceTestChecks,
 } from '@glottoflux/contracts';
 import { validateAiServiceProfile } from '@glottoflux/contracts';
 import { myMemoryAdapter } from './direct.ts';
 import type { LanguagePair } from './direct.ts';
 import { createAdapterRegistry } from './service-center.ts';
+import { detectBrowserNativeCapabilities } from './browser-native.ts';
+import type { BrowserNativeCapability } from './browser-native.ts';
 
 function fail(code: string, path?: string, detail?: string): { ok: false; error: DomainFailure } {
   return { ok: false, error: { code, ...(path ? { path } : {}), ...(detail ? { detail } : {}) } };
@@ -36,19 +41,26 @@ const ERROR_SPECS: Readonly<Record<string, ErrorSpec>> = {
   CONFIG_INVALID: { category: 'config', retryable: false, suggestion: 'check_config' },
   INVALID_CONFIG: { category: 'config', retryable: false, suggestion: 'check_config' },
   UNKNOWN_MODEL: { category: 'config', retryable: false, suggestion: 'select_model' },
+  MODEL_NOT_FOUND: { category: 'config', retryable: false, suggestion: 'select_model' },
+  EMPTY_MODEL_LIST: { category: 'config', retryable: false, suggestion: 'check_endpoint_and_model' },
   INVALID_ENDPOINT_URL: { category: 'config', retryable: false, suggestion: 'check_endpoint' },
   ENDPOINT_HOST_MISMATCH: { category: 'config', retryable: false, suggestion: 'check_endpoint' },
+  SERVICE_VERSION_CHANGED: { category: 'config', retryable: false, suggestion: 'reload_service' },
   AUTH_REQUIRED: { category: 'authorization', retryable: false, suggestion: 'add_credential' },
+  CREDENTIAL_REVOKED: { category: 'authorization', retryable: false, suggestion: 'replace_credential' },
   AUTHORIZATION_REQUIRED: { category: 'authorization', retryable: false, suggestion: 'grant_permission' },
   EXPLICIT_CONSENT_REQUIRED: { category: 'authorization', retryable: false, suggestion: 'confirm_before_probe' },
   GRANT_REVOKED: { category: 'authorization', retryable: false, suggestion: 'reauthorize' },
   GRANT_EXPIRED: { category: 'authorization', retryable: false, suggestion: 'reauthorize' },
   GRANT_VERSION_MISMATCH: { category: 'authorization', retryable: false, suggestion: 'reauthorize' },
+  IDENTITY_CHANGED: { category: 'authorization', retryable: false, suggestion: 'reauthorize_identity' },
+  ACCOUNT_INACTIVE: { category: 'authorization', retryable: false, suggestion: 'sign_in_again' },
   HTTP_401: { category: 'auth', retryable: false, suggestion: 'check_credential' },
   HTTP_403: { category: 'auth', retryable: false, suggestion: 'check_credential_and_permissions' },
   HTTP_402: { category: 'quota', retryable: false, suggestion: 'check_quota_do_not_autopay' },
   HTTP_404: { category: 'config', retryable: false, suggestion: 'check_endpoint_and_model' },
   HTTP_429: { category: 'rate_limit', retryable: true, suggestion: 'wait_retry_after' },
+  RATE_LIMITED: { category: 'rate_limit', retryable: true, suggestion: 'wait_retry_after' },
   HTTP_400: { category: 'provider', retryable: false, suggestion: 'check_request' },
   HTTP_422: { category: 'provider', retryable: false, suggestion: 'check_request' },
   HTTP_5XX: { category: 'provider', retryable: true, suggestion: 'retry_later' },
@@ -58,6 +70,8 @@ const ERROR_SPECS: Readonly<Record<string, ErrorSpec>> = {
   NETWORK_ERROR: { category: 'network', retryable: true, suggestion: 'check_network' },
   EMPTY_TRANSLATION: { category: 'provider', retryable: false, suggestion: 'check_provider_response' },
   INVALID_JSON: { category: 'provider', retryable: false, suggestion: 'check_provider_response' },
+  INVALID_PROTOCOL: { category: 'provider', retryable: false, suggestion: 'check_endpoint_and_model' },
+  INVALID_CONTENT_TYPE: { category: 'provider', retryable: false, suggestion: 'check_endpoint_and_model' },
   INVALID_RESPONSE: { category: 'provider', retryable: false, suggestion: 'check_provider_response' },
   PROVIDER_ERROR: { category: 'provider', retryable: false, suggestion: 'check_provider_response' },
   SERVICE_ERROR: { category: 'provider', retryable: false, suggestion: 'retry_later' },
@@ -76,19 +90,40 @@ const ERROR_SPECS: Readonly<Record<string, ErrorSpec>> = {
   CANCELLED: { category: 'cancelled', retryable: false, suggestion: 'restart_task' },
   BUDGET_EXCEEDED: { category: 'quota', retryable: false, suggestion: 'review_budget' },
   PAID_NOT_AUTHORIZED: { category: 'authorization', retryable: false, suggestion: 'explicit_paid_authorization' },
+  CONCURRENCY_LIMIT: { category: 'config', retryable: true, suggestion: 'wait_or_increase_concurrency' },
 };
 
+function makeError(code: string, retryAfterMs?: number, resumeAfterMs?: number): ServiceError {
+  const spec = ERROR_SPECS[code] ?? {
+    category: 'unknown' as const,
+    retryable: false,
+    suggestion: 'check_service_configuration',
+  };
+  return {
+    code,
+    category: spec.category,
+    retryable: spec.retryable,
+    suggestion: spec.suggestion,
+    ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
+    ...(resumeAfterMs !== undefined ? { resumeAfterMs } : {}),
+  };
+}
+
+/** Normalized error; never echoes arbitrary upstream text which may contain secrets. */
 export function normalizeServiceError(error: unknown): ServiceError {
-  // Never echo arbitrary upstream text/messages: they may include credentials or private data.
   if (isRecord(error)) {
     const rawCode = typeof error.code === 'string' ? error.code : '';
-    if (/^HTTP_[3-5]\d\d$/.test(rawCode)) {
-      if (rawCode === 'HTTP_403') return makeError('HTTP_403');
-      if (rawCode === 'HTTP_400') return makeError('HTTP_400');
-      if (rawCode === 'HTTP_404') return makeError('HTTP_404');
-    }
     if (ERROR_SPECS[rawCode]) return makeError(rawCode);
-    const status = typeof error.status === 'number' ? error.status : typeof error.statusCode === 'number' ? error.statusCode : undefined;
+    if (/^HTTP_[3-5]\d\d$/.test(rawCode)) {
+      const status = Number(rawCode.slice(5));
+      return httpStatusError(status);
+    }
+    const status =
+      typeof error.status === 'number'
+        ? error.status
+        : typeof error.statusCode === 'number'
+          ? error.statusCode
+          : undefined;
     if (status !== undefined) return httpStatusError(status);
     const name = typeof error.name === 'string' ? error.name : '';
     if (name === 'AbortError') return makeError('CANCELLED');
@@ -107,15 +142,6 @@ export function normalizeServiceError(error: unknown): ServiceError {
     category: 'unknown',
     retryable: false,
     suggestion: 'check_service_configuration',
-  };
-}
-function makeError(code: string): ServiceError {
-  const spec = ERROR_SPECS[code] ?? { category: 'unknown' as const, retryable: false, suggestion: 'check_service_configuration' };
-  return {
-    code,
-    category: spec.category,
-    retryable: spec.retryable,
-    suggestion: spec.suggestion,
   };
 }
 function httpStatusError(status: number): ServiceError {
@@ -140,6 +166,23 @@ function errorStatus(error: ServiceError): ServiceHealthState {
 }
 function fromServiceError(e: ServiceError): { ok: false; error: DomainFailure } {
   return fail(e.code, e.category, e.suggestion);
+}
+function checksForError(error: ServiceError, platform = true): ServiceTestChecks {
+  if (error.category === 'network' || error.category === 'timeout')
+    return { network: false, protocol: false, execution: 'not_run' };
+  if (error.category === 'local_only' || error.category === 'cancelled')
+    return { network: false, protocol: false, execution: 'not_run' };
+  if (error.category === 'authorization' || error.category === 'auth')
+    return { network: true, protocol: true, auth: false, execution: 'not_run' };
+  if (error.code === 'INVALID_PROTOCOL' || error.code === 'INVALID_CONTENT_TYPE' || error.code === 'INVALID_JSON')
+    return { network: true, protocol: false, execution: 'not_run' };
+  if (error.code === 'MODEL_NOT_FOUND' || error.code === 'EMPTY_MODEL_LIST')
+    return { network: true, protocol: true, auth: true, model: false, capability: platform, execution: 'not_run' };
+  return { network: true, protocol: true, execution: 'not_run' };
+}
+
+function isLocalConnection(connection: string) {
+  return connection === 'local' || connection === 'browser_builtin';
 }
 
 function validateProfileWithAdapter(
@@ -211,7 +254,10 @@ function commonEstimateCost(profile: AiServiceProfile, input: CostEstimateInput)
               ? input.requests
               : undefined;
   if (qty === undefined || !Number.isSafeInteger(qty) || qty < 0)
-    return { ok: true, value: { known: false, reason: unit === 'token' ? 'token_count_unavailable' : 'missing_quantity' } };
+    return {
+      ok: true,
+      value: { known: false, reason: unit === 'token' ? 'token_count_unavailable' : 'missing_quantity' },
+    };
   const amount = qty * price;
   if (!Number.isSafeInteger(amount))
     return { ok: true, value: { known: false, reason: 'amount_out_of_range' } };
@@ -221,9 +267,34 @@ function commonEstimateCost(profile: AiServiceProfile, input: CostEstimateInput)
 function cancelledResult(): Result<never> {
   return fromServiceError(makeError('CANCELLED'));
 }
-
 function localOnlyResult(): Result<never> {
   return fromServiceError(makeError('LOCAL_ONLY_BLOCKED'));
+}
+
+/** Synchronous realtime check used before every real external request/probe. */
+function checkRuntime(
+  profile: AiServiceProfile,
+  ctx: AdapterContext,
+  opts: Readonly<{ remote: boolean; requireCredential: boolean }>,
+): ServiceError | undefined {
+  const rt: AdapterRuntimeState | undefined = ctx.runtime?.();
+  if (ctx.signal?.aborted || rt?.cancelled) return makeError('CANCELLED');
+  if (rt?.accountActive === false) return makeError('ACCOUNT_INACTIVE');
+  if (ctx.identity !== undefined && rt?.identity !== undefined && rt.identity !== ctx.identity)
+    return makeError('IDENTITY_CHANGED');
+  if (rt?.authorizationError) {
+    const code = ERROR_SPECS[rt.authorizationError] ? rt.authorizationError : 'AUTHORIZATION_REQUIRED';
+    return makeError(code);
+  }
+  if (rt?.serviceEnabled === false) return makeError('SERVICE_DISABLED');
+  if (rt?.serviceVersion !== undefined && rt.serviceVersion !== profile.version)
+    return makeError('SERVICE_VERSION_CHANGED');
+  if (opts.remote && (ctx.localOnly === true || rt?.localOnly === true))
+    return makeError('LOCAL_ONLY_BLOCKED');
+  if (rt?.credentialRevoked === true) return makeError('CREDENTIAL_REVOKED');
+  if (opts.requireCredential && (rt?.credentialPresent === false || !ctx.credential))
+    return makeError('AUTH_REQUIRED');
+  return undefined;
 }
 
 class CancelRegistry {
@@ -250,13 +321,39 @@ class CancelRegistry {
   }
 }
 
+function headerValue(headers: Readonly<Record<string, string>>, name: string): string | undefined {
+  const entry = Object.entries(headers).find(([k]) => k.toLowerCase() === name.toLowerCase());
+  return entry?.[1];
+}
+
+function parseRetryAfterMs(
+  headers: Readonly<Record<string, string>>,
+  nowMs: number,
+  wallNowMs: number,
+): number | undefined {
+  void nowMs;
+  const raw = headerValue(headers, 'retry-after');
+  if (raw === undefined) return undefined;
+  const trimmed = raw.trim();
+  if (/^\d+(?:\.\d+)?$/.test(trimmed)) return Math.max(0, Number(trimmed) * 1000);
+  const date = Date.parse(trimmed);
+  if (Number.isFinite(date)) return Math.max(0, date - wallNowMs);
+  return undefined;
+}
+
 async function callWithTimeout(
   transport: NonNullable<AdapterContext['transport']>,
   request: AdapterHttpRequest,
   timeoutMs: number,
   signal: AbortSignal,
+  preSend?: () => ServiceError | undefined,
 ): Promise<{ ok: true; value: AdapterHttpResponse } | { ok: false; error: ServiceError }> {
   if (signal.aborted) return { ok: false, error: makeError('CANCELLED') };
+  // Final synchronous state check immediately before the real transport invocation.
+  if (preSend) {
+    const blocked = preSend();
+    if (blocked) return { ok: false, error: blocked };
+  }
   const controller = new AbortController();
   let timedOut = false;
   const onAbort = () => controller.abort();
@@ -278,33 +375,114 @@ async function callWithTimeout(
   }
 }
 
+type RetryResult = { ok: true; value: AdapterHttpResponse } | { ok: false; error: ServiceError };
+
 async function callWithRetries(
   transport: NonNullable<AdapterContext['transport']>,
   build: () => AdapterHttpRequest,
   profile: AiServiceProfile,
   ctx: AdapterContext,
   signal: AbortSignal,
-): Promise<{ ok: true; value: AdapterHttpResponse } | { ok: false; error: ServiceError }> {
+  opts: Readonly<{ remote: boolean; requireCredential: boolean }>,
+): Promise<RetryResult> {
   const attempts = (profile.maxRetries ?? 0) + 1;
   const timeoutMs = profile.timeoutMs ?? 30_000;
   const sleep = ctx.sleepMs ?? (() => Promise.resolve());
+  const now = () => ctx.nowMs();
+  const wallNow = () => (ctx.wallNowMs ? ctx.wallNowMs() : now());
+  const maxWait = ctx.maxRetryWaitMs ?? 60_000;
+  const rateKey = ctx.rateLimitKey ?? `${profile.providerId}:${profile.endpointHost ?? profile.endpointUrl ?? 'local'}`;
   let last: ServiceError = makeError('UNKNOWN_ERROR');
   for (let attempt = 0; attempt < attempts; attempt++) {
-    if (signal.aborted) return { ok: false, error: makeError('CANCELLED') };
-    const result = await callWithTimeout(transport, build(), timeoutMs, signal);
+    if (ctx.signal?.aborted) return { ok: false, error: makeError('CANCELLED') };
+    const runtimeError = checkRuntime(profile, ctx, opts);
+    if (runtimeError) return { ok: false, error: runtimeError };
+    if (ctx.rateLimitStore) {
+      const until = ctx.rateLimitStore.waitUntil(rateKey, now());
+      if (until !== undefined && until > now()) {
+        const wait = until - now();
+        return {
+          ok: false,
+          error: makeError('RATE_LIMITED', wait, until),
+        };
+      }
+    }
+    const result = await callWithTimeout(transport, build(), timeoutMs, signal, () =>
+      checkRuntime(profile, ctx, opts),
+    );
     if (result.ok) {
       const response = result.value;
       if (response.status >= 200 && response.status < 300) return result;
+      const retryHeader = parseRetryAfterMs(response.headers, now(), wallNow());
       const error = httpStatusError(response.status);
       last = error;
-      if (!error.retryable || attempt === attempts - 1) return { ok: false, error };
-    } else {
+      const retryable = error.retryable;
+      if (!retryable) return { ok: false, error };
+      const fallback =
+        response.status === 429 ? 1000 * 2 ** attempt : Math.min(1000, 100 * 2 ** attempt);
+      const waitMs = retryHeader ?? fallback;
+      const exhausted = attempt === attempts - 1 || waitMs > maxWait;
+      const withRetry = makeError(
+        error.code,
+        retryHeader !== undefined || response.status === 429 ? waitMs : undefined,
+        exhausted ? now() + waitMs : undefined,
+      );
+      if (exhausted) {
+        if (ctx.rateLimitStore) ctx.rateLimitStore.record(rateKey, now() + waitMs, now());
+        return { ok: false, error: withRetry };
+      }
+      if (ctx.rateLimitStore) ctx.rateLimitStore.record(rateKey, now() + waitMs, now());
+      await sleep(waitMs);
+      continue;
+    }
+    last = result.error;
+    if (result.error.category === 'cancelled' || result.error.category === 'local_only') {
       last = result.error;
-      if (!result.error.retryable || attempt === attempts - 1) return result;
+      if (result.error.category === 'cancelled') return result;
+    }
+    if (result.error.category === 'local_only' || result.error.category === 'authorization') return result;
+    if (!result.error.retryable || attempt === attempts - 1) return result;
+    if (ctx.rateLimitStore && result.error.category === 'rate_limit') {
+      // network/timeout retry backoff
     }
     await sleep(Math.min(1000, 100 * 2 ** attempt));
   }
   return { ok: false, error: last };
+}
+
+function contentType(response: AdapterHttpResponse): string {
+  return headerValue(response.headers, 'content-type') ?? '';
+}
+
+function parseJsonProtocol(
+  response: AdapterHttpResponse,
+): { ok: true; value: unknown } | { ok: false; error: ServiceError } {
+  const ct = contentType(response);
+  if (ct && !/json/i.test(ct)) return { ok: false, error: makeError('INVALID_CONTENT_TYPE') };
+  if (!response.body || !response.body.trim()) return { ok: false, error: makeError('INVALID_PROTOCOL') };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(response.body);
+  } catch {
+    return { ok: false, error: makeError('INVALID_PROTOCOL') };
+  }
+  if (parsed === null || parsed === undefined) return { ok: false, error: makeError('INVALID_PROTOCOL') };
+  return { ok: true, value: parsed };
+}
+
+function providerErrorInBody(parsed: unknown): boolean {
+  if (!isRecord(parsed)) return false;
+  const error = parsed.error;
+  if (typeof error === 'string' && error.trim()) return true;
+  if (isRecord(error)) {
+    const code = error.code;
+    const message = error.message;
+    if (typeof code === 'string' && code.trim()) return true;
+    if (typeof message === 'string' && message.trim()) return true;
+  }
+  if (parsed.ok === false) return true;
+  if (typeof parsed.success === 'boolean' && parsed.success === false) return true;
+  return false;
 }
 
 function callAdapter(
@@ -323,6 +501,37 @@ function callAdapter(
     normalizeError: normalizeServiceError,
     ...overrides,
   };
+}
+
+function testToneWavBase64(durationMs = 300): string {
+  const sampleRate = 8000;
+  const samples = Math.floor((sampleRate * durationMs) / 1000);
+  const buffer = new ArrayBuffer(44 + samples * 2);
+  const view = new DataView(buffer);
+  const writeStr = (offset: number, s: string) => {
+    for (let i = 0; i < s.length; i++) view.setUint8(offset + i, s.charCodeAt(i));
+  };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + samples * 2, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, samples * 2, true);
+  for (let i = 0; i < samples; i++) {
+    const sample = Math.sin((2 * Math.PI * 440 * i) / sampleRate) * 0.15;
+    view.setInt16(44 + i * 2, Math.round(sample * 32767), true);
+  }
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return globalThis.btoa(binary);
 }
 
 /** Deterministic local adapter for development and automated verification only. */
@@ -356,6 +565,16 @@ export function createLocalTestAdapter(): ServiceAdapter {
           status: 'unconfigured',
           checkedAt: ctx.nowMs(),
           error,
+          checks: checksForError(error),
+        });
+      }
+      const runtimeError = checkRuntime(base.value, ctx, { remote: false, requireCredential: false });
+      if (runtimeError) {
+        return Promise.resolve({
+          status: errorStatus(runtimeError),
+          checkedAt: ctx.nowMs(),
+          error: runtimeError,
+          checks: checksForError(runtimeError),
         });
       }
       return Promise.resolve({
@@ -364,14 +583,12 @@ export function createLocalTestAdapter(): ServiceAdapter {
         capabilities: [...base.value.capabilities],
         languages: [...base.value.languages],
         note: 'local-test-adapter',
+        checks: { network: true, protocol: true, capability: true, execution: 'not_run' },
       });
     },
     async execute(profile, request, ctx) {
       const base = validateProfileWithAdapter(adapter, profile);
       if (!base.ok) return fromServiceError(normalizeServiceError(base.error));
-      if (ctx.localOnly) {
-        // local adapter is allowed in local-only mode
-      }
       const signal = cancel.register(ctx.taskId, ctx.signal);
       await Promise.resolve();
       if (signal.aborted) {
@@ -379,6 +596,8 @@ export function createLocalTestAdapter(): ServiceAdapter {
         return cancelledResult();
       }
       try {
+        const runtimeError = checkRuntime(base.value, ctx, { remote: false, requireCredential: false });
+        if (runtimeError) return fromServiceError(runtimeError);
         if (!request.capability) return fromServiceError(makeError('UNSUPPORTED'));
         let output: ServiceCapabilityResult;
         switch (request.capability) {
@@ -397,19 +616,20 @@ export function createLocalTestAdapter(): ServiceAdapter {
             output = {
               capability: 'synthesis',
               audioRef: `local-test-audio:${request.text.length}`,
-              mimeType: 'application/x-glottoflux-local-test',
-              bytes: 0,
+              mimeType: 'audio/wav',
+              bytes: 44 + 8000 * 0.3 * 2,
               testOnly: true,
+              audioBase64: testToneWavBase64(300),
+              durationMs: 300,
             };
             break;
-          case 'segmentation': {
+          case 'segmentation':
             output = {
               capability: 'segmentation',
               segments: [{ start: 0, end: request.text.length, text: request.text }],
               testOnly: true,
             };
             break;
-          }
           case 'alignment':
             output = { capability: 'alignment', state: 'audio_only', anchors: [], testOnly: true };
             break;
@@ -423,15 +643,12 @@ export function createLocalTestAdapter(): ServiceAdapter {
             };
             break;
           case 'proofreading':
-            output = {
-              capability: 'proofreading',
-              text: request.text,
-              suggestions: [],
-              testOnly: true,
-            };
+            output = { capability: 'proofreading', text: request.text, suggestions: [], testOnly: true };
             break;
         }
         if (signal.aborted) return cancelledResult();
+        const finalError = checkRuntime(base.value, ctx, { remote: false, requireCredential: false });
+        if (finalError) return fromServiceError(finalError);
         return { ok: true, value: output };
       } finally {
         cancel.cleanup(ctx.taskId);
@@ -473,16 +690,36 @@ function mapRequestToTextCapability(request: ServiceCapabilityRequest): string |
   }
 }
 
-function createChatLikeAdapter(options: {
+function capabilityOutput(request: ServiceCapabilityRequest, text: string): ServiceCapabilityResult {
+  switch (request.capability) {
+    case 'translation':
+      return { capability: 'translation', text };
+    case 'simplification':
+    case 'summary':
+    case 'explanation':
+      return { capability: request.capability, text };
+    case 'proofreading':
+      return { capability: 'proofreading', text, suggestions: [] };
+    default:
+      throw new Error('UNSUPPORTED');
+  }
+}
+
+type ChatEndpointKind = 'openai' | 'custom' | 'libretranslate';
+
+interface ChatLikeOptions {
   id: string;
   providerId: string;
-  connection: AiServiceProfile['connection'];
+  connection: ConnectionKind;
   capabilities: readonly Capability[];
-  endpointKind: 'openai' | 'custom' | 'libretranslate';
+  endpointKind: ChatEndpointKind;
   requiresConsent: boolean;
   credentialRequired: boolean;
-}): ServiceAdapter {
+}
+
+function createChatLikeAdapter(options: ChatLikeOptions): ServiceAdapter {
   const cancel = new CancelRegistry();
+  const remote = !isLocalConnection(options.connection);
   const adapter = callAdapter(options.id, {
     providerId: options.providerId,
     connection: options.connection,
@@ -506,18 +743,48 @@ function createChatLikeAdapter(options: {
       const checkedAt = ctx.nowMs();
       const base = validateProfileWithAdapter(adapter, profile);
       if (!base.ok) {
-        return { status: 'unconfigured', checkedAt, error: normalizeServiceError(base.error) };
+        const error = normalizeServiceError(base.error);
+        return { status: 'unconfigured', checkedAt, error, checks: checksForError(error) };
       }
       const p = base.value;
-      if (ctx.localOnly && p.connection !== 'local' && p.connection !== 'browser_builtin')
-        return { status: 'blocked', checkedAt, error: makeError('LOCAL_ONLY_BLOCKED') };
+      const runtimeError = checkRuntime(p, ctx, {
+        remote,
+        requireCredential: options.credentialRequired,
+      });
+      if (runtimeError) {
+        return {
+          status: errorStatus(runtimeError),
+          checkedAt,
+          error: runtimeError,
+          checks: checksForError(runtimeError),
+        };
+      }
       if (options.credentialRequired && !ctx.credential)
-        return { status: 'authorization_required', checkedAt, error: makeError('AUTH_REQUIRED') };
+        return {
+          status: 'authorization_required',
+          checkedAt,
+          error: makeError('AUTH_REQUIRED'),
+          checks: { network: false, protocol: false, auth: false, execution: 'not_run' },
+        };
       if (options.requiresConsent && ctx.explicitConsent !== true)
-        return { status: 'authorization_required', checkedAt, error: makeError('EXPLICIT_CONSENT_REQUIRED') };
+        return {
+          status: 'authorization_required',
+          checkedAt,
+          error: makeError('EXPLICIT_CONSENT_REQUIRED'),
+          checks: { network: false, protocol: false, auth: false, execution: 'not_run' },
+        };
       const baseUrl = endpointBase(p);
-      if (!baseUrl) return { status: 'unconfigured', checkedAt, error: makeError('INVALID_ENDPOINT_URL') };
-      if (!ctx.transport) return { status: 'not_tested', checkedAt, note: 'transport_unavailable' };
+      if (!baseUrl) {
+        const error = makeError('INVALID_ENDPOINT_URL');
+        return { status: 'unconfigured', checkedAt, error, checks: checksForError(error) };
+      }
+      if (!ctx.transport)
+        return {
+          status: 'not_tested',
+          checkedAt,
+          note: 'transport_unavailable',
+          checks: { network: false, protocol: false, execution: 'not_run' },
+        };
       const startedAt = ctx.nowMs();
       const buildRequest = (): AdapterHttpRequest =>
         options.endpointKind === 'openai'
@@ -533,31 +800,169 @@ function createChatLikeAdapter(options: {
             ? { url: `${baseUrl}/languages`, method: 'GET', headers: { Accept: 'application/json' } }
             : { url: baseUrl, method: 'GET', headers: { Accept: 'application/json' } };
       const signal = new AbortController().signal;
-      const response = await callWithRetries(ctx.transport, buildRequest, p, ctx, signal);
+      const response = await callWithRetries(
+        ctx.transport,
+        buildRequest,
+        p,
+        ctx,
+        signal,
+        { remote, requireCredential: options.credentialRequired },
+      );
       const finishedAt = ctx.nowMs();
-      if (!response.ok)
-        return {
-          status: errorStatus(response.error),
-          checkedAt: finishedAt,
-          ...(finishedAt > startedAt ? { latencyMs: finishedAt - startedAt } : {}),
-          error: response.error,
-        };
-      if (response.value.status < 200 || response.value.status >= 300) {
-        const error = httpStatusError(response.value.status);
+      const latency = finishedAt > startedAt ? { latencyMs: finishedAt - startedAt } : {};
+      if (!response.ok) {
+        const error = response.error;
         return {
           status: errorStatus(error),
           checkedAt: finishedAt,
-          ...(finishedAt > startedAt ? { latencyMs: finishedAt - startedAt } : {}),
+          ...latency,
+          ...(error.retryAfterMs !== undefined ? { retryAfterMs: error.retryAfterMs } : {}),
+          ...(error.resumeAfterMs !== undefined ? { resumeAfterMs: error.resumeAfterMs } : {}),
           error,
+          checks: checksForError(error),
+        };
+      }
+      const parsed = parseJsonProtocol(response.value);
+      if (!parsed.ok) {
+        return {
+          status: errorStatus(parsed.error),
+          checkedAt: finishedAt,
+          ...latency,
+          error: parsed.error,
+          checks: { network: true, protocol: false, execution: 'not_run' },
+        };
+      }
+      const body = parsed.value;
+      if (providerErrorInBody(body)) {
+        const error = makeError('PROVIDER_ERROR');
+        return {
+          status: 'unavailable',
+          checkedAt: finishedAt,
+          ...latency,
+          error,
+          checks: { network: true, protocol: true, auth: true, execution: 'not_run' },
+        };
+      }
+      if (options.endpointKind === 'openai') {
+        if (!isRecord(body) || !Array.isArray(body.data)) {
+          const error = makeError('INVALID_PROTOCOL');
+          return {
+            status: 'unavailable',
+            checkedAt: finishedAt,
+            ...latency,
+            error,
+            checks: { network: true, protocol: false, execution: 'not_run' },
+          };
+        }
+        const ids: string[] = [];
+        for (const item of body.data) {
+          if (!isRecord(item) || typeof item.id !== 'string' || !item.id.trim()) {
+            const error = makeError('INVALID_PROTOCOL');
+            return {
+              status: 'unavailable',
+              checkedAt: finishedAt,
+              ...latency,
+              error,
+              checks: { network: true, protocol: false, execution: 'not_run' },
+            };
+          }
+          ids.push(item.id);
+        }
+        if (!ids.length) {
+          const error = makeError('EMPTY_MODEL_LIST');
+          return {
+            status: 'unavailable',
+            checkedAt: finishedAt,
+            ...latency,
+            error,
+            checks: { network: true, protocol: true, auth: true, model: false, execution: 'not_run' },
+          };
+        }
+        const model = selectedModel(p);
+        if (!model || !ids.includes(model.id)) {
+          const error = makeError('MODEL_NOT_FOUND');
+          return {
+            status: 'unconfigured',
+            checkedAt: finishedAt,
+            ...latency,
+            error,
+            checks: { network: true, protocol: true, auth: true, model: false, execution: 'not_run' },
+          };
+        }
+        return {
+          status: 'available',
+          checkedAt: finishedAt,
+          ...latency,
+          capabilities: [...p.capabilities],
+          languages: [...p.languages],
+          note: 'models-verified',
+          checks: {
+            network: true,
+            protocol: true,
+            auth: true,
+            model: true,
+            capability: true,
+            execution: 'not_run',
+          },
+        };
+      }
+      if (options.endpointKind === 'libretranslate') {
+        if (!Array.isArray(body) || !body.length) {
+          const error = makeError('INVALID_PROTOCOL');
+          return {
+            status: 'unavailable',
+            checkedAt: finishedAt,
+            ...latency,
+            error,
+            checks: { network: true, protocol: false, execution: 'not_run' },
+          };
+        }
+        for (const item of body) {
+          if (!isRecord(item) || typeof item.code !== 'string' || !item.code.trim()) {
+            const error = makeError('INVALID_PROTOCOL');
+            return {
+              status: 'unavailable',
+              checkedAt: finishedAt,
+              ...latency,
+              error,
+              checks: { network: true, protocol: false, execution: 'not_run' },
+            };
+          }
+        }
+        return {
+          status: 'available',
+          checkedAt: finishedAt,
+          ...latency,
+          capabilities: [...p.capabilities],
+          languages: [...p.languages],
+          note: 'languages-verified',
+          checks: { network: true, protocol: true, capability: true, execution: 'not_run' },
+        };
+      }
+      // Custom endpoint health handshake: JSON object with explicit ok/status/models.
+      const okBody =
+        isRecord(body) &&
+        (body.ok === true ||
+          body.status === 'ok' ||
+          (Array.isArray(body.models) && body.models.length > 0));
+      if (!okBody) {
+        const error = makeError('INVALID_PROTOCOL');
+        return {
+          status: 'unavailable',
+          checkedAt: finishedAt,
+          ...latency,
+          error,
+          checks: { network: true, protocol: false, execution: 'not_run' },
         };
       }
       return {
-        status: options.endpointKind === 'libretranslate' ? 'available' : 'available',
+        status: 'available',
         checkedAt: finishedAt,
-        ...(finishedAt > startedAt ? { latencyMs: finishedAt - startedAt } : {}),
+        ...latency,
         capabilities: [...p.capabilities],
         languages: [...p.languages],
-        note: 'connection-reachable',
+        note: 'custom-health-verified',
+        checks: { network: true, protocol: true, capability: true, execution: 'not_run' },
       };
     },
     async execute(profile, request, ctx) {
@@ -566,8 +971,7 @@ function createChatLikeAdapter(options: {
       const p = base.value;
       if (!p.capabilities.includes(request.capability))
         return fromServiceError(makeError('UNSUPPORTED_CAPABILITY'));
-      if (ctx.localOnly && p.connection !== 'local' && p.connection !== 'browser_builtin')
-        return localOnlyResult();
+      if (ctx.localOnly && remote) return localOnlyResult();
       if (options.credentialRequired && !ctx.credential)
         return fromServiceError(makeError('AUTH_REQUIRED'));
       if (options.requiresConsent && ctx.explicitConsent !== true)
@@ -594,33 +998,38 @@ function createChatLikeAdapter(options: {
             () => ({
               url: `${baseUrl}/translate`,
               method: 'POST',
-              headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+              headers: {
+                'Content-Type': 'application/json',
+                Accept: 'application/json',
+                ...(ctx.taskId ? { 'Idempotency-Key': ctx.taskId } : {}),
+              },
               body: requestBody,
             }),
             p,
             ctx,
             signal,
+            { remote, requireCredential: options.credentialRequired },
           );
           if (!reply.ok) return fromServiceError(reply.error);
-          let parsed: unknown;
-          try {
-            parsed = JSON.parse(reply.value.body);
-          } catch {
-            return fromServiceError(makeError('INVALID_JSON'));
-          }
-          if (!isRecord(parsed) || typeof parsed.translatedText !== 'string' || !parsed.translatedText.trim())
+          const parsed = parseJsonProtocol(reply.value);
+          if (!parsed.ok) return fromServiceError(parsed.error);
+          if (providerErrorInBody(parsed.value))
+            return fromServiceError(makeError('PROVIDER_ERROR'));
+          if (
+            !isRecord(parsed.value) ||
+            typeof parsed.value.translatedText !== 'string' ||
+            !parsed.value.translatedText.trim()
+          )
             return fromServiceError(makeError('EMPTY_TRANSLATION'));
-          return { ok: true, value: { capability: 'translation', text: parsed.translatedText } };
+          return { ok: true, value: { capability: 'translation', text: parsed.value.translatedText } };
         }
         const prompt = mapRequestToTextCapability(request);
         if (!prompt) return fromServiceError(makeError('UNSUPPORTED_CAPABILITY'));
-        const system = p.customPrompt
-          ? `${p.customPrompt}\n\n${prompt}`
-          : prompt;
+        const system = p.customPrompt ? `${p.customPrompt}\n\n${prompt}` : prompt;
         const isOpenAi = options.endpointKind === 'openai';
         const url = isOpenAi ? `${baseUrl}/chat/completions` : baseUrl;
         const body = JSON.stringify({
-          ...(isOpenAi ? { model: model.id } : { model: model.id }),
+          model: model.id,
           messages: [{ role: 'user', content: system }],
           ...(p.customParams ? { params: p.customParams } : {}),
         });
@@ -633,30 +1042,31 @@ function createChatLikeAdapter(options: {
               'Content-Type': 'application/json',
               Accept: 'application/json',
               ...(ctx.credential ? { Authorization: `Bearer ${ctx.credential}` } : {}),
+              ...(ctx.taskId ? { 'Idempotency-Key': ctx.taskId } : {}),
             },
             body,
           }),
           p,
           ctx,
           signal,
+          { remote, requireCredential: options.credentialRequired },
         );
         if (!reply.ok) return fromServiceError(reply.error);
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(reply.value.body);
-        } catch {
-          return fromServiceError(makeError('INVALID_JSON'));
-        }
+        const parsed = parseJsonProtocol(reply.value);
+        if (!parsed.ok) return fromServiceError(parsed.error);
+        if (providerErrorInBody(parsed.value))
+          return fromServiceError(makeError('PROVIDER_ERROR'));
+        const bodyJson = parsed.value;
         let text: string | undefined;
-        if (isRecord(parsed)) {
-          if (Array.isArray(parsed.choices)) {
-            const first = parsed.choices[0];
+        if (isRecord(bodyJson)) {
+          if (Array.isArray(bodyJson.choices)) {
+            const first = bodyJson.choices[0];
             if (isRecord(first) && isRecord(first.message) && typeof first.message.content === 'string')
               text = first.message.content;
           }
           if (text === undefined) {
-            if (typeof parsed.translation === 'string') text = parsed.translation;
-            else if (typeof parsed.text === 'string') text = parsed.text;
+            if (typeof bodyJson.translation === 'string') text = bodyJson.translation;
+            else if (typeof bodyJson.text === 'string') text = bodyJson.text;
           }
         }
         if (typeof text !== 'string' || !text.trim())
@@ -671,24 +1081,6 @@ function createChatLikeAdapter(options: {
   return adapter;
 }
 
-function capabilityOutput(
-  request: ServiceCapabilityRequest,
-  text: string,
-): ServiceCapabilityResult {
-  switch (request.capability) {
-    case 'translation':
-      return { capability: 'translation', text };
-    case 'simplification':
-    case 'summary':
-    case 'explanation':
-      return { capability: request.capability, text };
-    case 'proofreading':
-      return { capability: 'proofreading', text, suggestions: [] };
-    default:
-      throw new Error('UNSUPPORTED');
-  }
-}
-
 export function createOpenAiCompatibleAdapter(): ServiceAdapter {
   return createChatLikeAdapter({
     id: 'openai-compatible',
@@ -698,6 +1090,39 @@ export function createOpenAiCompatibleAdapter(): ServiceAdapter {
     endpointKind: 'openai',
     requiresConsent: true,
     credentialRequired: true,
+  });
+}
+export function createDeepSeekCompatibleAdapter(): ServiceAdapter {
+  return createChatLikeAdapter({
+    id: 'deepseek-compatible',
+    providerId: 'deepseek-compatible',
+    connection: 'byok',
+    capabilities: ['translation', 'simplification', 'summary', 'explanation', 'proofreading'],
+    endpointKind: 'openai',
+    requiresConsent: true,
+    credentialRequired: true,
+  });
+}
+export function createXiaomiMiMoCompatibleAdapter(): ServiceAdapter {
+  return createChatLikeAdapter({
+    id: 'xiaomi-mimo-compatible',
+    providerId: 'xiaomi-mimo-compatible',
+    connection: 'byok',
+    capabilities: ['translation', 'simplification', 'summary', 'explanation', 'proofreading'],
+    endpointKind: 'openai',
+    requiresConsent: true,
+    credentialRequired: true,
+  });
+}
+export function createLocalModelAdapter(): ServiceAdapter {
+  return createChatLikeAdapter({
+    id: 'local-model',
+    providerId: 'local-model',
+    connection: 'local',
+    capabilities: ['translation', 'simplification', 'summary', 'explanation', 'proofreading'],
+    endpointKind: 'openai',
+    requiresConsent: false,
+    credentialRequired: false,
   });
 }
 
@@ -725,6 +1150,24 @@ export function createSelfHostedAdapter(): ServiceAdapter {
   });
 }
 
+function browserTranslatorCapability(
+  profile: AiServiceProfile,
+  ctx: AdapterContext,
+): BrowserNativeCapability {
+  const browser = ctx.browser;
+  const availability = browser?.translatorAvailability
+    ? browser.translatorAvailability
+    : browser?.availability
+      ? { 'en->zh': browser.availability }
+      : undefined;
+  const caps = detectBrowserNativeCapabilities({
+    hasTranslator: browser?.hasTranslator ?? false,
+    ...(availability ? { translatorAvailability: availability } : {}),
+  });
+  void profile;
+  return caps.find((c) => c.id === 'browser-translator')!;
+}
+
 export function createBrowserNativeAdapter(): ServiceAdapter {
   const adapter: ServiceAdapter = {
     id: 'browser-native',
@@ -748,42 +1191,67 @@ export function createBrowserNativeAdapter(): ServiceAdapter {
     testConnection(profile, ctx) {
       const base = validateProfileWithAdapter(adapter, profile);
       if (!base.ok) {
+        const error = normalizeServiceError(base.error);
         return Promise.resolve({
           status: 'unconfigured',
           checkedAt: ctx.nowMs(),
-          error: normalizeServiceError(base.error),
+          error,
+          checks: checksForError(error),
         });
       }
-      const browser =
-        ctx.browser ??
-        (typeof globalThis !== 'undefined' && 'Translator' in globalThis
-          ? { hasTranslator: typeof (globalThis as { Translator?: unknown }).Translator !== 'undefined' }
-          : { hasTranslator: false });
-      if (!browser.hasTranslator) {
+      const capability = browserTranslatorCapability(base.value, ctx);
+      if (ctx.localOnly && !capability.localOnlyAllowed) {
+        const error = makeError('LOCAL_ONLY_BLOCKED');
+        return Promise.resolve({
+          status: 'blocked',
+          checkedAt: ctx.nowMs(),
+          error,
+          note: capability.reasonKey,
+          checks: checksForError(error),
+        });
+      }
+      if (capability.state === 'unsupported') {
+        const error = makeError('UNSUPPORTED');
         return Promise.resolve({
           status: 'unsupported',
           checkedAt: ctx.nowMs(),
-          error: makeError('UNSUPPORTED'),
+          error,
+          note: capability.reasonKey,
+          checks: { network: false, protocol: true, capability: false, execution: 'not_run' },
         });
       }
-      const availability = browser.availability ?? 'unknown';
-      if (availability === 'unavailable') {
-        return Promise.resolve({
-          status: 'unavailable',
-          checkedAt: ctx.nowMs(),
-          error: makeError('UNSUPPORTED'),
-        });
-      }
+      const status: ServiceHealthState =
+        capability.state === 'available_offline'
+          ? 'available'
+          : capability.state === 'language_pack_required' || capability.state === 'downloading'
+            ? 'degraded'
+            : capability.state === 'unknown'
+              ? 'degraded'
+              : 'unavailable';
       return Promise.resolve({
-        status: availability === 'available' ? 'available' : 'degraded',
+        status,
         checkedAt: ctx.nowMs(),
-        languages: [...base.value.languages],
-        capabilities: [...base.value.capabilities],
-        note: `browser-translator-${availability}`,
+        languages: base.value.languages,
+        capabilities: base.value.capabilities,
+        note: `browser-translator-${capability.state}`,
+        checks: {
+          network: false,
+          protocol: true,
+          capability: capability.state === 'available_offline',
+          execution: 'not_run',
+        },
       });
     },
-    async execute() {
-      // Detection is implemented for II-1B; actual browser translation execution is reserved.
+    async execute(profile, request, ctx) {
+      const base = validateProfileWithAdapter(adapter, profile);
+      if (!base.ok) return fromServiceError(normalizeServiceError(base.error));
+      const cap = browserTranslatorCapability(base.value, ctx);
+      if (ctx.localOnly && !cap.localOnlyAllowed) return localOnlyResult();
+      if (cap.state !== 'available_offline')
+        return fromServiceError(makeError('PENDING_INTEGRATION'));
+      void request;
+      // Actual browser Translator execution is wired in the lab when a language pack is
+      // already available offline; adapters never download language packs implicitly.
       return fromServiceError(makeError('PENDING_INTEGRATION'));
     },
     cancel: () => false,
@@ -793,6 +1261,7 @@ export function createBrowserNativeAdapter(): ServiceAdapter {
 }
 
 export function createMyMemoryServiceAdapter(): ServiceAdapter {
+  const cancel = new CancelRegistry();
   const adapter: ServiceAdapter = {
     id: 'mymemory-restricted',
     providerId: 'mymemory',
@@ -813,71 +1282,77 @@ export function createMyMemoryServiceAdapter(): ServiceAdapter {
       if (!base.ok) return base;
       return commonCheckLanguages(base.value, capability, pair);
     },
-    testConnection(profile, ctx) {
+    async testConnection(profile, ctx) {
       const base = validateProfileWithAdapter(adapter, profile);
       if (!base.ok) {
-        return Promise.resolve({
-          status: 'unconfigured',
-          checkedAt: ctx.nowMs(),
-          error: normalizeServiceError(base.error),
-        });
+        const error = normalizeServiceError(base.error);
+        return { status: 'unconfigured', checkedAt: ctx.nowMs(), error, checks: checksForError(error) };
       }
-      if (ctx.localOnly) {
-        return Promise.resolve({
-          status: 'blocked',
+      const runtimeError = checkRuntime(base.value, ctx, { remote: true, requireCredential: false });
+      if (runtimeError)
+        return {
+          status: errorStatus(runtimeError),
           checkedAt: ctx.nowMs(),
-          error: makeError('LOCAL_ONLY_BLOCKED'),
-        });
-      }
-      if (ctx.explicitConsent !== true) {
-        return Promise.resolve({
+          error: runtimeError,
+          checks: checksForError(runtimeError),
+        };
+      if (ctx.explicitConsent !== true)
+        return {
           status: 'authorization_required',
           checkedAt: ctx.nowMs(),
           error: makeError('EXPLICIT_CONSENT_REQUIRED'),
-        });
-      }
-      if (!ctx.transport) {
-        return Promise.resolve({
+          checks: { network: false, protocol: false, auth: false, execution: 'not_run' },
+        };
+      if (!ctx.transport)
+        return {
           status: 'not_tested',
           checkedAt: ctx.nowMs(),
           note: 'transport_unavailable',
-        });
-      }
-      const request = myMemoryAdapter.buildRequest('The rain stopped.', { source: 'en', target: 'zh-CN' });
+          checks: { network: false, protocol: false, execution: 'not_run' },
+        };
       const started = ctx.nowMs();
-      return callWithTimeout(ctx.transport, request, profile.timeoutMs ?? 30_000, new AbortController().signal).then(
-        (response) => {
-          const finished = ctx.nowMs();
-          if (!response.ok) {
-            return {
-              status: errorStatus(response.error),
-              checkedAt: finished,
-              error: response.error,
-            };
-          }
-          if (response.value.status !== 200) {
-            const error = httpStatusError(response.value.status);
-            return { status: errorStatus(error), checkedAt: finished, error };
-          }
-          const parsed = myMemoryAdapter.parseResponse({
-            status: response.value.status,
-            headers: response.value.headers,
-            body: response.value.body,
-          });
-          if (!parsed.ok) {
-            const error = normalizeServiceError(parsed.error);
-            return { status: errorStatus(error), checkedAt: finished, error };
-          }
-          return {
-            status: 'degraded',
-            checkedAt: finished,
-            ...(finished > started ? { latencyMs: finished - started } : {}),
-            capabilities: [...base.value.capabilities],
-            languages: [...base.value.languages],
-            note: 'mymemory-restricted-short-sentence',
-          };
-        },
+      const request = myMemoryAdapter.buildRequest('The rain stopped.', { source: 'en', target: 'zh-CN' });
+      const response = await callWithRetries(
+        ctx.transport,
+        () => request,
+        base.value,
+        ctx,
+        new AbortController().signal,
+        { remote: true, requireCredential: false },
       );
+      const finished = ctx.nowMs();
+      if (!response.ok)
+        return {
+          status: errorStatus(response.error),
+          checkedAt: finished,
+          ...(finished > started ? { latencyMs: finished - started } : {}),
+          error: response.error,
+          checks: checksForError(response.error),
+        };
+      const parsed = myMemoryAdapter.parseResponse({
+        status: response.value.status,
+        headers: response.value.headers,
+        body: response.value.body,
+      });
+      if (!parsed.ok) {
+        const error = normalizeServiceError(parsed.error);
+        return {
+          status: errorStatus(error),
+          checkedAt: finished,
+          ...(finished > started ? { latencyMs: finished - started } : {}),
+          error,
+          checks: checksForError(error),
+        };
+      }
+      return {
+        status: 'degraded',
+        checkedAt: finished,
+        ...(finished > started ? { latencyMs: finished - started } : {}),
+        capabilities: [...base.value.capabilities],
+        languages: [...base.value.languages],
+        note: 'mymemory-restricted-short-sentence',
+        checks: { network: true, protocol: true, capability: true, execution: 'not_run' },
+      };
     },
     async execute(profile, request, ctx) {
       const base = validateProfileWithAdapter(adapter, profile);
@@ -888,28 +1363,33 @@ export function createMyMemoryServiceAdapter(): ServiceAdapter {
       if (ctx.explicitConsent !== true)
         return fromServiceError(makeError('EXPLICIT_CONSENT_REQUIRED'));
       if (!ctx.transport) return fromServiceError(makeError('NETWORK_ERROR'));
-      const req = myMemoryAdapter.buildRequest(request.text, {
-        source: request.sourceLanguage,
-        target: request.targetLanguage,
-      });
-      const response = await callWithTimeout(
-        ctx.transport,
-        req,
-        base.value.timeoutMs ?? 30_000,
-        ctx.signal ?? new AbortController().signal,
-      );
-      if (!response.ok) return fromServiceError(response.error);
-      if (response.value.status !== 200)
-        return fromServiceError(httpStatusError(response.value.status));
-      const parsed = myMemoryAdapter.parseResponse({
-        status: response.value.status,
-        headers: response.value.headers,
-        body: response.value.body,
-      });
-      if (!parsed.ok) return fromServiceError(normalizeServiceError(parsed.error));
-      return { ok: true, value: { capability: 'translation', text: parsed.value.translation } };
+      const signal = cancel.register(ctx.taskId, ctx.signal);
+      try {
+        const req = myMemoryAdapter.buildRequest(request.text, {
+          source: request.sourceLanguage,
+          target: request.targetLanguage,
+        });
+        const response = await callWithRetries(
+          ctx.transport,
+          () => req,
+          base.value,
+          ctx,
+          signal,
+          { remote: true, requireCredential: false },
+        );
+        if (!response.ok) return fromServiceError(response.error);
+        const parsed = myMemoryAdapter.parseResponse({
+          status: response.value.status,
+          headers: response.value.headers,
+          body: response.value.body,
+        });
+        if (!parsed.ok) return fromServiceError(normalizeServiceError(parsed.error));
+        return { ok: true, value: { capability: 'translation', text: parsed.value.translation } };
+      } finally {
+        cancel.cleanup(ctx.taskId);
+      }
     },
-    cancel: () => false,
+    cancel: (taskId) => cancel.cancel(taskId),
     normalizeError: normalizeServiceError,
   };
   return adapter;
@@ -922,6 +1402,9 @@ export function createDefaultAdapterRegistry(): import('./service-center.ts').Ad
     createMyMemoryServiceAdapter(),
     createBrowserNativeAdapter(),
     createOpenAiCompatibleAdapter(),
+    createDeepSeekCompatibleAdapter(),
+    createXiaomiMiMoCompatibleAdapter(),
+    createLocalModelAdapter(),
     createCustomEndpointAdapter(),
     createSelfHostedAdapter(),
   ]) {
@@ -930,4 +1413,5 @@ export function createDefaultAdapterRegistry(): import('./service-center.ts').Ad
   }
   return registry;
 }
+
 export type { LanguagePair };

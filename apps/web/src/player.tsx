@@ -998,6 +998,27 @@ function App() {
       )}{' '}
     </header>
   );
+  if (page === 'services' && (!ctrl || !book || !lib)) {
+    // Service Center is local configuration UI; it remains usable even when another tab owns
+    // playback (READ_ONLY) and never rebuilds or takes over the playback host.
+    return (
+      <div className="studio" data-view="services">
+        {header}
+        <main className="shell layout">
+          <div className="left">
+            <ServiceCenter
+              t={t}
+              owner={account}
+              pausePlayback={async () => {
+                if (ctrl && (ctrl.reviewing || ['playing', 'gap'].includes(ctrl.state.cp.status)))
+                  await ctrl.pause();
+              }}
+            />
+          </div>
+        </main>
+      </div>
+    );
+  }
   if (!ctrl || !book || !lib)
     return (
       <div className="studio" data-view="loading">
@@ -1216,7 +1237,16 @@ function App() {
       )}
       <main className="shell layout">
         <div className="left">
-          {page === 'services' && <ServiceCenter t={t} owner={account} />}
+          {page === 'services' && (
+            <ServiceCenter
+              t={t}
+              owner={account}
+              pausePlayback={async () => {
+                if (ctrl && (ctrl.reviewing || ['playing', 'gap'].includes(ctrl.state.cp.status)))
+                  await ctrl.pause();
+              }}
+            />
+          )}
           {page === 'home' && (
             <section className="landing">
               <h1>{t('听见故事', 'Listen in')}</h1>

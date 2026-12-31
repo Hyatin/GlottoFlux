@@ -129,3 +129,23 @@ Phase I-F · [宿主与路由图](PHASE_I_F_SPECIFICATION.md) · [F01–F34](evi
 ## 多源内容优先级修订
 
 按[ADR-025](adr/0025-source-assets.md)及[Phase II 多源基线](CONTENT_SOURCES.md)，原始音频与文本同为一级来源。无须原稿，不要求重新合成。旧版文本前提仅适用于 v1 已处理内容包。
+
+## Phase II-1C · 统一服务执行器（ADR-027）
+
+```mermaid
+flowchart LR
+  UI[Service Center / AI Lab] --> Executor[Unified Service Executor]
+  Pipeline[Future processing pipeline] -.-> Executor
+  Core[Core scheduler · pure] --- Contracts[Contracts]
+  Executor --> Contracts
+  Executor --> Budget[BudgetLedger / operation identity]
+  Executor --> Runtime[Realtime runtime guard + CAS meta]
+  Executor --> Resolver[Local credential resolver]
+  Executor --> Registry[Adapter registry exact resolve]
+  Registry --> Adapters[Local test / OpenAI-compatible / DeepSeek / MiMo / local model / custom / LibreTranslate / MyMemory / browser-native]
+  Adapters --> Transport[Browser fetch / Node HTTP test transport]
+  Adapters --> Rate[Shared RateLimitStore + Retry-After]
+  Executor --> Result[Result validation / settlement / redacted error]
+```
+
+服务中心 UI 仅调用统一执行器或适配器的连接探测；适配器执行前统一检查身份/授权、启用与版本、能力与语言、本地模式与显式同意、付费授权与预算、凭据、并发、取消、限流与幂等。核心调度器不引入网络、存储、时钟或浏览器依赖。服务配置以 IndexedDB per-owner 存储，`saveServiceCenter` 使用期望 revision CAS；跨标签页非涉密元数据镜像仅用于同步发送前运行时检查。服务中心页面在播放宿主只读标签页也可使用，不接管/重建播放宿主。浏览器原生能力只依据平台声明分类，当前无离线 Translator API 时明确 BLOCKED，不自动下载或回退远端。

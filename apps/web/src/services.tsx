@@ -1,17 +1,22 @@
-import { useEffect, useMemo, useState } from 'react';
-import type { AdapterContext, AdapterHttpRequest, AiServiceProfile, Capability, ServiceCenterState, ServiceError } from '@glottoflux/contracts';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { AdapterContext, AiServiceProfile, Capability, ServiceCenterState, ServiceError } from '@glottoflux/contracts';
 import { CAPABILITIES } from '@glottoflux/contracts';
 import {
   PROVIDER_CATALOG,
   addService,
+  canDeleteCredential,
+  clearCredentialReferences,
   clearDefaultService,
   createDefaultAdapterRegistry,
+  credentialUsage,
   deleteService,
+  detectBrowserNativeCapabilities,
   duplicateService,
   exportServiceConfig,
-  importServiceConfig,
   newCredentialRef,
+  orphanCredentialRefs,
   presetFor,
+  previewServiceImport,
   recordServiceHealth,
   serviceDeleteImpact,
   setDefaultService,
@@ -21,16 +26,23 @@ import {
   type CredentialMode,
   type CredentialSummary,
   type ProviderPreset,
+  type ServiceImportPreview,
 } from '@glottoflux/application';
 import { validateAiServiceProfile } from '@glottoflux/contracts';
 import {
+  credentialClearSession,
   credentialDelete,
   credentialGet,
   credentialList,
+  credentialPresentSync,
   credentialSet,
   loadServiceCenter,
+  readServiceMeta,
   saveServiceCenter,
 } from './service-store.ts';
+import { browserTransport } from './service-transport.ts';
+import { detectBrowserEnv } from './browser-env.ts';
+import { ServiceLab } from './service-lab.tsx';
 import { Glyph } from './blue.tsx';
 import './services.css';
 
@@ -269,44 +281,18 @@ function nextVersionProfile(existing: AiServiceProfile, desired: AiServiceProfil
   };
 }
 
-function browserTransport(): NonNullable<AdapterContext['transport']> {
-  return async (req: AdapterHttpRequest) => {
-    const res = await fetch(req.url, {
-      method: req.method,
-      headers: req.headers,
-      ...(req.body !== undefined ? { body: req.body } : {}),
-      ...(req.signal ? { signal: req.signal } : {}),
-      credentials: 'omit',
-      mode: 'cors',
-    });
-    const headers: Record<string, string> = {};
-    res.headers.forEach((v, k) => {
-      headers[k] = v;
-    });
-    return { status: res.status, headers, body: await res.text() };
-  };
-}
-
-async function detectBrowserTranslator(): Promise<{ hasTranslator: boolean; availability?: string }> {
-  const translator = (window as unknown as {
-    Translator?: {
-      availability?: (o: { sourceLanguage: string; targetLanguage: string }) => Promise<string>;
-    };
-  }).Translator;
-  if (!translator) return { hasTranslator: false };
-  if (typeof translator.availability === 'function') {
-    try {
-      const availability = await translator.availability({ sourceLanguage: 'en', targetLanguage: 'zh' });
-      return { hasTranslator: true, availability };
-    } catch {
-      return { hasTranslator: true };
-    }
-  }
-  return { hasTranslator: true };
-}
-
-export function ServiceCenter({ t, owner }: { t: T; owner: string }) {
+export function ServiceCenter({
+  t,
+  owner,
+  pausePlayback,
+}: {
+  t: T;
+  owner: string;
+  pausePlayback: () => Promise<void>;
+}) {
   const [state, setState] = useState<ServiceCenterState>();
+  const stateRef = useRef<ServiceCenterState | undefined>(undefined);
+  stateRef.current = state;
   const [selectedId, setSelectedId] = useState<string>();
   const [draft, setDraft] = useState<AiServiceProfile>();
   const [isNew, setIsNew] = useState(false);
@@ -320,6 +306,23 @@ export function ServiceCenter({ t, owner }: { t: T; owner: string }) {
   const [credMode, setCredMode] = useState<CredentialMode>('session');
   const [credList, setCredList] = useState<CredentialSummary[]>([]);
   const [showCatalog, setShowCatalog] = useState(false);
+  const [panel, setPanel] = useState<'services' | 'lab' | 'credentials'>('services');
+  const [uiMode, setUiMode] = useState<'simple' | 'advanced'>('simple');
+  const [labInitialService, setLabInitialService] = useState<string | undefined>(undefined);
+  const [importPreview, setImportPreview] = useState<ServiceImportPreview | undefined>(undefined);
+  const [newCredSecret, setNewCredSecret] = useState('');
+  const [newCredMode, setNewCredMode] = useState<CredentialMode>('session');
+  const [browserEnv, setBrowserEnv] = useState<NonNullable<AdapterContext['browser']>>({ hasTranslator: false });
+  useEffect(() => {
+    let alive = true;
+    void detectBrowserEnv().then((env) => {
+      if (alive) setBrowserEnv(env);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const browserNativeCaps = useMemo(() => detectBrowserNativeCapabilities(browserEnv), [browserEnv]);
 
   useEffect(() => {
     let alive = true;
@@ -354,14 +357,32 @@ export function ServiceCenter({ t, owner }: { t: T; owner: string }) {
       return false;
     }
     const previous = state;
+    const expectedRevision = previous?.revision ?? 0;
+    stateRef.current = next.value;
     setState(next.value);
     setActionError('');
     setNotice(message);
     try {
-      await saveServiceCenter(owner, next.value);
+      await saveServiceCenter(owner, next.value, expectedRevision);
     } catch (e) {
+      const msg = String(e);
+      if (msg.includes('SERVICE_REVISION_CONFLICT')) {
+        // Never silently overwrite another tab's config or privacy choices.
+        const latest = await loadServiceCenter(owner);
+        stateRef.current = latest;
+        setState(latest);
+        setActionError(
+          t(
+            '配置已在其他标签页更新（版本冲突）。已载入最新配置，未覆盖对方更改；请重新检查后再保存。',
+            'Configuration was updated in another tab (revision conflict). Latest config loaded without overwriting the other tab; review and save again.',
+          ),
+        );
+        setNotice('');
+        return false;
+      }
+      stateRef.current = previous;
       setState(previous);
-      setActionError(String(e));
+      setActionError(msg);
       setNotice('');
       return false;
     }
@@ -466,15 +487,34 @@ export function ServiceCenter({ t, owner }: { t: T; owner: string }) {
 
   async function removeCredential() {
     if (!draft?.credentialRef || !state || isNew) return;
-    await credentialDelete(owner, draft.credentialRef);
+    const ref = draft.credentialRef;
+    const otherIds = credentialUsage(state, ref).filter((id) => id !== draft.id);
+    const allowed = canDeleteCredential(state, ref, draft.id);
+    if (!allowed.ok || otherIds.length) {
+      const names = otherIds
+        .map((id) => state.services.find((s) => s.id === id)?.instanceName ?? id)
+        .join('、');
+      setActionError(
+        t(
+          `共享凭据仍被其他服务引用（${names}），不能在单个服务里删除；请到「凭据管理」显式解除全部引用后再删除。`,
+          `Shared credential is still referenced by other services (${names}); cannot delete from one service. Use Credential Manager to explicitly detach all references first.`,
+        ),
+      );
+      return;
+    }
     const existing = state.services.find((s) => s.id === draft.id);
     if (existing) {
       const desired = { ...existing } as Record<string, unknown>;
       delete desired.credentialRef;
       const nextProfile = nextVersionProfile(existing, desired as unknown as AiServiceProfile);
       const result = updateService(state, nextProfile);
-      await commit(result, t('凭据已删除', 'Credential deleted'), nextProfile);
+      const done = await commit(result, t('服务已解除凭据引用', 'Credential reference removed'), nextProfile);
+      if (!done) return;
     }
+    await credentialDelete(owner, ref);
+    setCredSecret('');
+    setActionError('');
+    setNotice(t('凭据已从本机删除', 'Credential deleted from this device'));
     await refreshCredentials();
   }
 
@@ -498,6 +538,7 @@ export function ServiceCenter({ t, owner }: { t: T; owner: string }) {
     }
     const adapter = resolved.value;
     const remote = !isLocalConnection(service.connection);
+    const needsHttp = remote || (service.connection === 'local' && service.providerId === 'local-model');
     if (state.localOnly && remote) {
       setActionError(t('完全本地模式已开启，禁止外部连接探测', 'Local-only mode blocks external probes'));
       return;
@@ -524,13 +565,35 @@ export function ServiceCenter({ t, owner }: { t: T; owner: string }) {
       const credential = service.credentialRef
         ? await credentialGet(owner, service.credentialRef)
         : undefined;
+      const startedIdentity = owner;
+      const currentAccount = () => sessionStorage.getItem('gf-account') ?? '';
+      // Realtime runtime guard: reads synchronous cross-tab meta and credential presence
+      // before every attempt and immediately before the transport call.
+      const runtime = () => {
+        const meta = readServiceMeta(owner);
+        return {
+          ...(meta
+            ? {
+                localOnly: meta.localOnly,
+                services: meta.services,
+              }
+            : {}),
+          identity: currentAccount(),
+          accountActive: startedIdentity ? currentAccount() === startedIdentity : true,
+          credentialPresent: service.credentialRef ? credentialPresentSync(owner, service.credentialRef) : true,
+        };
+      };
       const context: AdapterContext = {
         nowMs: () => Date.now(),
         localOnly: state.localOnly,
         explicitConsent: true,
+        identity: startedIdentity,
+        runtime,
+        rateLimitKey: `${service.providerId}:${service.endpointHost ?? service.endpointUrl ?? 'local'}`,
+        maxRetryWaitMs: 60_000,
         ...(credential !== undefined ? { credential } : {}),
-        ...(remote ? { transport: browserTransport() } : {}),
-        ...(service.connection === 'browser_builtin' ? { browser: await detectBrowserTranslator() } : {}),
+        ...(needsHttp ? { transport: browserTransport() } : {}),
+        ...(service.connection === 'browser_builtin' ? { browser: browserEnv } : {}),
         sleepMs: (ms) => new Promise((r) => setTimeout(r, ms)),
       };
       const result = await adapter.testConnection(service, context);
@@ -545,6 +608,9 @@ export function ServiceCenter({ t, owner }: { t: T; owner: string }) {
         ...(result.capabilities ? { capabilities: result.capabilities } : {}),
         ...(result.languages ? { languages: result.languages } : {}),
         ...(result.note ? { note: result.note } : {}),
+        ...(result.checks ? { checks: result.checks } : {}),
+        ...(result.retryAfterMs !== undefined ? { retryAfterMs: result.retryAfterMs } : {}),
+        ...(result.resumeAfterMs !== undefined ? { resumeAfterMs: result.resumeAfterMs } : {}),
       };
       const latest = await loadServiceCenter(owner);
       const next = recordServiceHealth(latest.revision >= state.revision ? latest : state, health);
@@ -650,15 +716,111 @@ export function ServiceCenter({ t, owner }: { t: T; owner: string }) {
     if (!state) return;
     try {
       const parsed: unknown = JSON.parse(await file.text());
-      const imported = importServiceConfig(parsed);
-      if (!imported.ok) {
-        setActionError(imported.error.code);
+      const preview = previewServiceImport(stateRef.current ?? state, parsed);
+      if (!preview.ok) {
+        setActionError(preview.error.code);
         return;
       }
-      await commit(imported, t('已导入配置；远端连接默认禁用，未导入凭据', 'Imported; remote connections disabled and no credentials imported'));
+      setImportPreview(preview.value);
+      setActionError('');
+      setNotice(t('请先检查导入影响预览，再确认导入', 'Review the import impact preview before applying'));
     } catch {
       setActionError('INVALID_JSON');
     }
+  }
+
+  async function applyImport(overwrite: boolean) {
+    if (!importPreview) return;
+    const nextState = overwrite ? importPreview.nextWithOverwrite : importPreview.next;
+    const message = overwrite
+      ? t('已导入并覆盖冲突项；保留本地模式设置，远端默认禁用，未导入凭据', 'Imported with conflicts overwritten; local-only preserved, remote disabled, no credentials imported')
+      : t('已导入；冲突项保留现有配置，保留本地模式设置，远端默认禁用，未导入凭据', 'Imported; conflicts kept existing config, local-only preserved, remote disabled, no credentials imported');
+    const ok = await commit({ ok: true, value: nextState }, message);
+    if (ok) {
+      setImportPreview(undefined);
+      await refreshCredentials();
+    }
+  }
+
+  async function createStandaloneCredential() {
+    if (!newCredSecret.trim()) {
+      setActionError(t('请输入凭据密钥', 'Enter credential secret'));
+      return;
+    }
+    const ref = newCredentialRef();
+    const saved = await credentialSet(owner, ref, newCredSecret, newCredMode);
+    if (!saved.ok) {
+      setActionError(saved.error.code);
+      return;
+    }
+    setNewCredSecret('');
+    setActionError('');
+    setNotice(t('已在本机创建独立凭据（不绑定服务，不显示内容）', 'Standalone credential created locally (unlinked, hidden)'));
+    await refreshCredentials();
+  }
+
+  async function deleteManagedCredential(ref: string) {
+    if (!state) return;
+    const usage = credentialUsage(state, ref);
+    const names = usage
+      .map((id) => state.services.find((s) => s.id === id)?.instanceName ?? id)
+      .join('、');
+    const prompt = usage.length
+      ? t(
+          `凭据仍被 ${usage.length} 个服务引用（${names}）。删除会显式解除这些服务的引用并升级其配置版本，但不会删除已生成内容。继续？`,
+          `Credential is referenced by ${usage.length} service(s) (${names}). Deleting will explicitly detach those references and bump their config versions, but will not delete generated content. Continue?`,
+        )
+      : t(`删除这个未绑定的本机凭据？内容不可恢复。`, `Delete this unlinked local credential? This cannot be undone.`);
+    if (!confirm(prompt)) return;
+    if (usage.length) {
+      const cleared = clearCredentialReferences(state, ref);
+      if (!cleared.ok) {
+        setActionError(cleared.error.code);
+        return;
+      }
+      const done = await commit(cleared, t('已解除共享凭据引用', 'Shared credential references detached'));
+      if (!done) return;
+    }
+    await credentialDelete(owner, ref);
+    await refreshCredentials();
+    setActionError('');
+    setNotice(t('凭据已删除；已生成内容未被删除', 'Credential deleted; generated content preserved'));
+  }
+
+  async function cleanupOrphanCredentials() {
+    if (!state) return;
+    const orphans = orphanCredentialRefs(
+      state,
+      credList.map((c) => c.ref),
+    );
+    if (!orphans.length) {
+      setNotice(t('没有孤立凭据需要清理', 'No orphan credentials to clean up'));
+      return;
+    }
+    if (
+      !confirm(
+        t(
+          `发现 ${orphans.length} 个未被任何服务引用的孤立凭据。只删除这些孤立凭据，不影响服务配置或已生成内容。继续？`,
+          `Found ${orphans.length} orphan credential(s) not referenced by any service. Delete only these orphans; service config and generated content are untouched. Continue?`,
+        ),
+      )
+    )
+      return;
+    for (const ref of orphans) await credentialDelete(owner, ref);
+    await refreshCredentials();
+    setActionError('');
+    setNotice(t(`已清理 ${orphans.length} 个孤立凭据`, `${orphans.length} orphan credential(s) cleaned`));
+  }
+
+  async function clearSessionCredentials() {
+    credentialClearSession(owner);
+    await refreshCredentials();
+    setNotice(
+      t(
+        '已清除当前会话凭据；持久保存的凭据仍保留在本机隔离账户分区',
+        'Session credentials cleared; persistent credentials remain in the isolated local account partition',
+      ),
+    );
   }
 
   const visibleServices = useMemo(() => {
@@ -749,6 +911,26 @@ export function ServiceCenter({ t, owner }: { t: T; owner: string }) {
         </div>
       </div>
 
+      <div className="servicesTabs" role="tablist" aria-label={t('服务中心分区', 'Service center sections')}>
+        <button role="tab" aria-selected={panel === 'services'} onClick={() => setPanel('services')}>
+          {t('服务管理', 'Services')}
+        </button>
+        <button role="tab" aria-selected={panel === 'lab'} onClick={() => setPanel('lab')}>
+          {t('AI 服务试验区', 'AI Service Lab')}
+        </button>
+        <button role="tab" aria-selected={panel === 'credentials'} onClick={() => setPanel('credentials')}>
+          {t('凭据管理', 'Credentials')} ({credList.length})
+        </button>
+        <span className="modeSwitch" role="group" aria-label={t('视图模式', 'View mode')}>
+          <button aria-pressed={uiMode === 'simple'} onClick={() => setUiMode('simple')}>
+            {t('普通视图', 'Simple')}
+          </button>
+          <button aria-pressed={uiMode === 'advanced'} onClick={() => setUiMode('advanced')}>
+            {t('高级设置', 'Advanced')}
+          </button>
+        </span>
+      </div>
+
       <div className={`localBanner ${state.localOnly ? 'on' : ''}`}>
         <label>
           <input
@@ -799,6 +981,142 @@ export function ServiceCenter({ t, owner }: { t: T; owner: string }) {
         </p>
       )}
 
+      {importPreview && (
+        <div className="servicesCard importPreview" role="dialog" aria-label={t('导入预览', 'Import preview')}>
+          <h2>{t('导入影响预览（确认前不会修改现有配置）', 'Import impact preview (nothing changes until confirmed)')}</h2>
+          <ul className="importList">
+            <li>
+              {t('将新增：', 'Will add: ')}
+              {importPreview.added.length ? importPreview.added.join('、') : t('无', 'none')}
+            </li>
+            <li>
+              {t('内容冲突：', 'Conflicts: ')}
+              {importPreview.conflicts.length
+                ? importPreview.conflicts.map((c) => `${c.serviceId} (${c.existingVersion} → ${c.incomingVersion})`).join('、')
+                : t('无', 'none')}
+            </li>
+            <li>
+              {t('将保留的现有服务：', 'Existing services kept: ')}
+              {importPreview.keptExisting.length ? importPreview.keptExisting.join('、') : t('无', 'none')}
+            </li>
+            <li>
+              {t('内容相同（不写入）：', 'Unchanged: ')}
+              {importPreview.unchanged.length ? importPreview.unchanged.join('、') : t('无', 'none')}
+            </li>
+            <li>
+              {t('会删除的现有服务：', 'Existing services removed: ')}
+              {importPreview.removed.length ? importPreview.removed.join('、') : t('无（导入不会静默删除现有服务）', 'none (import never silently removes existing services)')}
+            </li>
+            <li>
+              {t('若覆盖冲突将清除的默认设置：', 'Defaults cleared if conflicts overwritten: ')}
+              {importPreview.clearedDefaultsIfConfirmed.length
+                ? importPreview.clearedDefaultsIfConfirmed.map((c) => capLabel(c, t)).join('、')
+                : t('无', 'none')}
+            </li>
+            <li>
+              {t(
+                `完全本地模式：${importPreview.localOnlyBefore ? '开启' : '关闭'} → ${importPreview.localOnlyAfter ? '开启' : '关闭'}（导入不会关闭隐私设置）；不导入凭据；远端服务默认禁用。`,
+                `Local-only mode: ${importPreview.localOnlyBefore ? 'on' : 'off'} → ${importPreview.localOnlyAfter ? 'on' : 'off'} (import never disables privacy); no credentials imported; remote services default disabled.`,
+              )}
+            </li>
+          </ul>
+          <div className="labToolbar">
+            <button onClick={() => void applyImport(false)}>
+              {t('确认导入（冲突保留现状）', 'Confirm import (keep conflicts)')}
+            </button>
+            {importPreview.conflicts.length > 0 && (
+              <button onClick={() => void applyImport(true)}>
+                {t('确认导入并覆盖冲突', 'Confirm import and overwrite conflicts')}
+              </button>
+            )}
+            <button onClick={() => setImportPreview(undefined)}>{t('取消导入', 'Cancel import')}</button>
+          </div>
+        </div>
+      )}
+
+      {panel === 'lab' ? (
+        <ServiceLab
+          t={t}
+          owner={owner}
+          state={state}
+          stateRef={stateRef}
+          pausePlayback={pausePlayback}
+          {...(labInitialService ? { initialServiceId: labInitialService } : {})}
+        />
+      ) : panel === 'credentials' ? (
+        <div className="credentialsWrap">
+          <div className="servicesCard">
+            <h2>{t('凭据生命周期管理', 'Credential lifecycle management')}</h2>
+            <p className="editorHint">
+              {t(
+                `当前身份分区：${owner ? '已登录账户（隔离分区）' : '游客（本机）'}。凭据内容永不显示、不进入导出/同步/日志/错误；删除服务不会自动删除共享凭据；孤立凭据可显式清理。`,
+                `Current identity partition: ${owner ? 'registered account (isolated)' : 'guest (local)'}. Secret values are never displayed or exported/synced/logged/errored; deleting a service never auto-deletes shared credentials; orphan credentials can be explicitly cleaned up.`,
+              )}
+            </p>
+            <div className="formGrid">
+              <label>
+                {t('新凭据密钥（不绑定服务）', 'New credential secret (unlinked)')}
+                <input
+                  type="password"
+                  aria-label={t('独立凭据密钥', 'Standalone credential secret')}
+                  autoComplete="off"
+                  value={newCredSecret}
+                  onChange={(e) => setNewCredSecret(e.target.value)}
+                />
+              </label>
+              <label>
+                {t('保存方式', 'Storage')}
+                <select
+                  aria-label={t('独立凭据保存方式', 'Standalone credential storage')}
+                  value={newCredMode}
+                  onChange={(e) => setNewCredMode(e.target.value as CredentialMode)}
+                >
+                  <option value="session">{t('仅本次会话', 'This session only')}</option>
+                  <option value="persistent">{t('本机持久保存', 'Persist on this device')}</option>
+                </select>
+              </label>
+            </div>
+            <div className="labToolbar">
+              <button onClick={() => void createStandaloneCredential()} disabled={!newCredSecret.trim()}>
+                {t('创建独立凭据', 'Create standalone credential')}
+              </button>
+              <button onClick={() => void cleanupOrphanCredentials()}>{t('清理孤立凭据', 'Clean orphan credentials')}</button>
+              <button onClick={() => void clearSessionCredentials()}>{t('清除本会话凭据', 'Clear session credentials')}</button>
+            </div>
+            {credList.length === 0 ? (
+              <p>{t('当前身份分区没有本机凭据。', 'No local credentials in this identity partition.')}</p>
+            ) : (
+              <ul className="credList">
+                {credList.map((c) => {
+                  const usage = credentialUsage(state, c.ref);
+                  const names = usage
+                    .map((id) => state.services.find((s) => s.id === id)?.instanceName ?? id)
+                    .join('、');
+                  return (
+                    <li key={`${c.mode}:${c.ref}`}>
+                      <div>
+                        <code>{c.ref}</code>{' '}
+                        <span className="pill">{c.mode === 'session' ? t('仅会话', 'Session') : t('本机持久', 'Persistent')}</span>{' '}
+                        {usage.length > 0 ? (
+                          <span className="pill warn">
+                            {t(`被 ${usage.length} 个服务引用：${names}`, `Used by ${usage.length} service(s): ${names}`)}
+                          </span>
+                        ) : (
+                          <span className="pill">{t('未被引用（孤立）', 'Unreferenced (orphan)')}</span>
+                        )}
+                      </div>
+                      <button onClick={() => void deleteManagedCredential(c.ref)}>
+                        {t('解除引用并删除凭据', 'Detach & delete credential')}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </div>
+      ) : (
+        <>
       {showCatalog && (
         <div className="servicesCard catalog">
           <h2>{t('选择服务来源', 'Choose a provider')}</h2>
@@ -816,6 +1134,9 @@ export function ServiceCenter({ t, owner }: { t: T; owner: string }) {
                   'provider.browserNative': '浏览器原生翻译',
                   'provider.openaiCompatible': 'OpenAI 兼容接口',
                   'provider.customEndpoint': '自定义 Endpoint',
+                  'provider.localModel': '本地模型（OpenAI 兼容）',
+                  'provider.deepseekCompatible': 'DeepSeek 兼容接口',
+                  'provider.xiaomiMiMoCompatible': '小米 MiMo 兼容接口',
                   'provider.libreTranslate': 'LibreTranslate 自托管',
                   'provider.officialHosted': '官方托管（预留）',
                   'provider.localTest': '本地测试适配器',
@@ -825,6 +1146,9 @@ export function ServiceCenter({ t, owner }: { t: T; owner: string }) {
                     'provider.browserNative': 'Browser native translation',
                     'provider.openaiCompatible': 'OpenAI-compatible',
                     'provider.customEndpoint': 'Custom endpoint',
+                    'provider.localModel': 'Local model (OpenAI-compatible)',
+                    'provider.deepseekCompatible': 'DeepSeek-compatible',
+                    'provider.xiaomiMiMoCompatible': 'Xiaomi MiMo-compatible',
                     'provider.libreTranslate': 'LibreTranslate self-hosted',
                     'provider.officialHosted': 'Official hosted (reserved)',
                     'provider.localTest': 'Local test adapter',
@@ -930,6 +1254,14 @@ export function ServiceCenter({ t, owner }: { t: T; owner: string }) {
                         </span>
                       ))}
                     </div>
+                    <small className="dataPathLine">
+                      {isLocalConnection(service.connection)
+                        ? t('数据留在本机/浏览器（浏览器原生可能需语言包）', 'Data stays on device/browser (browser-native may need a language pack)')
+                        : t('文本会发送给外部服务/第三方', 'Text will be sent to an external/third-party service')}
+                    </small>
+                    {service.languages?.length ? (
+                      <small>{t('语言：', 'Languages: ')} {service.languages.join(', ')}</small>
+                    ) : null}
                     {defaultFor.length > 0 && (
                       <small className="defaultLine">
                         {t('默认：', 'Default: ')} {defaultFor.join('、')}
@@ -940,6 +1272,14 @@ export function ServiceCenter({ t, owner }: { t: T; owner: string }) {
                       {health?.error ? ` · ${errorSummary(health.error, t)}` : ''}
                     </small>
                     <div className="serviceCardActions">
+                      <button
+                        onClick={() => {
+                          setLabInitialService(service.id);
+                          setPanel('lab');
+                        }}
+                      >
+                        {t('立即试用', 'Try now')}
+                      </button>
                       <button
                         onClick={() => void testService(service)}
                         disabled={busy || (state.localOnly && !isLocalConnection(service.connection))}
@@ -1053,6 +1393,37 @@ export function ServiceCenter({ t, owner }: { t: T; owner: string }) {
                 </label>
               </div>
               <p className="editorHint">{connectionHint(draft.connection, t)}</p>
+              <div className="editorSummary">
+                <div>
+                  <small>{t('用途', 'Purpose')}</small>
+                  <strong>{draft.capabilities.map((c) => capLabel(c, t)).join('、')}</strong>
+                </div>
+                <div>
+                  <small>{t('费用', 'Cost')}</small>
+                  <strong>{costLabel(draft, t)}</strong>
+                </div>
+                <div>
+                  <small>{t('数据是否离开设备', 'Leaves device?')}</small>
+                  <strong>
+                    {isLocalConnection(draft.connection)
+                      ? t('否：本地/浏览器内处理（浏览器原生可能需语言包）', 'No: local/browser (browser-native may need language pack)')
+                      : t('是：文本会发送给该外部服务', 'Yes: text is sent to that external service')}
+                  </strong>
+                </div>
+                <div>
+                  <small>{t('支持语言', 'Languages')}</small>
+                  <strong>{draft.languages.join(', ') || t('未配置', 'Not set')}</strong>
+                </div>
+                <div>
+                  <small>{t('默认服务', 'Default')}</small>
+                  <strong>
+                    {state.defaults
+                      .filter((d) => d.serviceId === draft.id)
+                      .map((d) => capLabel(d.capability, t))
+                      .join('、') || t('未设为默认', 'Not default')}
+                  </strong>
+                </div>
+              </div>
               {selectedPreset && (
                 <p className="editorHint">
                   {t(
@@ -1080,23 +1451,25 @@ export function ServiceCenter({ t, owner }: { t: T; owner: string }) {
                     maxLength={120}
                   />
                 </label>
-                <label>
-                  {t('模型', 'Model')}
-                  <select
-                    aria-label={t('模型', 'Model')}
-                    value={draft.selectedModelId ?? draft.models[0]?.id ?? ''}
-                    onChange={(e) => {
-                      const modelId = e.target.value;
-                      updateDraft({ selectedModelId: modelId });
-                    }}
-                  >
-                    {draft.models.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.id} ({m.version})
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                {uiMode === 'advanced' && (
+                  <label>
+                    {t('模型', 'Model')}
+                    <select
+                      aria-label={t('模型', 'Model')}
+                      value={draft.selectedModelId ?? draft.models[0]?.id ?? ''}
+                      onChange={(e) => {
+                        const modelId = e.target.value;
+                        updateDraft({ selectedModelId: modelId });
+                      }}
+                    >
+                      {draft.models.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.id} ({m.version})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <label>
                   {t('支持语言（逗号分隔）', 'Languages (comma separated)')}
                   <input
@@ -1137,7 +1510,7 @@ export function ServiceCenter({ t, owner }: { t: T; owner: string }) {
                 </div>
               </fieldset>
 
-              {!isLocalConnection(draft.connection) && (
+              {uiMode === 'advanced' && (!isLocalConnection(draft.connection) || draft.endpointUrl !== undefined) && (
                 <label>
                   {t('Endpoint 地址', 'Endpoint URL')}
                   <input
@@ -1149,6 +1522,7 @@ export function ServiceCenter({ t, owner }: { t: T; owner: string }) {
                 </label>
               )}
 
+              {uiMode === 'advanced' && (
               <div className="formGrid">
                 <label>
                   {t('费用类型', 'Cost type')}
@@ -1248,8 +1622,10 @@ export function ServiceCenter({ t, owner }: { t: T; owner: string }) {
                   </>
                 )}
               </div>
+              )}
               <p className={`costExplain ${costBadge(draft, t).kind}`}>{costLabel(draft, t)}</p>
 
+              {uiMode === 'advanced' && (
               <details className="advanced">
                 <summary>{t('高级参数（并发、超时、重试、自定义参数）', 'Advanced (concurrency, timeout, retries, params)')}</summary>
                 <div className="formGrid">
@@ -1345,7 +1721,21 @@ export function ServiceCenter({ t, owner }: { t: T; owner: string }) {
                   />
                 </label>
               </details>
+              )}
 
+              {uiMode === 'simple' && (
+                <p className="editorHint simpleAdvancedHint">
+                  {t(
+                    'Endpoint、模型、密钥、并发、超时、重试、提示词与费用参数在「高级设置」中配置。普通视图只展示用途、费用、可用性、数据去向和语言。',
+                    'Endpoint, model, key, concurrency, timeout, retries, prompt and cost parameters are configured in Advanced settings. Simple view shows purpose, cost, availability, data path and languages only.',
+                  )}{' '}
+                  <button className="link" onClick={() => setUiMode('advanced')}>
+                    {t('打开高级设置', 'Open Advanced')}
+                  </button>
+                </p>
+              )}
+
+              {uiMode === 'advanced' && (
               <div className="credentialBox">
                 <h3>{t('本机凭据', 'Local credential')}</h3>
                 <p>
@@ -1401,6 +1791,29 @@ export function ServiceCenter({ t, owner }: { t: T; owner: string }) {
                   </small>
                 )}
               </div>
+              )}
+
+              {draft.connection === 'browser_builtin' && (
+                <div className="browserNativeBox">
+                  <h3>{t('浏览器原生能力探测（真实平台声明）', 'Browser-native capability probe (real platform declarations)')}</h3>
+                  <ul>
+                    {browserNativeCaps.map((cap) => (
+                      <li key={cap.id}>
+                        <strong>{cap.id}</strong>: {cap.state} · {cap.localProcessing} ·{' '}
+                        {t('完全本地模式允许：', 'local-only allowed: ')}
+                        {cap.localOnlyAllowed ? t('是', 'yes') : t('否', 'no')} · {cap.reasonKey}
+                        {cap.voices?.length ? ` · ${t('语音数', 'voices')} ${cap.voices.length}` : ''}
+                      </li>
+                    ))}
+                  </ul>
+                  <small>
+                    {t(
+                      '不会自动下载语言包、不会自动启动麦克风、不会假设浏览器语音离线；未确认本地处理时完全本地模式会阻止。',
+                      'Never auto-downloads language packs, never starts microphones, never assumes browser speech is offline; local-only blocks unconfirmed local processing.',
+                    )}
+                  </small>
+                </div>
+              )}
 
               {draftHealth && (
                 <div className={`healthBox status-${draftHealth.status}`}>
@@ -1412,6 +1825,23 @@ export function ServiceCenter({ t, owner }: { t: T; owner: string }) {
                   )}
                   {draftHealth.latencyMs !== undefined && <small>{draftHealth.latencyMs} ms</small>}
                   {draftHealth.error && <p>{errorSummary(draftHealth.error, t)}</p>}
+                  {draftHealth.retryAfterMs !== undefined && (
+                    <small>
+                      Retry-After {Math.round(draftHealth.retryAfterMs / 1000)}s
+                      {draftHealth.resumeAfterMs !== undefined ? ` · resume ${new Date(draftHealth.resumeAfterMs).toLocaleString()}` : ''}
+                    </small>
+                  )}
+                  {draftHealth.checks && (
+                    <small className="healthChecks">
+                      {t('检查项：', 'Checks: ')}
+                      {t('网络', 'network')}={String(draftHealth.checks.network)} · {t('协议', 'protocol')}=
+                      {String(draftHealth.checks.protocol)}
+                      {draftHealth.checks.auth !== undefined ? ` · auth=${String(draftHealth.checks.auth)}` : ''}
+                      {draftHealth.checks.model !== undefined ? ` · model=${String(draftHealth.checks.model)}` : ''}
+                      {draftHealth.checks.capability !== undefined ? ` · capability=${String(draftHealth.checks.capability)}` : ''}
+                      {draftHealth.checks.execution !== undefined ? ` · execution=${String(draftHealth.checks.execution)}` : ''}
+                    </small>
+                  )}
                   {draftHealth.note && <small>{draftHealth.note}</small>}
                 </div>
               )}
@@ -1422,6 +1852,14 @@ export function ServiceCenter({ t, owner }: { t: T; owner: string }) {
                 </button>
                 {!isNew && selected && (
                   <>
+                    <button
+                      onClick={() => {
+                        setLabInitialService(selected.id);
+                        setPanel('lab');
+                      }}
+                    >
+                      {t('立即试用', 'Try now')}
+                    </button>
                     <button onClick={() => void testService(selected)} disabled={busy}>
                       {t('测试连接', 'Test connection')}
                     </button>
@@ -1458,6 +1896,8 @@ export function ServiceCenter({ t, owner }: { t: T; owner: string }) {
           )}
         </div>
       </div>
+        </>
+      )}
     </section>
   );
 }

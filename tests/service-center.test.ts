@@ -466,7 +466,10 @@ describe('II-1B adapters, error normalization, cost and lifecycle safety', () =>
       ctx,
     );
     expect(tts.ok && tts.value.capability).toBe('synthesis');
-    if (tts.ok && tts.value.capability === 'synthesis') expect(tts.value.mimeType).toContain('local-test');
+    if (tts.ok && tts.value.capability === 'synthesis') {
+      expect(tts.value.mimeType).toBe('audio/wav');
+      expect(tts.value.audioBase64?.length).toBeGreaterThan(100);
+    }
     const seg = await local.execute(
       profile,
       { capability: 'segmentation', text: 'A. B.', language: 'en' },
@@ -560,7 +563,11 @@ describe('II-1B adapters, error normalization, cost and lifecycle safety', () =>
       transport: async () => {
         calls++;
         clock += 25;
-        return { status: 200, headers: {}, body: '{"data":[]}' };
+        return {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+          body: '{"data":[{"id":"chat-model"}]}',
+        };
       },
       credential: 'SECRET',
       explicitConsent: true,

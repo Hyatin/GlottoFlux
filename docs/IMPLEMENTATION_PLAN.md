@@ -53,3 +53,7 @@ I-C-A 必须在 I-C 签收前完成规范、认证与数据库、本地隔离、
 ## Phase II · 2026-12-31 路线修订
 
 按[产品与交付基线](PHASE_II_BASELINE.md)第七节执行，先 II-0、II-1A。按[免费直连独立验收](DIRECT_SERVICES.md)判定 D01–D07。社区本期只定义资源与权限契约。正式试用以真实长篇闭环为前提。
+
+## Phase II-1C · 真实服务接入与统一执行（2026-12-31）
+
+按[ADR-027](adr/0027-unified-service-executor.md)与[规范](PHASE_II_1C_SPECIFICATION.md)完成 B-R01–B-R06 修复与 II-1C 可执行范围：统一服务执行器、严格协议健康检查、实时运行时守卫、Retry-After/共享限流、安全导入预览、凭据生命周期管理、配置 CAS、浏览器原生真实探测、模拟 HTTP 协议矩阵、AI 服务试验区与普通/高级 UX、真实 Chromium 验收。免费直连 P0 与真实外部/付费/模型生成仍独立 BLOCKED；未进入 II-2、II-3、Phase III，未部署或合并 main。证据见[PHASE_II_1C](evidence/PHASE_II_1C.md)。

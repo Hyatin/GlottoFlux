@@ -69,18 +69,71 @@ export async function loadServiceCenter(owner: string): Promise<ServiceCenterSta
   try {
     const raw = await withStore<unknown>(owner, 'state', 'readonly', (s) => request(s.get('center')));
     const valid = validateServiceCenterState(raw ?? emptyServiceCenterState());
-    return valid.ok ? valid.value : emptyServiceCenterState();
+    if (valid.ok) {
+      writeServiceMeta(owner, valid.value);
+      return valid.value;
+    }
+    return emptyServiceCenterState();
   } catch {
     return emptyServiceCenterState();
   }
 }
 
-export async function saveServiceCenter(owner: string, state: ServiceCenterState): Promise<void> {
+export type ServiceMeta = Readonly<{
+  revision: number;
+  localOnly: boolean;
+  services: Readonly<Record<string, { version: string; enabled: boolean }>>;
+}>;
+
+const metaKey = (owner: string) => `gf-services-meta:${owner || 'guest'}`;
+
+/** Non-secret realtime mirror for synchronous cross-tab runtime checks (never contains credentials). */
+export function writeServiceMeta(owner: string, state: ServiceCenterState): void {
+  try {
+    const meta: ServiceMeta = {
+      revision: state.revision,
+      localOnly: state.localOnly,
+      services: Object.fromEntries(
+        state.services.map((s) => [s.id, { version: s.version, enabled: s.enabled !== false }]),
+      ),
+    };
+    localStorage.setItem(metaKey(owner), JSON.stringify(meta));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+export function readServiceMeta(owner: string): ServiceMeta | undefined {
+  try {
+    const raw = localStorage.getItem(metaKey(owner));
+    if (!raw) return undefined;
+    const p = JSON.parse(raw) as Partial<ServiceMeta>;
+    if (typeof p.revision !== 'number' || typeof p.localOnly !== 'boolean' || typeof p.services !== 'object' || !p.services)
+      return undefined;
+    return p as ServiceMeta;
+  } catch {
+    return undefined;
+  }
+}
+
+export async function saveServiceCenter(
+  owner: string,
+  state: ServiceCenterState,
+  expectedRevision?: number,
+): Promise<void> {
   const valid = validateServiceCenterState(state);
   if (!valid.ok) throw Error(valid.error.code);
   await withStore(owner, 'state', 'readwrite', async (s) => {
+    const currentRaw = await request<unknown>(s.get('center'));
+    const currentValid = currentRaw === undefined ? undefined : validateServiceCenterState(currentRaw);
+    const currentRev = currentValid?.ok ? currentValid.value.revision : 0;
+    if (expectedRevision !== undefined && currentRev !== expectedRevision)
+      throw Error('SERVICE_REVISION_CONFLICT');
+    if (valid.value.revision < currentRev || valid.value.revision > currentRev + 1)
+      throw Error('SERVICE_REVISION_CONFLICT');
     await request(s.put(valid.value, 'center'));
   });
+  writeServiceMeta(owner, valid.value);
 }
 
 const sessionKey = (owner: string, ref: string) => `gf-cred:${owner || 'guest'}:${ref}`;
@@ -97,6 +150,34 @@ function listSession(owner: string): CredentialSummary[] {
     out.push({ ref, mode: 'session', length: secret.length });
   }
   return out;
+}
+
+const mirrorKey = (owner: string) => `gf-cred-refs:${owner || 'guest'}`;
+
+function readMirror(owner: string): string[] {
+  try {
+    const raw = localStorage.getItem(mirrorKey(owner));
+    if (!raw) return [];
+    const p = JSON.parse(raw) as unknown;
+    return Array.isArray(p) ? p.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeMirror(owner: string, refs: readonly string[]): void {
+  try {
+    if (!refs.length) localStorage.removeItem(mirrorKey(owner));
+    else localStorage.setItem(mirrorKey(owner), JSON.stringify([...new Set(refs)]));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/** Synchronous presence check used by realtime runtime guards before every request/retry. */
+export function credentialPresentSync(owner: string, ref: string): boolean {
+  if (sessionStorage.getItem(sessionKey(owner, ref)) !== null) return true;
+  return readMirror(owner).includes(ref);
 }
 
 export async function credentialSet(
@@ -117,11 +198,13 @@ export async function credentialSet(
     await withStore(owner, 'credentials', 'readwrite', async (st) => {
       await request(st.delete(ref));
     });
+    writeMirror(owner, readMirror(owner).filter((r) => r !== ref));
   } else {
     sessionStorage.removeItem(sessionKey(owner, ref));
     await withStore(owner, 'credentials', 'readwrite', async (st) => {
       await request(st.put({ secret, mode: 'persistent' }, ref));
     });
+    writeMirror(owner, [...readMirror(owner), ref]);
   }
   return { ok: true, value: { ref, mode, length: secret.length } };
 }
@@ -159,6 +242,7 @@ export async function credentialDelete(owner: string, ref: string): Promise<bool
   } catch {
     hadPersistent = false;
   }
+  writeMirror(owner, readMirror(owner).filter((r) => r !== ref));
   return hadSession || hadPersistent;
 }
 
@@ -177,6 +261,7 @@ export async function credentialClear(owner: string): Promise<void> {
   } catch {
     /* no persistent store yet */
   }
+  writeMirror(owner, []);
 }
 
 export async function credentialList(owner: string): Promise<CredentialSummary[]> {
@@ -215,3 +300,30 @@ export async function credentialList(owner: string): Promise<CredentialSummary[]
 }
 
 export { credentialNamespace };
+
+export function credentialClearSession(owner: string): void {
+  const prefix = sessionPrefix(owner);
+  const keys: string[] = [];
+  for (let i = 0; i < sessionStorage.length; i++) {
+    const key = sessionStorage.key(i);
+    if (key?.startsWith(prefix)) keys.push(key);
+  }
+  for (const key of keys) sessionStorage.removeItem(key);
+}
+
+/** Account deletion: remove service config and persistent/session credentials for that owner. */
+export async function eraseServiceData(owner: string): Promise<void> {
+  credentialClearSession(owner);
+  try {
+    localStorage.removeItem(metaKey(owner));
+    writeMirror(owner, []);
+  } catch {
+    /* ignore */
+  }
+  await new Promise<void>((ok, no) => {
+    const r = indexedDB.deleteDatabase(serviceNamespace(owner));
+    r.onsuccess = () => ok();
+    r.onerror = () => no(r.error ?? Error('SERVICE_DB_DELETE_FAILED'));
+    r.onblocked = () => no(Error('CLOSE_OTHER_TABS'));
+  });
+}

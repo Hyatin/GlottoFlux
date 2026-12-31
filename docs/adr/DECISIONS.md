@@ -60,3 +60,5 @@ BASELINE 为建立开发基线而选定的可逆工程决策，并非逐项所�
 - [024 章节参考轴与展示层](0024-semantic-player.md)
 - [025 原音与文本平级](0025-source-assets.md) · 输入、表示与非破坏性媒体索引
 - [026 AI 服务中心与适配器](0026-ai-service-center.md) · II-1B 本地服务配置、统一适配端口、凭据隔离与 R3 发送前核验
+
+- [027 统一服务执行体系](0027-unified-service-executor.md) · II-1C 协议级健康检查、实时运行时守卫、Retry-After、安全导入、凭据生命周期、配置 CAS、浏览器原生边界与 AI 试验区

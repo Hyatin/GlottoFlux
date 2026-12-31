@@ -144,6 +144,49 @@ export const PROVIDER_CATALOG: readonly ProviderPreset[] = [
     modelVersion: '1',
   },
   {
+    providerId: 'local-model',
+    labelKey: 'provider.localModel',
+    connection: 'local',
+    capabilities: ['translation', 'simplification', 'summary', 'explanation', 'proofreading'],
+    defaultCost: { kind: 'free' },
+    defaultEndpointHost: '127.0.0.1',
+    defaultEndpointUrl: 'http://127.0.0.1:11434/v1',
+    needsCredential: false,
+    status: 'needs_config',
+    licenseRef: 'local-model-license',
+    descriptionKey: 'provider.localModelHint',
+    modelId: 'local-model',
+    modelVersion: '1',
+  },
+  {
+    providerId: 'deepseek-compatible',
+    labelKey: 'provider.deepseekCompatible',
+    connection: 'byok',
+    capabilities: ['translation', 'simplification', 'summary', 'explanation', 'proofreading'],
+    defaultCost: { kind: 'unknown' },
+    defaultEndpointHost: 'api.deepseek.com',
+    defaultEndpointUrl: 'https://api.deepseek.com',
+    needsCredential: true,
+    status: 'needs_config',
+    licenseRef: 'provider-terms',
+    descriptionKey: 'provider.deepseekCompatibleHint',
+    modelId: 'deepseek-chat',
+    modelVersion: '1',
+  },
+  {
+    providerId: 'xiaomi-mimo-compatible',
+    labelKey: 'provider.xiaomiMiMoCompatible',
+    connection: 'byok',
+    capabilities: ['translation', 'simplification', 'summary', 'explanation', 'proofreading'],
+    defaultCost: { kind: 'unknown' },
+    needsCredential: true,
+    status: 'needs_config',
+    licenseRef: 'provider-terms',
+    descriptionKey: 'provider.xiaomiMiMoCompatibleHint',
+    modelId: 'mimo-chat',
+    modelVersion: '1',
+  },
+  {
     providerId: 'official-hosted',
     labelKey: 'provider.officialHosted',
     connection: 'official_hosted',
@@ -466,32 +509,258 @@ export function exportServiceConfig(state: ServiceCenterState): Result<ServiceCo
   return validateServiceConfigExport(exported);
 }
 
-/**
- * Import a whitelisted config export. Remote connections are disabled by default and no
- * credential material is imported; defaults pointing at disabled remote services are cleared.
- * No connection probes are triggered.
- */
-export function importServiceConfig(input: unknown): Result<ServiceCenterState> {
-  const valid = validateServiceConfigExport(input);
-  if (!valid.ok) return valid;
-  const exported = valid.value;
-  const services: AiServiceProfile[] = exported.services.map((s) => ({
-    ...structuredClone(s),
-    enabled: s.connection === 'local' || s.connection === 'browser_builtin' ? (s.enabled ?? true) : false,
-  }));
-  const defaults = exported.defaults.filter((d) => {
-    const svc = services.find((s) => s.id === d.serviceId && s.version === d.serviceVersion);
-    return !!svc && svc.enabled !== false;
+export type ServiceImportConflict = Readonly<{
+  serviceId: string;
+  existingVersion: string;
+  incomingVersion: string;
+}>;
+
+export type ServiceImportResult = Readonly<{
+  state: ServiceCenterState;
+  added: readonly string[];
+  unchanged: readonly string[];
+  conflicts: readonly ServiceImportConflict[];
+  overwritten: readonly string[];
+  keptExisting: readonly string[];
+  removed: readonly string[];
+  clearedDefaults: readonly Capability[];
+  localOnlyBefore: boolean;
+  localOnlyAfter: boolean;
+  credentialsImported: false;
+  remoteEnabledByImport: false;
+}>;
+
+function isLocalConnection(connection: string) {
+  return connection === 'local' || connection === 'browser_builtin';
+}
+
+function buildImport(
+  current: ServiceCenterState,
+  exported: ServiceConfigExport,
+  overwriteConflicts: boolean,
+): Result<ServiceImportResult> {
+  const incomingProfiles = exported.services.map((s) => {
+    const copy = structuredClone(s) as unknown as Record<string, unknown> & AiServiceProfile;
+    // External connections are never auto-enabled by import; credentials are never imported.
+    const profile: AiServiceProfile = {
+      ...copy,
+      enabled: isLocalConnection(copy.connection) ? (copy.enabled ?? true) : false,
+    };
+    const out = profile as unknown as Record<string, unknown>;
+    delete out.credentialRef;
+    return profile;
   });
-  const state: ServiceCenterState = {
+  const existingById = new Map(current.services.map((s) => [s.id, s]));
+  const incomingIds = new Set(incomingProfiles.map((s) => s.id));
+  const added: string[] = [];
+  const unchanged: string[] = [];
+  const conflicts: ServiceImportConflict[] = [];
+  const overwritten: string[] = [];
+  const keptExisting = current.services
+    .filter((s) => !incomingIds.has(s.id))
+    .map((s) => s.id)
+    .sort();
+  const services: AiServiceProfile[] = current.services.map((s) => structuredClone(s));
+  const clearedDefaults: Capability[] = [];
+  for (const incoming of incomingProfiles) {
+    const existing = existingById.get(incoming.id);
+    if (!existing) {
+      services.push(incoming);
+      added.push(incoming.id);
+      continue;
+    }
+    const strip = (p: AiServiceProfile) => {
+      const copy = structuredClone(p) as unknown as Record<string, unknown>;
+      delete copy.credentialRef;
+      delete copy.enabled;
+      delete copy.revision;
+      delete copy.version;
+      return canonical(copy);
+    };
+    if (strip(existing) === strip(incoming)) {
+      unchanged.push(incoming.id);
+      continue;
+    }
+    conflicts.push({
+      serviceId: incoming.id,
+      existingVersion: existing.version,
+      incomingVersion: incoming.version,
+    });
+    if (overwriteConflicts) {
+      const idx = services.findIndex((s) => s.id === incoming.id);
+      services[idx] = incoming;
+      overwritten.push(incoming.id);
+    }
+  }
+  const overwrittenSet = new Set(overwritten);
+  const defaults = current.defaults
+    .filter((d) => !overwrittenSet.has(d.serviceId))
+    .map((d) => ({ ...d }));
+  for (const c of current.defaults)
+    if (overwrittenSet.has(c.serviceId) && !clearedDefaults.includes(c.capability))
+      clearedDefaults.push(c.capability);
+  for (const incomingDefault of exported.defaults) {
+    if (current.defaults.some((d) => d.capability === incomingDefault.capability)) continue;
+    const svc = services.find(
+      (s) => s.id === incomingDefault.serviceId && s.version === incomingDefault.serviceVersion,
+    );
+    if (!svc || svc.enabled === false || !added.includes(svc.id)) continue;
+    if (!svc.capabilities.includes(incomingDefault.capability)) continue;
+    defaults.push({ ...incomingDefault });
+  }
+  const localOnlyAfter = current.localOnly;
+  const changed =
+    added.length > 0 ||
+    overwritten.length > 0 ||
+    defaults.length !== current.defaults.length ||
+    defaults.some(
+      (d, i) =>
+        d.capability !== current.defaults[i]?.capability ||
+        d.serviceId !== current.defaults[i]?.serviceId ||
+        d.serviceVersion !== current.defaults[i]?.serviceVersion,
+    );
+  const next: ServiceCenterState = {
     schemaVersion: 1,
-    revision: 1,
+    revision: changed ? current.revision + 1 : current.revision,
     services,
     defaults,
-    health: [],
-    localOnly: false,
+    health: current.health.filter((h) => !overwrittenSet.has(h.serviceId)),
+    localOnly: localOnlyAfter,
   };
-  return validateServiceCenterState(state);
+  const valid = validateServiceCenterState(next);
+  if (!valid.ok) return valid;
+  return {
+    ok: true,
+    value: {
+      state: valid.value,
+      added: added.sort(),
+      unchanged: unchanged.sort(),
+      conflicts,
+      overwritten: overwritten.sort(),
+      keptExisting,
+      removed: [],
+      clearedDefaults: clearedDefaults.sort(),
+      localOnlyBefore: current.localOnly,
+      localOnlyAfter,
+      credentialsImported: false,
+      remoteEnabledByImport: false,
+    },
+  };
+}
+
+export type ServiceImportPreview = Readonly<{
+  added: readonly string[];
+  unchanged: readonly string[];
+  conflicts: readonly ServiceImportConflict[];
+  overwrittenIfConfirmed: readonly string[];
+  keptExisting: readonly string[];
+  removed: readonly string[];
+  clearedDefaultsIfConfirmed: readonly Capability[];
+  localOnlyBefore: boolean;
+  localOnlyAfter: boolean;
+  credentialsImported: false;
+  remoteEnabledByImport: false;
+  next: ServiceCenterState;
+  nextWithOverwrite: ServiceCenterState;
+}>;
+
+/**
+ * Preview an import before applying. Existing services are never removed, existing defaults
+ * are preserved, local-only mode is never disabled, remote connections stay disabled and no
+ * credentials are imported. Conflicts require an explicit overwrite decision.
+ */
+export function previewServiceImport(
+  current: ServiceCenterState,
+  input: unknown,
+): Result<ServiceImportPreview> {
+  const valid = validateServiceConfigExport(input);
+  if (!valid.ok) return valid;
+  const plain = buildImport(current, valid.value, false);
+  if (!plain.ok) return plain;
+  const overwrite = buildImport(current, valid.value, true);
+  if (!overwrite.ok) return overwrite;
+  return {
+    ok: true,
+    value: {
+      added: plain.value.added,
+      unchanged: plain.value.unchanged,
+      conflicts: plain.value.conflicts,
+      overwrittenIfConfirmed: overwrite.value.overwritten,
+      keptExisting: plain.value.keptExisting,
+      removed: [],
+      clearedDefaultsIfConfirmed: overwrite.value.clearedDefaults,
+      localOnlyBefore: current.localOnly,
+      localOnlyAfter: current.localOnly,
+      credentialsImported: false,
+      remoteEnabledByImport: false,
+      next: plain.value.state,
+      nextWithOverwrite: overwrite.value.state,
+    },
+  };
+}
+
+/** Merge an import into an existing state (or a safe fresh state) without credential import. */
+export function importServiceConfig(
+  input: unknown,
+  options: Readonly<{ current?: ServiceCenterState; overwriteConflicts?: boolean }> = {},
+): Result<ServiceCenterState> {
+  const current = options.current ?? { ...emptyServiceCenterState(), localOnly: true };
+  const validCurrent = validateServiceCenterState(current);
+  if (!validCurrent.ok) return validCurrent;
+  const valid = validateServiceConfigExport(input);
+  if (!valid.ok) return valid;
+  const result = buildImport(validCurrent.value, valid.value, options.overwriteConflicts === true);
+  return result.ok ? { ok: true, value: result.value.state } : result;
+}
+
+export function credentialUsage(state: ServiceCenterState, ref: string): readonly string[] {
+  return state.services
+    .filter((s) => s.credentialRef === ref)
+    .map((s) => s.id)
+    .sort();
+}
+
+/** Deletion is blocked while another service still references the same credential. */
+export function canDeleteCredential(
+  state: ServiceCenterState,
+  ref: string,
+  exceptServiceId?: string,
+): Result<void> {
+  const users = credentialUsage(state, ref).filter((id) => id !== exceptServiceId);
+  if (users.length)
+    return { ok: false, error: { code: 'CREDENTIAL_IN_USE', path: 'credentialRef', detail: users.join(',') } };
+  return { ok: true, value: undefined };
+}
+
+/** Explicitly remove a credential reference from every service (versions bump; outputs untouched). */
+export function clearCredentialReferences(
+  state: ServiceCenterState,
+  ref: string,
+): Result<ServiceCenterState> {
+  if (!state.services.some((s) => s.credentialRef === ref)) return { ok: true, value: state };
+  let next = state;
+  for (const s of state.services) {
+    if (s.credentialRef !== ref) continue;
+    const raw: Record<string, unknown> = { ...s };
+    delete raw.credentialRef;
+    const revision = s.revision + 1;
+    const cleaned: AiServiceProfile = {
+      ...(raw as unknown as AiServiceProfile),
+      revision,
+      version: `${s.id}-r${revision}`,
+    };
+    const updated = updateService(next, cleaned);
+    if (!updated.ok) return updated;
+    next = updated.value;
+  }
+  return { ok: true, value: next };
+}
+
+export function orphanCredentialRefs(
+  state: ServiceCenterState,
+  refs: readonly string[],
+): readonly string[] {
+  return refs.filter((ref) => !state.services.some((s) => s.credentialRef === ref));
 }
 
 /** Stable comparison helper for tests/config versioning; no secret fields are included. */

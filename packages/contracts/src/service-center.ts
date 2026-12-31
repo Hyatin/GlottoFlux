@@ -49,8 +49,18 @@ export type ServiceError = Readonly<{
   retryable: boolean;
   /** UI translation key for repair guidance, e.g. check_credential / wait_rate_limit. */
   suggestion?: Id;
+  retryAfterMs?: number;
+  resumeAfterMs?: number;
 }>;
 
+export type ServiceTestChecks = Readonly<{
+  network: boolean;
+  protocol: boolean;
+  auth?: boolean;
+  model?: boolean;
+  capability?: boolean;
+  execution: 'not_run' | 'ok' | 'failed';
+}>;
 export type ServiceHealth = Readonly<{
   serviceId: Id;
   serviceVersion: Id;
@@ -62,6 +72,9 @@ export type ServiceHealth = Readonly<{
   capabilities?: readonly Capability[];
   languages?: readonly string[];
   note?: Id;
+  checks?: ServiceTestChecks;
+  retryAfterMs?: number;
+  resumeAfterMs?: number;
 }>;
 
 export type CapabilityDefault = Readonly<{
@@ -116,10 +129,12 @@ const HEALTH_STATES: readonly ServiceHealthState[] = [
 ];
 
 function serviceError(x: unknown, p: string): void {
-  const o = rec(x, p, ['code', 'category', 'message', 'retryable', 'suggestion']);
+  const o = rec(x, p, ['code', 'category', 'message', 'retryable', 'suggestion', 'retryAfterMs', 'resumeAfterMs']);
   id(o.code, p + '.code');
   one(o.category, SERVICE_ERROR_CATEGORIES, p + '.category');
   bool(o.retryable, p + '.retryable');
+  opt(o, 'retryAfterMs', (v, q) => int(v, q, 0), p);
+  opt(o, 'resumeAfterMs', (v, q) => int(v, q, 0), p);
   if (Object.hasOwn(o, 'message')) {
     if (typeof o.message !== 'string' || o.message.length > 500 || /[\u0000-\u001f]/.test(o.message))
       fail('INVALID_ERROR_MESSAGE', p + '.message');
@@ -130,7 +145,7 @@ function serviceError(x: unknown, p: string): void {
 function serviceHealth(x: unknown, p: string): ServiceHealth {
   const o = rec(x, p, [
     'serviceId', 'serviceVersion', 'providerId', 'status', 'checkedAt', 'latencyMs', 'error',
-    'capabilities', 'languages', 'note',
+    'capabilities', 'languages', 'note', 'checks', 'retryAfterMs', 'resumeAfterMs',
   ]);
   id(o.serviceId, p + '.serviceId');
   id(o.serviceVersion, p + '.serviceVersion');
@@ -148,6 +163,15 @@ function serviceHealth(x: unknown, p: string): ServiceHealth {
     unique(languages, p + '.languages');
   }
   opt(o, 'note', id, p);
+  opt(o, 'retryAfterMs', (v, q) => int(v, q, 0), p);
+  opt(o, 'resumeAfterMs', (v, q) => int(v, q, 0), p);
+  if (Object.hasOwn(o, 'checks')) {
+    const c = rec(o.checks, p + '.checks', ['network', 'protocol', 'auth', 'model', 'capability', 'execution']);
+    bool(c.network, p + '.checks.network');
+    bool(c.protocol, p + '.checks.protocol');
+    for (const k of ['auth', 'model', 'capability']) opt(c, k, bool, p + '.checks');
+    one(c.execution, ['not_run', 'ok', 'failed'], p + '.checks.execution');
+  }
   return o as unknown as ServiceHealth;
 }
 
@@ -264,7 +288,15 @@ export type ProofreadingSuggestion = Readonly<{ start: number; end: number; note
 export type ServiceCapabilityResult = Readonly<
   | { capability: 'translation'; text: string; testOnly?: boolean }
   | { capability: 'asr'; transcript: string; segments: readonly TimedTextSegment[]; testOnly?: boolean }
-  | { capability: 'synthesis'; audioRef: Id; mimeType: string; bytes: number; testOnly?: boolean }
+  | {
+      capability: 'synthesis';
+      audioRef: Id;
+      mimeType: string;
+      bytes: number;
+      testOnly?: boolean;
+      audioBase64?: string;
+      durationMs?: number;
+    }
   | { capability: 'segmentation'; segments: readonly TextSegment[]; testOnly?: boolean }
   | {
       capability: 'alignment';
@@ -314,8 +346,24 @@ export type CostEstimateInput = Readonly<{
   requests?: number;
 }>;
 
+export type AdapterRuntimeState = Readonly<{
+  localOnly?: boolean;
+  serviceEnabled?: boolean;
+  serviceVersion?: string;
+  credentialPresent?: boolean;
+  credentialRevoked?: boolean;
+  identity?: string;
+  accountActive?: boolean;
+  cancelled?: boolean;
+  authorizationError?: string;
+}>;
+export type RateLimitStoreLike = Readonly<{
+  waitUntil(key: string, nowMs: number): number | undefined;
+  record(key: string, untilMs: number, nowMs: number): void;
+}>;
 export type AdapterContext = Readonly<{
   nowMs: () => number;
+  wallNowMs?: () => number;
   transport?: AdapterTransport;
   signal?: AbortSignal;
   /** Resolved locally by the caller; never persisted in profiles or error output. */
@@ -323,9 +371,24 @@ export type AdapterContext = Readonly<{
   localOnly?: boolean;
   taskId?: Id;
   explicitConsent?: boolean;
-  browser?: Readonly<{ hasTranslator: boolean; availability?: string }>;
+  browser?: Readonly<{
+    hasTranslator: boolean;
+    availability?: string;
+    translatorAvailability?: Readonly<Record<string, string>>;
+    hasSpeechSynthesis?: boolean;
+    voices?: readonly Readonly<{ name: string; lang: string; localService?: boolean }>[];
+    hasSpeechRecognition?: boolean;
+    speechRecognitionLocal?: boolean;
+  }>;
   /** Injectable backoff wait (tests use an immediate resolver). */
   sleepMs?: (ms: number) => Promise<void>;
+  /** Checked synchronously before every real external request/connection probe. */
+  runtime?: () => AdapterRuntimeState;
+  /** Shared provider rate-limit deadlines. */
+  rateLimitStore?: RateLimitStoreLike;
+  rateLimitKey?: string;
+  maxRetryWaitMs?: number;
+  identity?: string;
 }>;
 
 export type AdapterTestResult = Readonly<{
@@ -336,6 +399,9 @@ export type AdapterTestResult = Readonly<{
   languages?: readonly string[];
   capabilities?: readonly Capability[];
   note?: Id;
+  checks?: ServiceTestChecks;
+  retryAfterMs?: number;
+  resumeAfterMs?: number;
 }>;
 
 export interface ServiceAdapter {

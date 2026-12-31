@@ -2,6 +2,27 @@
 
 起点 `e49e7e3cd9964725d5e31c0455820fc14b137d3d`，分支 `phase-ii/content-and-direct-services`。
 
+## 2026-12-31 · II-1C 与 II-1B 评审修复里程碑（完成，停止等待独立评审）
+
+- 当前阶段：B-R01–B-R06 修复与 Phase II-1C 真实服务接入/统一执行体系可执行范围交付完成；未进入 II-2、II-3、Phase III，未部署、未调用真实外部/付费供应商、未合并 main。
+- 基准提交：`17aa0692d4c807c7e8b130c56a933ed647be5929`
+- 提交：本轮代码/测试/脚本/证据/文档提交见 Git 历史与最终报告；分支 `phase-ii/content-and-direct-services`。
+- 已完成：
+  - **B-R01**：连接测试协议级校验（HTML/空 JSON/空模型/缺失模型/业务错误/401 不判可用），`ServiceTestChecks` 分项持久化。
+  - **B-R02**：每请求/重试/发送前实时运行时检查（本地模式、撤销、禁用、凭据删除、身份/登出、取消、版本变化）；Web 跨标签页非涉密元数据与凭据存在镜像。
+  - **B-R03**：`Retry-After` 秒/HTTP-date、`maxRetryWaitMs`、共享 `RateLimitStore`、429/5xx/网络错误有界重试、取消。
+  - **B-R04**：导入预览与安全合并，永不关闭 `localOnly`、不导入凭据、远端默认禁用、不静默删除/覆盖。
+  - **B-R05**：共享凭据保护、独立凭据/显式解除/孤立清理/会话清除、登出清会话、账户删除清账户隔离存储；保留已生成内容。
+  - **B-R06**：`saveServiceCenter` 期望 revision CAS；两标签页冲突提示不覆盖、重试合并；服务中心只读标签页可用。
+  - **II-1C.1**：统一服务执行器（授权/同意/付费/未知费用/预算/凭据/并发/取消/幂等/限流/重试/响应校验/结算/脱敏）；核心保持独立。
+  - **II-1C.2**：真实 Chromium 原生探测（Translator 未定义 BLOCKED、SpeechSynthesis 0 voices、SpeechRecognition remote/unknown）；不自动下载/启动/回退。
+  - **II-1C.3**：隔离本地 HTTP 协议矩阵（OpenAI 兼容/DeepSeek/MiMo/本地模型/自定义/LibreTranslate/MyMemory 模拟）；明确模拟供应商边界。
+  - **II-1C.4/5**：AI 服务试验区（翻译/对比/复制/清除/取消/重试/费用/试听/短音频 ASR）、凭据管理、普通/高级视图、浅蓝/暗色/英文/移动；试听暂停故事且不改进度。
+  - **验证**：lint、typecheck、`npm test -- --maxWorkers=1`（23 文件 311 项）、build、`git diff --check`、`node scripts/direct-probe.mjs --self-test`（SELF TEST PASS）、`npm run test:browser -- smoke` PASS、`npm run test:account` exit 0、`npm run test:services` PASS（57 项检查、16 张新截图、0 第三方请求、0 密钥泄漏）。
+- 原始失败证据：基准 `17aa069` 上 `tests/review-fixes-4.test.ts` 4 项失败（`/tmp/gf-review4-before.log`）；详细修复与迭代见 `docs/evidence/PHASE_II_1C.md`。
+- 现有阻塞/未完成：免费客户端直连 P0 仍 BLOCKED；真实外部免费/付费供应商、真实模型生成、真实浏览器 en↔zh 翻译、真实 TTS 听感/物理输出、真实 ASR 识别、MyMemory 长篇 D03–D07 均 NOT RUN/BLOCKED；浏览器原生执行待真实离线 API；持久凭据加密未实施；进入 II-2/II-3/Phase III 需所有者另行授权。
+- 下一项具体操作：等待所有者与独立评审验收 II-1C；不得自行进入 II-2、II-3 或 Phase III。
+
 ## 2026-12-31 · II-1B 与第三轮评审修复里程碑（完成，停止等待独立评审）
 
 - 当前阶段：R3-01–R3-04 修复与 Phase II-1B AI 服务中心交付完成；未进入 II-1C、II-2、Phase III 或部署。
