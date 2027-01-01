@@ -168,6 +168,25 @@ export function compareAsrChunksForReading(a: AsrChunk, b: AsrChunk): number {
   if (a.mediaEndMs !== b.mediaEndMs) return a.mediaEndMs - b.mediaEndMs;
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
+/**
+ * R4-02 long-term transcript document order: logical book location + original media time.
+ * Task-local chunkOrder/segmentOrder are execution/within-task order only and never reorder a document.
+ */
+export function compareTranscriptSegmentsForDocument(a: TranscriptSegment, b: TranscriptSegment): number {
+  const ta = transcriptSegmentTarget(a);
+  const tb = transcriptSegmentTarget(b);
+  const aChapter = a.chapterOrder ?? ta?.chapterOrder;
+  const bChapter = b.chapterOrder ?? tb?.chapterOrder;
+  if (typeof aChapter === 'number' && typeof bChapter === 'number' && aChapter !== bChapter) return aChapter - bChapter;
+  const aOcc = a.rangeOccurrence ?? ta?.rangeOccurrence;
+  const bOcc = b.rangeOccurrence ?? tb?.rangeOccurrence;
+  if (typeof aOcc === 'number' && typeof bOcc === 'number' && aOcc !== bOcc) return aOcc - bOcc;
+  if (ta && tb) {
+    if (ta.startMs !== tb.startMs) return ta.startMs - tb.startMs;
+    if (ta.endMs !== tb.endMs) return ta.endMs - tb.endMs;
+  }
+  return 0;
+}
 
 type OrderedRangeEntry = Readonly<{
   range: AsrSourceRange;
@@ -224,6 +243,49 @@ function selectedOrderedRanges(chapters: readonly AsrChapterSource[], selection:
   }
 }
 
+function physicalRangeKey(assetId: string, assetVersion: string | undefined, startMs: number, endMs: number): string {
+  return [assetId, assetVersion ?? '', startMs, endMs].join('|');
+}
+function hasCoverageLocationIdentity(c: AsrMediaRange): boolean {
+  return c.bookId !== undefined || c.structureRevision !== undefined || c.chapterId !== undefined || c.chapterOrder !== undefined || c.rangeId !== undefined || c.rangeOccurrence !== undefined;
+}
+/**
+ * R4-01: coverage matches a specific logical book occurrence + language/service/model/asset version.
+ * Physical media processing coverage and reusable inference results are separate concepts.
+ * Legacy coverage without a full occurrence identity is conservative when the physical range is referenced more than once.
+ */
+function coverageMatchesEntry(
+  c: AsrMediaRange,
+  entry: OrderedRangeEntry,
+  input: PlanAsrChunksInput,
+  physicalCounts: ReadonlyMap<string, number>,
+): boolean {
+  const range = entry.range;
+  if (c.assetId !== range.assetId) return false;
+  if (c.assetVersion !== undefined && c.assetVersion !== (range.assetVersion ?? '')) return false;
+  if (c.startMs >= range.endMs || c.endMs <= range.startMs) return false;
+  if (c.bookId !== undefined && input.bookId !== undefined && c.bookId !== input.bookId) return false;
+  if (c.structureRevision !== undefined && input.structureRevision !== undefined && c.structureRevision !== input.structureRevision) return false;
+  if (c.language !== undefined && input.language !== undefined && c.language !== input.language) return false;
+  if (c.serviceId !== undefined && c.serviceId !== input.service.serviceId) return false;
+  if (c.modelId !== undefined && c.modelId !== input.service.modelId) return false;
+  const key = physicalRangeKey(range.assetId, range.assetVersion, range.startMs, range.endMs);
+  const occurrences = physicalCounts.get(key) ?? 0;
+  if (!hasCoverageLocationIdentity(c)) {
+    // Legacy coverage without logical location: safe only when the physical range has one logical occurrence.
+    return occurrences <= 1;
+  }
+  if (c.chapterId !== undefined && entry.chapterId !== c.chapterId) return false;
+  if (c.chapterOrder !== undefined && entry.chapterOrder !== c.chapterOrder) return false;
+  if (c.rangeId !== undefined && entry.rangeId !== c.rangeId) return false;
+  if (c.rangeOccurrence !== undefined && entry.rangeOccurrence !== c.rangeOccurrence) return false;
+  // Without rangeOccurrence, duplicate physical references remain ambiguous unless uniquely referenced.
+  if (c.rangeOccurrence === undefined && occurrences > 1) return false;
+  // Logical location must identify this occurrence (not another chapter/range occurrence).
+  if (c.rangeOccurrence !== undefined && c.chapterOrder !== undefined && entry.chapterOrder !== c.chapterOrder) return false;
+  return true;
+}
+
 export function planAsrChunks(input: PlanAsrChunksInput): Result<readonly AsrChunk[]> {
   const policy = normalizeAsrChunkPolicy(input.policy);
   if (!policy.ok) return policy;
@@ -247,15 +309,23 @@ export function planAsrChunks(input: PlanAsrChunksInput): Result<readonly AsrChu
     }));
     return clean.length ? { ok: true, value: clean } : fail('NO_FAILED_RANGES');
   }
-  const covered = input.selection.kind === 'missing_only' ? mergeIntervals(input.coveredRanges ?? []) : [];
+  const coveredInput = input.selection.kind === 'missing_only' ? (input.coveredRanges ?? []) : [];
   const ordered = selectedOrderedRanges(input.chapters, input.selection);
+  const physicalCounts = new Map<string, number>();
+  if (input.selection.kind === 'missing_only') {
+    for (const e of orderedBookRanges(input.chapters)) {
+      const key = physicalRangeKey(e.range.assetId, e.range.assetVersion, e.range.startMs, e.range.endMs);
+      physicalCounts.set(key, (physicalCounts.get(key) ?? 0) + 1);
+    }
+  }
   const ranges: Array<{ entry: OrderedRangeEntry; range: AsrMediaRange }> = [];
   for (const entry of ordered) {
     const r = entry.range;
     if (!r.assetId || !isFiniteNonNeg(r.startMs) || !isFiniteNonNeg(r.endMs) || r.endMs <= r.startMs) continue;
     const base: AsrMediaRange = { assetId: r.assetId, ...(r.assetVersion !== undefined ? { assetVersion: r.assetVersion } : {}), startMs: Math.min(r.startMs, r.endMs), endMs: Math.max(r.startMs, r.endMs) };
     if (input.selection.kind === 'missing_only') {
-      for (const rest of subtractMediaRanges(base, covered)) ranges.push({ entry, range: rest });
+      const matchingCovered = coveredInput.filter((c) => coverageMatchesEntry(c, entry, input, physicalCounts));
+      for (const rest of subtractMediaRanges(base, matchingCovered)) ranges.push({ entry, range: rest });
     } else ranges.push({ entry, range: base });
   }
   if (!ranges.length) return fail(input.selection.kind === 'missing_only' ? 'NO_MISSING_RANGES' : 'NO_ASR_RANGES');
@@ -299,7 +369,7 @@ export function planAsrChunks(input: PlanAsrChunksInput): Result<readonly AsrChu
       chunkOrdinalByOccurrence.set(occ, chunkOrder + 1);
       const reuseKey = asrChunkReuseKey({ chunkFingerprint: fingerprint, ...(input.language !== undefined ? { language: input.language } : {}), service: input.service });
       const prior = allowReuse ? (priorByReuse.get(reuseKey) ?? (priorByFingerprint.get(fingerprint) && priorByFingerprint.get(fingerprint)!.reuseKey === reuseKey ? priorByFingerprint.get(fingerprint) : undefined)) : undefined;
-      const id = `${prefix}-${chunks.length + 1}-${fingerprint}`;
+      const id = `${prefix}-${chunks.length + 1}-${fingerprint}-c${entry.chapterOrder}-o${occ}-k${chunkOrder}`;
       const orderFields = {
         ...(input.bookId !== undefined ? { bookId: input.bookId } : {}),
         ...(input.structureRevision !== undefined ? { structureRevision: input.structureRevision } : {}),
@@ -887,7 +957,7 @@ export const MAX_UNDO_ENTRIES = 20;
 /** Bounded byte budget for compact human-edit undo history (automatic ASR append never writes here). */
 export const MAX_UNDO_BYTES = 512 * 1024;
 type TranscriptUndoEntryList = NonNullable<TranscriptDocument['undoStack']>;
-function undoStackBytes(stack: readonly { label: string; at: number; index?: number; before?: readonly TranscriptSegment[]; afterIds?: readonly string[]; segments?: readonly TranscriptSegment[] }[]): number {
+function undoStackBytes(stack: readonly TranscriptUndoEntryList[number][]): number {
   let bytes = 0;
   for (const e of stack) bytes += JSON.stringify(e).length * 2;
   return bytes;
@@ -910,6 +980,33 @@ function withUndoDiff(
   const stack = [...existing, entry];
   while (stack.length > MAX_UNDO_ENTRIES || undoStackBytes(stack) > MAX_UNDO_BYTES) {
     if (stack.length === 1) return existing; // keep history bounded; do not store an unbounded snapshot
+    stack.shift();
+  }
+  return stack;
+}
+/** Push a multi-position/non-contiguous restore diff (bounded; affected segments only). */
+function withUndoRestore(
+  doc: TranscriptDocument,
+  label: string,
+  at: number,
+  restore: ReadonlyArray<Readonly<{ segment: TranscriptSegment; originalIndex: number; prevId?: string; nextId?: string }>>,
+  removeIds: readonly string[],
+  recordUndo = true,
+): TranscriptUndoEntryList {
+  const existing = doc.undoStack ?? [];
+  if (!recordUndo) return existing;
+  const entry: TranscriptUndoEntryList[number] = {
+    label, at,
+    restore: restore.map((r) => ({
+      segment: cloneSegments([r.segment])[0]!, originalIndex: r.originalIndex,
+      ...(r.prevId !== undefined ? { prevId: r.prevId } : {}),
+      ...(r.nextId !== undefined ? { nextId: r.nextId } : {}),
+    })),
+    removeIds: [...removeIds],
+  };
+  const stack = [...existing, entry];
+  while (stack.length > MAX_UNDO_ENTRIES || undoStackBytes(stack) > MAX_UNDO_BYTES) {
+    if (stack.length === 1) return existing;
     stack.shift();
   }
   return stack;
@@ -1198,7 +1295,28 @@ export function undoTranscriptEdit(doc: TranscriptDocument, now: number): Result
   if (!stack.length) return fail('NOTHING_TO_UNDO');
   const last = stack[stack.length - 1]!;
   let segments: TranscriptSegment[];
-  if (last.segments) {
+  if (last.restore || last.removeIds) {
+    const removeIds = new Set(last.removeIds ?? []);
+    segments = doc.segments.filter((s) => !removeIds.has(s.id));
+    const restores = [...(last.restore ?? [])].sort((a, b) => a.originalIndex - b.originalIndex);
+    for (const item of restores) {
+      if (segments.some((s) => s.id === item.segment.id)) continue;
+      let insertAt = -1;
+      if (item.prevId !== undefined) {
+        const pi = segments.findIndex((s) => s.id === item.prevId);
+        if (pi >= 0) insertAt = pi + 1;
+      } else if (item.nextId !== undefined) {
+        const ni = segments.findIndex((s) => s.id === item.nextId);
+        if (ni >= 0) insertAt = ni;
+      }
+      if (insertAt < 0 && item.nextId !== undefined) {
+        const ni = segments.findIndex((s) => s.id === item.nextId);
+        if (ni >= 0) insertAt = ni;
+      }
+      if (insertAt < 0) insertAt = Math.max(0, Math.min(item.originalIndex, segments.length));
+      segments.splice(insertAt, 0, cloneSegments([item.segment])[0]!);
+    }
+  } else if (last.segments) {
     // Legacy full-snapshot undo entry (migration compatibility).
     segments = cloneSegments(last.segments);
   } else if (typeof last.index === 'number' && last.before) {
@@ -1253,6 +1371,46 @@ function candidateSegmentInScope(seg: TranscriptSegment, scope: AsrMediaRange): 
 function isProtectedSegment(seg: TranscriptSegment): boolean {
   return seg.userConfirmed || seg.manualEdit || seg.reviewStatus === 'confirmed' || seg.timingTrust === 'manual_confirmed' || seg.source === 'subtitle_import' || seg.provenance.origin === 'subtitle_import';
 }
+function anchorLocationsCompatible(a: AsrMediaAnchor, b: AsrMediaAnchor): boolean {
+  if (a.assetId !== b.assetId) return false;
+  if (a.assetVersion !== undefined && b.assetVersion !== undefined && a.assetVersion !== b.assetVersion) return false;
+  if (a.rangeOccurrence !== undefined && b.rangeOccurrence !== undefined && a.rangeOccurrence !== b.rangeOccurrence) return false;
+  if (a.chapterOrder !== undefined && b.chapterOrder !== undefined && a.chapterOrder !== b.chapterOrder) return false;
+  if (a.rangeId !== undefined && b.rangeId !== undefined && a.rangeId !== b.rangeId) return false;
+  if (a.chapterId !== undefined && b.chapterId !== undefined && a.chapterId !== b.chapterId) return false;
+  return true;
+}
+type ProtectedConflictAnalysis = Readonly<{
+  excludedCandidateIds: readonly string[];
+  blocking: readonly Readonly<{ candidateId: string; protectedIds: readonly string[]; kind: 'multi_anchor' | 'spans' | 'ambiguous' }>[];
+}>;
+function analyzeProtectedConflicts(candidate: readonly TranscriptSegment[], docSegments: readonly TranscriptSegment[]): ProtectedConflictAnalysis {
+  const protectedOld = docSegments.filter(isProtectedSegment);
+  const excluded: string[] = [];
+  const blocking: Array<{ candidateId: string; protectedIds: string[]; kind: 'multi_anchor' | 'spans' | 'ambiguous' }> = [];
+  for (const cand of candidate) {
+    const overlaps: Array<{ seg: TranscriptSegment; anchor: AsrMediaAnchor; contained: boolean }> = [];
+    for (const p of protectedOld) for (const pa of p.media) for (const ca of cand.media) {
+      if (anchorLocationsCompatible(ca, pa) && ca.startMs < pa.endMs && pa.startMs < ca.endMs) {
+        overlaps.push({ seg: p, anchor: pa, contained: ca.startMs >= pa.startMs && ca.endMs <= pa.endMs });
+      }
+    }
+    if (!overlaps.length) continue;
+    const protectedIds = [...new Set(overlaps.map((o) => o.seg.id))];
+    if (cand.media.length > 1) {
+      blocking.push({ candidateId: cand.id, protectedIds, kind: 'multi_anchor' });
+      continue;
+    }
+    const containedAnchors = new Set(overlaps.filter((o) => o.contained).map((o) => `${o.seg.id}|${o.anchor.startMs}|${o.anchor.endMs}`));
+    if (overlaps.every((o) => o.contained) && containedAnchors.size === 1) {
+      // Candidate range lies within one protected old segment: protected old content wins; candidate is not auto-added.
+      excluded.push(cand.id);
+      continue;
+    }
+    blocking.push({ candidateId: cand.id, protectedIds, kind: overlaps.some((o) => !o.contained) ? 'spans' : 'ambiguous' });
+  }
+  return { excludedCandidateIds: excluded, blocking };
+}
 export function compareTranscriptCandidate(
   doc: TranscriptDocument,
   candidate: readonly TranscriptSegment[],
@@ -1263,7 +1421,9 @@ export function compareTranscriptCandidate(
   candidateSegmentIds: readonly string[];
   partialOverlapSegmentIds: readonly string[];
   candidateOutOfScopeIds: readonly string[];
-  scopeBlocked?: 'partial_overlap' | 'candidate_out_of_scope';
+  protectedConflictCandidateIds: readonly string[];
+  blockingProtectedConflictCandidateIds: readonly string[];
+  scopeBlocked?: 'partial_overlap' | 'candidate_out_of_scope' | 'protected_segment_conflict' | 'multi_anchor_conflict';
 }> {
   const existing = doc.segments.filter((s) => anchorsOverlapScope(s, scope));
   const preserved = existing.filter(isProtectedSegment).map((s) => s.id);
@@ -1271,17 +1431,25 @@ export function compareTranscriptCandidate(
   const partialOverlap = existing.filter((s) => !isProtectedSegment(s) && segmentScopeRelation(s, scope) === 'partial').map((s) => s.id);
   const candidateOutOfScope = candidate.filter((s) => !candidateSegmentInScope(s, scope)).map((s) => s.id);
   const cand = candidate.filter((s) => anchorsOverlapScope(s, scope)).map((s) => s.id);
-  const scopeBlocked = partialOverlap.length ? 'partial_overlap' as const : candidateOutOfScope.length ? 'candidate_out_of_scope' as const : undefined;
+  const conflict = analyzeProtectedConflicts(candidate, doc.segments);
+  const blockingProtected = conflict.blocking.map((b) => b.candidateId);
+  const scopeBlocked = partialOverlap.length ? 'partial_overlap' as const
+    : candidateOutOfScope.length ? 'candidate_out_of_scope' as const
+    : conflict.blocking.some((b) => b.kind === 'multi_anchor') ? 'multi_anchor_conflict' as const
+    : conflict.blocking.length ? 'protected_segment_conflict' as const
+    : undefined;
   return {
     preservedSegmentIds: preserved,
     replaceableSegmentIds: replaceable,
     candidateSegmentIds: cand,
     partialOverlapSegmentIds: partialOverlap,
     candidateOutOfScopeIds: candidateOutOfScope,
+    protectedConflictCandidateIds: conflict.excludedCandidateIds,
+    blockingProtectedConflictCandidateIds: blockingProtected,
     ...(scopeBlocked ? { scopeBlocked } : {}),
   };
 }
-/** Verify that applying a replacement never changes content outside the selected scope. */
+/** Verify that applying a replacement never changes content/order outside the selected scope, including protected segments. */
 export function verifyTranscriptScopeConservation(
   before: TranscriptDocument,
   after: TranscriptDocument,
@@ -1289,17 +1457,25 @@ export function verifyTranscriptScopeConservation(
 ): Readonly<{ ok: boolean; violations: readonly string[] }> {
   const violations: string[] = [];
   const afterById = new Map(after.segments.map((s) => [s.id, s]));
+  const mustRemainIds: string[] = [];
   for (const s of before.segments) {
     const relation = segmentScopeRelation(s, scope);
     const mustRemain = isProtectedSegment(s) || relation !== 'inside';
     if (mustRemain) {
+      mustRemainIds.push(s.id);
       const kept = afterById.get(s.id);
       if (!kept) violations.push(`missing_preserved_segment:${s.id}`);
       else if (JSON.stringify(kept) !== JSON.stringify(s)) violations.push(`modified_preserved_segment:${s.id}`);
     }
   }
+  const mustSet = new Set(mustRemainIds);
+  const afterMustOrder = after.segments.map((s) => s.id).filter((id) => mustSet.has(id));
+  if (JSON.stringify(afterMustOrder) !== JSON.stringify(mustRemainIds)) violations.push('preserved_order_changed');
   const beforeIds = new Set(before.segments.map((s) => s.id));
+  const seenAfter = new Set<string>();
   for (const s of after.segments) {
+    if (seenAfter.has(s.id)) violations.push(`duplicate_segment_id:${s.id}`);
+    seenAfter.add(s.id);
     if (beforeIds.has(s.id)) continue;
     if (!candidateSegmentInScope(s, scope)) violations.push(`out_of_scope_segment:${s.id}`);
   }
@@ -1327,20 +1503,27 @@ export function applyReRecognizedTranscript(
       if (m.assetId !== scope.assetId) continue;
       minStart = Math.min(minStart, m.startMs); maxEnd = Math.max(maxEnd, m.endMs);
     }
-    // No reliable text/time split mapping exists for a partially covered unprotected segment:
-    // block destructive replacement, keep the complete old segment and show the candidate for review.
     return fail('SCOPE_PARTIAL_OVERLAP_CONFIRM_REQUIRED', JSON.stringify({ segmentIds: partialUnprotected.map((s) => s.id), suggestedRange: { assetId: scope.assetId, startMs: minStart, endMs: maxEnd } }));
   }
-  const removedSegments: TranscriptSegment[] = [];
-  const kept: Array<{ seg: TranscriptSegment; origIndex: number }> = [];
+  // Full protected-conflict analysis before any candidate is applied.
+  const conflict = analyzeProtectedConflicts(candidate, doc.segments);
+  if (conflict.blocking.length) {
+    const multi = conflict.blocking.some((b) => b.kind === 'multi_anchor');
+    return fail(multi ? 'MULTI_ANCHOR_PROTECTED_CONFLICT' : 'PROTECTED_SEGMENT_CONFLICT_REQUIRES_REVIEW', JSON.stringify(conflict.blocking));
+  }
+  const excludedIds = new Set(conflict.excludedCandidateIds);
+  const effectiveCandidate = candidate.filter((s) => !excludedIds.has(s.id));
+  if (!effectiveCandidate.length) return fail('CANDIDATE_CONFLICTS_PROTECTED', [...excludedIds].join(','));
+  const removedOld: Array<{ seg: TranscriptSegment; origIndex: number }> = [];
+  const kept: TranscriptSegment[] = [];
   doc.segments.forEach((s, origIndex) => {
     if (!isProtectedSegment(s) && anchorsOverlapScope(s, scope) && segmentScopeRelation(s, scope) === 'inside') {
-      removedSegments.push(s);
+      removedOld.push({ seg: s, origIndex });
       return;
     }
-    kept.push({ seg: s, origIndex });
+    kept.push(s);
   });
-  const normalizedCandidate = candidate.map((s, i) => ({
+  const normalizedCandidate = effectiveCandidate.map((s, i) => ({
     ...s,
     id: s.id && !doc.segments.some((x) => x.id === s.id) ? s.id : `${doc.id}:re-${doc.revision + 1}-${i + 1}`,
     source: 'asr_revision' as const,
@@ -1351,37 +1534,28 @@ export function applyReRecognizedTranscript(
     needsReview: false,
     media: s.media.map((m) => ({ ...m })),
   }));
-  // Candidate order follows stable logical order when available; otherwise preserve candidate input order.
   const candidates = normalizedCandidate.map((seg, idx) => ({ seg, idx })).sort((a, b) => {
-    if (hasLogicalOrder(a.seg) && hasLogicalOrder(b.seg)) {
-      const c = compareAsrLogicalOrder(a.seg, b.seg);
-      if (c !== 0) return c;
-    }
-    return a.idx - b.idx;
+    const c = compareTranscriptSegmentsForDocument(a.seg, b.seg);
+    return c !== 0 ? c : a.idx - b.idx;
   }).map((x) => x.seg);
-  let insertAt = kept.length;
-  if (removedSegments.length) {
-    let firstRemoved = Number.MAX_SAFE_INTEGER;
-    doc.segments.forEach((s, i) => { if (removedSegments.some((r) => r.id === s.id)) firstRemoved = Math.min(firstRemoved, i); });
-    insertAt = kept.filter((k) => k.origIndex < firstRemoved).length;
-  } else if (candidates.length) {
-    const c0 = candidates[0]!;
-    for (let i = 0; i < kept.length; i++) {
-      const k = kept[i]!.seg;
-      const logical = hasLogicalOrder(c0) && hasLogicalOrder(k) ? compareAsrLogicalOrder(c0, k) : 0;
-      const ka = transcriptSegmentTarget(k);
-      const sameAssetAfter = Boolean(ka && ka.assetId === scope.assetId && ka.startMs >= scope.endMs);
-      if (logical < 0 || (!hasLogicalOrder(c0) && sameAssetAfter)) { insertAt = i; break; }
-    }
+  // Merge by long-term document order (logical book location + original media time), preserving protected/outside relative order.
+  const combined: TranscriptSegment[] = [];
+  let ki = 0, ci = 0;
+  while (ki < kept.length || ci < candidates.length) {
+    if (ci >= candidates.length) { combined.push(kept[ki++]!); continue; }
+    if (ki >= kept.length) { combined.push(candidates[ci++]!); continue; }
+    if (compareTranscriptSegmentsForDocument(kept[ki]!, candidates[ci]!) <= 0) combined.push(kept[ki++]!);
+    else combined.push(candidates[ci++]!);
   }
-  const combined: TranscriptSegment[] = [
-    ...kept.slice(0, insertAt).map((k) => k.seg),
-    ...candidates,
-    ...kept.slice(insertAt).map((k) => k.seg),
-  ];
+  const restore = removedOld.map(({ seg, origIndex }) => ({
+    segment: seg, originalIndex: origIndex,
+    ...(origIndex > 0 ? { prevId: doc.segments[origIndex - 1]!.id } : {}),
+    ...(origIndex + 1 < doc.segments.length ? { nextId: doc.segments[origIndex + 1]!.id } : {}),
+  }));
+  const removeIds = candidates.map((s) => s.id).filter((id) => !doc.segments.some((s) => s.id === id));
   const next: TranscriptDocument = bumpDoc(doc, {
     segments: combined,
-    undoStack: withUndoDiff(doc, 'rerecognized', now, removedSegments.length ? doc.segments.findIndex((s) => s.id === removedSegments[0]!.id) : insertAt, removedSegments, candidates.map((s) => s.id), options.recordUndo !== false),
+    undoStack: withUndoRestore(doc, 'rerecognized', now, restore, removeIds, options.recordUndo !== false),
     sourceKind: 'mixed',
   }, now);
   const conserved = verifyTranscriptScopeConservation(doc, next, scope);

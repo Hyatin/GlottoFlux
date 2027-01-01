@@ -3,7 +3,7 @@ import type {
   Result, TranscriptDocument, TranscriptSegment, TranscriptUndoEntry,
 } from '@glottoflux/contracts';
 import {
-  applyReRecognizedTranscript, compareAsrChunksForReading, compareAsrLogicalOrder,
+  applyReRecognizedTranscript, compareAsrChunksForReading, compareTranscriptSegmentsForDocument,
   createTranscriptFromAsr,
 } from '@glottoflux/application';
 
@@ -719,12 +719,12 @@ export async function getTranscript(owner: string, id: string): Promise<Transcri
       if (!rec) return undefined;
       const segWrappers = await request<StoredSegmentWrapper[]>(tx.objectStore(TRANSCRIPT_SEGMENTS).index('byDoc').getAll(IDBKeyRange.only(id)));
       segWrappers.sort((a, b) => {
-        const c = compareAsrLogicalOrder(a.segment, b.segment);
+        const c = compareTranscriptSegmentsForDocument(a.segment, b.segment);
         return c !== 0 ? c : a.index - b.index;
       });
       const origWrappers = await request<StoredOriginalWrapper[]>(tx.objectStore(TRANSCRIPT_ORIGINAL).index('byDoc').getAll(IDBKeyRange.only(id)));
       origWrappers.sort((a, b) => {
-        const c = compareAsrLogicalOrder(a.segment, b.segment);
+        const c = compareTranscriptSegmentsForDocument(a.segment, b.segment);
         return c !== 0 ? c : a.index - b.index;
       });
       const undoWrappers = await request<StoredUndoWrapper[]>(tx.objectStore(TRANSCRIPT_UNDO).index('byDoc').getAll(IDBKeyRange.only(id)));

@@ -174,7 +174,8 @@ async function asrDb(owner = 'guest') {
     const metas = await all('taskSummaries'); const chunkRows = await all('taskChunks');
     const tasks = metas.map((rec) => ({ ...rec.task, chunks: chunkRows.filter((r) => r.taskId === rec.task.id).map((r) => r.chunk) }));
     const tmetas = await all('transcriptMetas'); const segRows = await all('transcriptSegments'); const origRows = await all('transcriptOriginal'); const undoRows = await all('transcriptUndo');
-    const cmp = (a, b) => { const av = [a.chapterOrder ?? -1, a.rangeOccurrence ?? -1, a.chunkOrder ?? -1, a.segmentOrder ?? -1]; const bv = [b.chapterOrder ?? -1, b.rangeOccurrence ?? -1, b.chunkOrder ?? -1, b.segmentOrder ?? -1]; for (let i = 0; i < 4; i++) if (av[i] !== bv[i]) return av[i] - bv[i]; return 0; };
+    const anchor = (s) => [...(s.media ?? [])].sort((x, y) => (x.chapterOrder ?? -1) - (y.chapterOrder ?? -1) || (x.rangeOccurrence ?? -1) - (y.rangeOccurrence ?? -1) || x.startMs - y.startMs || x.endMs - y.endMs)[0];
+    const cmp = (a, b) => { const aa = anchor(a), ba = anchor(b); const av = [a.chapterOrder ?? aa?.chapterOrder ?? -1, a.rangeOccurrence ?? aa?.rangeOccurrence ?? -1, aa?.startMs ?? -1, aa?.endMs ?? -1]; const bv = [b.chapterOrder ?? ba?.chapterOrder ?? -1, b.rangeOccurrence ?? ba?.rangeOccurrence ?? -1, ba?.startMs ?? -1, ba?.endMs ?? -1]; for (let i = 0; i < 4; i++) if (av[i] !== bv[i]) return av[i] - bv[i]; return 0; };
     const transcripts = tmetas.map((rec) => {
       const docId = rec.meta.id;
       return { ...rec.meta,
