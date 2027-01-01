@@ -1,20 +1,20 @@
 import type { AiServiceProfile, AsrChunk, AsrChunkResult, AsrServiceBinding, AsrTask, ServiceCenterState, TranscriptDocument } from '@glottoflux/contracts';
 import {
-  applyReRecognizedTranscript,
   beginAsrChunk,
-  completeAsrChunk,
   createDefaultAdapterRegistry,
   createServiceExecutor,
   createTranscriptFromAsr,
-  failAsrChunk,
-  nextRunnableAsrChunks,
   requeueAsrChunk,
   type ServiceExecuteCost,
 } from '@glottoflux/application';
 import { asrEnvironmentForConnection } from '@glottoflux/contracts';
 import { getAudioAssets, type AudioAsset } from './audio-store.ts';
-import { extractAsrChunkWav, type AsrChunkWav } from './asr-audio.ts';
-import { getAsrTask, getTranscript, saveAsrTask, saveTranscript, transcriptIdForBook } from './asr-store.ts';
+import type { AsrChunkWav } from './asr-audio.ts';
+import {
+  claimAsrChunk, commitAsrChunkResult, failAsrChunkAtomic, getAsrTask, getAsrTaskSummary,
+  getTranscript, listTranscriptMetas, nextPendingAsrChunk, repairTranscriptsForTask,
+  requeueAsrChunkAtomic, setAsrTaskWaitingAtomic, transcriptIdForBook,
+} from './asr-store.ts';
 import { browserTransport } from './service-transport.ts';
 import { credentialGet, credentialPresentSync, loadServiceCenter, readServiceMeta } from './service-store.ts';
 
@@ -80,16 +80,21 @@ export async function createAsrWebExecutor(owner: string, stateReader: () => Ser
 
 export async function executeAsrChunk(
   owner: string,
-  task: AsrTask,
+  task: Pick<AsrTask, 'id' | 'service' | 'language'>,
   chunk: AsrChunk,
-  asset: Pick<AudioAsset, 'id' | 'storage' | 'storageKey' | 'format' | 'durationMs' | 'fileName'>,
+  asset: Pick<AudioAsset, 'id' | 'storage' | 'storageKey' | 'format' | 'durationMs' | 'fileName' | 'contentSha256'>,
   opts: Readonly<{ executor: ReturnType<typeof import('@glottoflux/application').createServiceExecutor>; explicitConsent?: boolean; signal?: AbortSignal }>,
 ): Promise<AsrChunkOutcome> {
   let wav: AsrChunkWav;
   try {
-    wav = await extractAsrChunkWav(owner, asset, chunk.mediaStartMs, chunk.mediaEndMs);
+    const { extractAsrChunkWav } = await import('./asr-audio.ts');
+    wav = await extractAsrChunkWav(owner, asset, chunk.mediaStartMs, chunk.mediaEndMs, opts.signal ? { signal: opts.signal } : {});
   } catch (e) {
-    return { ok: false, code: String(e instanceof Error ? e.message : e), category: 'config', retryable: false };
+    const code = String(e instanceof Error ? e.message : e);
+    if (code === 'CANCELLED' || (e instanceof DOMException && e.name === 'AbortError')) {
+      return { ok: false, code: 'CANCELLED', category: 'cancelled', retryable: false, cancelled: true };
+    }
+    return { ok: false, code, category: 'config', retryable: false };
   }
   const outcome = await opts.executor.execute({
     capability: 'asr',
@@ -127,49 +132,6 @@ export async function executeAsrChunk(
   return { ok: true, result, cost: outcome.cost, duplicate: outcome.duplicate, wavMode: wav.decodeMode };
 }
 
-async function updateTranscriptForCompletedChunk(
-  owner: string,
-  task: AsrTask,
-  chunkId: string,
-  now: number,
-  onTranscript?: (doc: TranscriptDocument) => void,
-): Promise<void> {
-  const chunk = task.chunks.find((c) => c.id === chunkId && c.state === 'done' && c.result);
-  if (!chunk) return;
-  const transcriptId = task.targetTranscriptId ?? transcriptIdForBook(task.bookId);
-  const existing = await getTranscript(owner, transcriptId);
-  if (!existing) {
-    const doneChunks = task.chunks.filter((c) => c.state === 'done');
-    const doc = createTranscriptFromAsr({
-      id: transcriptId, bookId: task.bookId,
-      ...(task.language !== undefined ? { language: task.language } : {}),
-      chunks: doneChunks, createdAt: now, service: task.service,
-    });
-    await saveTranscript(owner, doc);
-    onTranscript?.(doc);
-    return;
-  }
-  const draft = createTranscriptFromAsr({
-    id: `${task.id}:chunk:${chunkId}`, bookId: task.bookId,
-    ...(task.language !== undefined ? { language: task.language } : {}),
-    chunks: [chunk], createdAt: now, service: task.service,
-  });
-  if (!draft.segments.length) return;
-  const applied = applyReRecognizedTranscript(existing, draft.segments, {
-    assetId: chunk.assetId, ...(chunk.assetVersion !== undefined ? { assetVersion: chunk.assetVersion } : {}),
-    startMs: chunk.coreStartMs, endMs: chunk.coreEndMs,
-  }, 'replace_pending_unconfirmed', now);
-  if (!applied.ok) return;
-  // Original recognized snapshot keeps growing as new initial windows arrive; user edits remain
-  // in segments but do not mutate originalSegments.
-  const existingOriginalIds = new Set(existing.originalSegments.map((s) => s.id));
-  const appendedOriginal = draft.originalSegments.filter((s) => !existingOriginalIds.has(s.id));
-  const nextOriginal = appendedOriginal.length ? [...existing.originalSegments, ...appendedOriginal] : existing.originalSegments;
-  const stored = appendedOriginal.length ? { ...applied.value, originalSegments: nextOriginal } : applied.value;
-  await saveTranscript(owner, stored);
-  onTranscript?.(stored);
-}
-
 export type RunAsrTaskOptions = Readonly<{
   serviceState: ServiceCenterState;
   assets?: readonly AudioAsset[];
@@ -179,93 +141,139 @@ export type RunAsrTaskOptions = Readonly<{
   onTask?: (task: AsrTask) => void;
   onTranscript?: (doc: TranscriptDocument) => void;
   maxChunks?: number;
+  executionId?: string;
 }>;
+
+/** Merge store-authoritative task summary fields into the local task used for UI callbacks. */
+function applySummary(local: AsrTask, summary: Awaited<ReturnType<typeof getAsrTaskSummary>>, chunk?: AsrChunk): AsrTask {
+  if (!summary) return local;
+  const chunks = chunk ? local.chunks.map((c) => (c.id === chunk.id ? chunk : c)) : local.chunks;
+  const { waitReason: _w, errorCode: _e, completedAt: _ca, ...rest } = local;
+  void _w; void _e; void _ca;
+  return {
+    ...rest,
+    state: summary.state,
+    revision: summary.revision,
+    updatedAt: summary.updatedAt,
+    chunks,
+    ...(summary.completedAt !== undefined ? { completedAt: summary.completedAt } : {}),
+    ...(summary.errorCode !== undefined ? { errorCode: summary.errorCode } : {}),
+    ...(summary.waitReason !== undefined ? { waitReason: summary.waitReason } : {}),
+  };
+}
 
 export async function runAsrTaskLoop(owner: string, taskId: string, opts: RunAsrTaskOptions): Promise<AsrTask | undefined> {
   const state = opts.serviceState ?? (await loadServiceCenter(owner));
   const executor = await createAsrWebExecutor(owner, () => state);
   void state;
+  // Deterministic recovery: rebuild missing transcript representation from local saved chunk results first.
+  await repairTranscriptsForTask(owner, taskId);
   let task = await getAsrTask(owner, taskId);
   if (!task) return undefined;
   let assets = opts.assets ? [...opts.assets] : await getAudioAssets(owner, task.bookId);
   let processed = 0;
   const now = () => Date.now();
+  const executionId = opts.executionId ?? `run-${crypto.randomUUID()}`;
+  const transcriptId = task.targetTranscriptId ?? transcriptIdForBook(task.bookId);
+  let transcriptCallbackDone = false;
   while (true) {
     if (opts.shouldStop?.() || opts.signal?.aborted) break;
-    task = (await getAsrTask(owner, taskId)) ?? task;
-    if (['cancelled', 'paused', 'complete', 'waiting_authorization', 'waiting_budget', 'waiting_external', 'waiting_review'].includes(task.state)) break;
-    const next = nextRunnableAsrChunks(task, 1)[0];
-    if (!next) break;
-    if (task.state === 'queued' || task.state === 'partially_complete' || task.state === 'failed') {
-      const started = startOrResume(task, now());
-      if (started) task = started;
+    const summary = await getAsrTaskSummary(owner, taskId);
+    if (!summary) break;
+    if (['cancelled', 'paused', 'complete', 'waiting_authorization', 'waiting_budget', 'waiting_external', 'waiting_review'].includes(summary.state)) {
+      task = applySummary(task, summary);
+      break;
     }
-    const begun = beginAsrChunk(task, next.id, now());
-    if (!begun.ok) break;
-    task = begun.value;
-    await saveAsrTask(owner, task);
+    const next = await nextPendingAsrChunk(owner, taskId);
+    if (!next) { task = applySummary(task, summary); break; }
+    const claimed = await claimAsrChunk(owner, { taskId, chunkId: next.id, executionId, now: now() });
+    if (!claimed.ok) {
+      // Another tab/execution claimed or task changed; do not duplicate work.
+      const latest = await getAsrTaskSummary(owner, taskId);
+      task = applySummary(task, latest);
+      if (claimed.error.code === 'CHUNK_NOT_PENDING' || claimed.error.code === 'STALE_EXECUTION') continue;
+      break;
+    }
+    const claimedChunk = claimed.value.chunk;
+    task = applySummary(task, claimed.value.task, claimedChunk);
     opts.onTask?.(task);
-    let asset = assets.find((a) => a.id === next.assetId);
+    let asset = assets.find((a) => a.id === claimedChunk.assetId);
     if (!asset) {
       assets = await getAudioAssets(owner, task.bookId);
-      asset = assets.find((a) => a.id === next.assetId);
+      asset = assets.find((a) => a.id === claimedChunk.assetId);
     }
     if (!asset) {
-      const failed = failAsrChunk(task, next.id, 'MISSING_AUDIO', now());
-      if (failed.ok) { task = failed.value; await saveAsrTask(owner, task); opts.onTask?.(task); }
+      const failed = await failAsrChunkAtomic(owner, { taskId, chunkId: claimedChunk.id, executionId, code: 'MISSING_AUDIO', now: now() });
+      if (failed.ok) {
+        task = applySummary(task, failed.value.task, failed.value.chunk);
+        opts.onTask?.(task);
+      }
       processed++;
       if (opts.maxChunks !== undefined && processed >= opts.maxChunks) break;
       continue;
     }
-    const outcome = await executeAsrChunk(owner, task, next, asset, {
+    const outcome = await executeAsrChunk(owner, task, claimedChunk, asset, {
       executor, ...(opts.explicitConsent !== undefined ? { explicitConsent: opts.explicitConsent } : {}),
       ...(opts.signal ? { signal: opts.signal } : {}),
     });
-    const latest = (await getAsrTask(owner, taskId)) ?? task;
-    if (latest.state === 'cancelled') { task = latest; break; }
+    const latestSummary = await getAsrTaskSummary(owner, taskId);
+    if (latestSummary?.state === 'cancelled') {
+      // Late result after user cancellation must never be committed; keep cancelled chunk/state.
+      task = applySummary(task, latestSummary);
+      break;
+    }
     if (outcome.ok) {
-      const base = latest.chunks.find((c) => c.id === next.id)?.state === 'processing' ? latest : task;
-      const done = completeAsrChunk(base, next.id, outcome.result, now());
-      if (done.ok) {
-        task = done.value;
-        if (latest.state === 'paused' && task.state !== 'complete') task = { ...task, state: 'paused' };
-        await saveAsrTask(owner, task);
-        opts.onTask?.(task);
-        if ((task.purpose ?? 'transcribe') !== 'rerecognize') {
-          await updateTranscriptForCompletedChunk(owner, task, next.id, now(), opts.onTranscript);
+      const committed = await commitAsrChunkResult(owner, {
+        taskId, chunkId: claimedChunk.id, executionId, result: outcome.result, now: now(),
+        applyToTranscript: (task.purpose ?? 'transcribe') !== 'rerecognize',
+      });
+      if (!committed.ok) {
+        const latest = await getAsrTaskSummary(owner, taskId);
+        task = applySummary(task, latest);
+        if (committed.error.code === 'STALE_EXECUTION') {
+          // Late result from an outdated execution must never overwrite newer state.
+          break;
+        }
+        continue;
+      }
+      task = applySummary(task, committed.value.task, committed.value.chunk);
+      opts.onTask?.(task);
+      if (opts.onTranscript && (task.purpose ?? 'transcribe') !== 'rerecognize' && committed.value.transcript?.changed) {
+        if (!transcriptCallbackDone || committed.value.task.state === 'complete' || processed % 25 === 0) {
+          const doc = await getTranscript(owner, transcriptId);
+          if (doc) { opts.onTranscript(doc); transcriptCallbackDone = true; }
         }
       }
     } else if (outcome.cancelled) {
-      const requeued = requeueAsrChunk(latest, next.id, now());
-      if (requeued.ok) { task = requeued.value; await saveAsrTask(owner, task); opts.onTask?.(task); }
+      const requeued = await requeueAsrChunkAtomic(owner, { taskId, chunkId: claimedChunk.id, executionId, now: now() });
+      if (requeued.ok) { task = applySummary(task, requeued.value.task, requeued.value.chunk); opts.onTask?.(task); }
       break;
     } else if (outcome.waiting) {
-      const t = requeueAsrChunk(latest, next.id, now());
-      if (t.ok) task = t.value; else task = latest;
-      task = setWaiting(task, outcome.waiting, outcome.code, now());
-      await saveAsrTask(owner, task);
+      const requeued = await requeueAsrChunkAtomic(owner, { taskId, chunkId: claimedChunk.id, executionId, now: now() });
+      if (requeued.ok) task = applySummary(task, requeued.value.task, requeued.value.chunk);
+      const waiting = await setAsrTaskWaitingAtomic(owner, { taskId, reason: outcome.waiting, errorCode: outcome.code, now: now() });
+      if (waiting.ok) task = applySummary(task, waiting.value);
       opts.onTask?.(task);
       break;
     } else {
-      const failed = failAsrChunk(latest, next.id, outcome.code, now());
-      if (failed.ok) { task = failed.value; await saveAsrTask(owner, task); opts.onTask?.(task); }
+      const failed = await failAsrChunkAtomic(owner, { taskId, chunkId: claimedChunk.id, executionId, code: outcome.code, now: now() });
+      if (failed.ok) { task = applySummary(task, failed.value.task, failed.value.chunk); opts.onTask?.(task); }
     }
     processed++;
     if (opts.maxChunks !== undefined && processed >= opts.maxChunks) break;
   }
-  return (await getAsrTask(owner, taskId)) ?? task;
-}
-
-function startOrResume(task: AsrTask, now: number): AsrTask | undefined {
-  // Start queued/partial/failed tasks without resetting completed windows.
-  const chunks = task.chunks.map((c) => (c.state === 'processing' ? { ...c, state: 'pending' as const } : c));
-  const { waitReason: _w, errorCode: _e, ...rest } = task;
-  void _w; void _e;
-  return { ...rest, chunks, state: 'processing', revision: task.revision + 1, updatedAt: now };
-}
-function setWaiting(task: AsrTask, reason: 'authorization' | 'budget' | 'external', code: string, now: number): AsrTask {
-  const state = reason === 'authorization' ? 'waiting_authorization' : reason === 'budget' ? 'waiting_budget' : 'waiting_external';
-  return { ...task, state, waitReason: reason, errorCode: code, revision: task.revision + 1, updatedAt: now };
+  // Final refresh from store; deliver final transcript once.
+  const finalTask = await getAsrTask(owner, taskId);
+  if (finalTask) task = finalTask;
+  if (opts.onTranscript) {
+    const metas = await listTranscriptMetas(owner, task.bookId);
+    const target = metas.find((m) => m.id === transcriptId) ?? metas[0];
+    if (target) {
+      const doc = await getTranscript(owner, target.id);
+      if (doc) opts.onTranscript(doc);
+    }
+  }
+  return task;
 }
 
 export function buildCandidateTranscript(task: AsrTask, now: number): TranscriptDocument {
@@ -276,3 +284,6 @@ export function buildCandidateTranscript(task: AsrTask, now: number): Transcript
     createdAt: now, service: task.service,
   });
 }
+
+// Keep referenced helpers exported for existing tests/UI compatibility.
+export { beginAsrChunk, requeueAsrChunk };

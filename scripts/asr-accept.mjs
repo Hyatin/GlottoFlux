@@ -5,6 +5,8 @@ import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
+import { ResourceGuard, DEFAULT_SYSTEM_LIMITS } from './lib/resource-guard.mjs';
+import { GuardStopError, evaluatePerfGuard, startIndependentGuardMonitor, guardFailureReport } from './lib/perf-guard.mjs';
 
 const root = resolve('.');
 const tmpRoot = resolve(process.env.GF_TMP_ROOT ?? 'test-results/tmp');
@@ -12,13 +14,31 @@ await mkdir(tmpRoot, { recursive: true });
 process.env.TMPDIR = tmpRoot;
 const work = await mkdtemp(resolve(tmpRoot, 'asr-accept-'));
 const profile = await mkdtemp(resolve(tmpRoot, 'asr-accept-profile-'));
-const out = resolve('docs/evidence/asr');
+const out = resolve(process.env.GF_ASR_OUT ?? 'docs/evidence/asr');
 await mkdir(out, { recursive: true });
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 const port = 4320, url = `http://127.0.0.1:${port}`;
 const apiPort = 4411, apiUrl = `http://127.0.0.1:${apiPort}`;
-const report = { startedAt: new Date().toISOString(), browser: '', helper: '', checks: [], network: [], privacy: {}, measurements: {}, status: '' };
+const report = { startedAt: new Date().toISOString(), exitCode: null, browser: '', helper: '', checks: [], network: [], privacy: {}, measurements: {}, status: '', resourceGuard: { limits: DEFAULT_SYSTEM_LIMITS, checks: [], violations: [] } };
 const pass = (name, detail = '') => { report.checks.push({ name, status: 'PASS', detail: String(detail).slice(0, 500) }); console.log('PASS', name, String(detail).slice(0, 260)); };
+const guard = new ResourceGuard();
+const guardChecks = [];
+let independentGuard;
+function guardCheckpoint(label, withDirect = true) {
+  const mv = independentGuard?.violation() ?? null;
+  if (mv) {
+    report.resourceGuard.checks.push({ label, violation: mv, source: 'independent-worker' });
+    guardChecks.push({ phase: label, violation: mv });
+    throw new GuardStopError(mv, label);
+  }
+  if (withDirect) {
+    const chk = guard.checkSystem(Date.now());
+    report.resourceGuard.checks.push({ label, violation: chk.violation, memAvailableMb: chk.memAvailableMb, tempC: chk.tempC, diskFreeMb: chk.diskFreeMb, swapActivityPagesPer2s: chk.swapActivityPagesPer2s, swapActivityWindowMs: chk.swapActivityWindowMs, pageSizeBytes: chk.pageSizeBytes });
+    guardChecks.push({ phase: label, violation: chk.violation });
+    if (chk.violation) throw new GuardStopError(chk.violation, label);
+  } else guardChecks.push({ phase: label, violation: null });
+}
+const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function speech(lang, text, path) {
   execFileSync('espeak-ng', ['-v', lang, '-s', '145', '-w', path, text], { stdio: 'ignore' });
@@ -157,9 +177,20 @@ async function asrDb(p = page, owner = 'guest') {
     const name = 'GlottoFlux.asr.' + (owner || 'guest');
     const dbs = indexedDB.databases ? await indexedDB.databases() : [];
     if (!dbs.some((d) => d.name === name)) return { exists: false, tasks: [], transcripts: [], databaseNames: dbs.map((d) => d.name).filter(Boolean) };
-    const db = await new Promise((ok, bad) => { const r = indexedDB.open(name, 1); r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error); });
-    const all = (s) => new Promise((ok) => { if (!db.objectStoreNames.contains(s)) return ok([]); const r = db.transaction(s).objectStore(s).getAll(); r.onsuccess = () => ok(r.result); });
-    const tasks = await all('tasks'); const transcripts = await all('transcripts'); db.close();
+    const db = await new Promise((ok, bad) => { const r = indexedDB.open(name); r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error); });
+    const all = (s) => new Promise((ok) => { if (!db.objectStoreNames.contains(s)) return ok([]); const r = db.transaction(s).objectStore(s).getAll(); r.onsuccess = () => ok(r.result); r.onerror = () => ok([]); });
+    const metas = await all('taskSummaries'); const chunkRows = await all('taskChunks');
+    const tasks = metas.map((rec) => ({ ...rec.task, chunks: chunkRows.filter((r) => r.taskId === rec.task.id).map((r) => r.chunk).sort((a, b) => (a.index ?? 0) - (b.index ?? 0)) }));
+    const tmetas = await all('transcriptMetas'); const segRows = await all('transcriptSegments'); const origRows = await all('transcriptOriginal'); const undoRows = await all('transcriptUndo');
+    const cmp = (a, b) => { const av = [a.chapterOrder ?? -1, a.rangeOccurrence ?? -1, a.chunkOrder ?? -1, a.segmentOrder ?? -1]; const bv = [b.chapterOrder ?? -1, b.rangeOccurrence ?? -1, b.chunkOrder ?? -1, b.segmentOrder ?? -1]; for (let i = 0; i < 4; i++) if (av[i] !== bv[i]) return av[i] - bv[i]; return 0; };
+    const transcripts = tmetas.map((rec) => {
+      const docId = rec.meta.id;
+      const segs = segRows.filter((w) => w.docId === docId).sort((a, b) => cmp(a.segment, b.segment) || a.index - b.index).map((w) => w.segment);
+      const origs = origRows.filter((w) => w.docId === docId).sort((a, b) => cmp(a.segment, b.segment) || a.index - b.index).map((w) => w.segment);
+      const undos = undoRows.filter((w) => w.docId === docId).sort((a, b) => a.seq - b.seq).map((w) => w.entry);
+      return { ...rec.meta, segments: segs, originalSegments: origs, undoStack: undos };
+    });
+    db.close();
     return { exists: true, tasks, transcripts, databaseNames: dbs.map((d) => d.name).filter(Boolean) };
   }, owner);
 }
@@ -177,6 +208,7 @@ async function waitAsr(p, bookId, pred, timeout = 90000, owner = 'guest') {
     const tasks = d.tasks.filter((t) => t.bookId === bookId).sort((a, b) => b.updatedAt - a.updatedAt);
     last = { state: d, task: tasks[0] };
     if (tasks[0] && pred(tasks[0], d)) return last;
+    guardCheckpoint('waitAsr', false);
     await delay(250);
   }
   throw Error('ASR_WAIT_TIMEOUT state=' + last?.task?.state + ' err=' + last?.task?.errorCode + ' uiErr=' + JSON.stringify(await p.locator('.awError').allInnerTexts().catch(() => [])));
@@ -190,6 +222,8 @@ async function selectAsrService(p = page) {
   await delay(200);
 }
 try {
+  independentGuard = await startIndependentGuardMonitor({ intervalMs: 500 });
+  guardCheckpoint('start');
   for (let i = 0; i < 100; i++) { try { if ((await fetch(url)).ok) break; } catch {} await delay(100); }
   await launch();
   await page.goto(url + '/?book=F-B'); await page.locator('[aria-label="Account"]').waitFor({ timeout: 15000 }); await ready();
@@ -485,17 +519,25 @@ try {
   assert(!sqliteBytes.includes(marker) && !sqliteBytes.includes('PRIV_ASR_TITLE_9c1f'), 'private marker in server SQLite');
   pass('Privacy: server SQLite contains no private audio filename/title/transcript markers', `bytes=${sqliteBytes.length}`);
 
+  await sleepMs(800);
+  guardCheckpoint('final', true);
+  const guardOutcome = evaluatePerfGuard(guardChecks);
+  report.resourceGuard.violations = guardOutcome.violations; report.exitCode = guardOutcome.exitCode;
+  if (guardOutcome.exitCode !== 0) throw new GuardStopError(guardOutcome.violations[0].violation, guardOutcome.violations[0].phase);
   report.status = 'PASS';
   await writeFile(resolve(out, 'results.json'), JSON.stringify(report, null, 2));
   console.log('ASR ACCEPT PASS', JSON.stringify({ checks: report.checks.length, measurements: report.measurements }));
 } catch (e) {
-  report.status = 'FAILED'; report.error = String(e?.stack ?? e).slice(0, 2500);
-  console.error('ASR ACCEPT FAILED', e);
-  process.exitCode = 1;
+  const guardStop = e instanceof GuardStopError;
+  report.status = guardStop ? 'guard_stopped' : 'FAILED'; report.exitCode = guardStop ? 2 : 1; report.error = String(e?.stack ?? e).slice(0, 2500);
+  if (guardStop) { report.resourceGuard.violations = evaluatePerfGuard(guardChecks).violations; report.resourceGuard.failure = guardFailureReport(e.phase, e.violation); }
+  console.error('ASR ACCEPT', report.status, e);
+  process.exitCode = report.exitCode;
   await writeFile(resolve(out, 'results.json'), JSON.stringify(report, null, 2)).catch(() => {});
   console.error('last task', JSON.stringify(await asrDb(page).then((d) => d.tasks.slice(-1)).catch(() => null))?.slice(0, 1000));
   console.error('ui errors', await page?.locator('.awError').allInnerTexts().catch(() => []));
 } finally {
+  await independentGuard?.stop().catch(() => {});
   try { helper.kill('SIGTERM'); } catch {}
   try { apiProc.kill(); } catch {}
   await context?.close().catch(() => {});

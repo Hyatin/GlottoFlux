@@ -1,0 +1,300 @@
+{
+  "startedAt": "2027-01-01T15:05:55.332Z",
+  "exitCode": 0,
+  "browser": "156.0.8078.159",
+  "mockCalls": [
+    {
+      "callIndex": 1,
+      "durationMs": 1000,
+      "requestedRange": {
+        "startMs": 0,
+        "endMs": 1000
+      },
+      "rangeMs": 1000,
+      "language": "en"
+    },
+    {
+      "callIndex": 2,
+      "durationMs": 1200,
+      "requestedRange": {
+        "startMs": 0,
+        "endMs": 1200
+      },
+      "rangeMs": 1200,
+      "language": "en"
+    },
+    {
+      "callIndex": 3,
+      "durationMs": 1400,
+      "requestedRange": {
+        "startMs": 0,
+        "endMs": 1400
+      },
+      "rangeMs": 1400,
+      "language": "en"
+    },
+    {
+      "callIndex": 4,
+      "durationMs": 1600,
+      "requestedRange": {
+        "startMs": 0,
+        "endMs": 1600
+      },
+      "rangeMs": 1600,
+      "language": "en"
+    },
+    {
+      "callIndex": 5,
+      "durationMs": 1800,
+      "requestedRange": {
+        "startMs": 0,
+        "endMs": 1800
+      },
+      "rangeMs": 1800,
+      "language": "en"
+    },
+    {
+      "callIndex": 6,
+      "durationMs": 2000,
+      "requestedRange": {
+        "startMs": 0,
+        "endMs": 2000
+      },
+      "rangeMs": 2000,
+      "language": "en"
+    },
+    {
+      "callIndex": 7,
+      "durationMs": 2200,
+      "requestedRange": {
+        "startMs": 0,
+        "endMs": 2200
+      },
+      "rangeMs": 2200,
+      "language": "en"
+    },
+    {
+      "callIndex": 8,
+      "durationMs": 2400,
+      "requestedRange": {
+        "startMs": 0,
+        "endMs": 2400
+      },
+      "rangeMs": 2400,
+      "language": "en"
+    },
+    {
+      "callIndex": 9,
+      "durationMs": 2600,
+      "requestedRange": {
+        "startMs": 0,
+        "endMs": 2600
+      },
+      "rangeMs": 2600,
+      "language": "en"
+    },
+    {
+      "callIndex": 10,
+      "durationMs": 2800,
+      "requestedRange": {
+        "startMs": 0,
+        "endMs": 2800
+      },
+      "rangeMs": 2800,
+      "language": "en"
+    },
+    {
+      "callIndex": 11,
+      "durationMs": 3000,
+      "requestedRange": {
+        "startMs": 0,
+        "endMs": 3000
+      },
+      "rangeMs": 3000,
+      "language": "en"
+    },
+    {
+      "callIndex": 12,
+      "durationMs": 3200,
+      "requestedRange": {
+        "startMs": 0,
+        "endMs": 3200
+      },
+      "rangeMs": 3200,
+      "language": "en"
+    },
+    {
+      "callIndex": 13,
+      "durationMs": 10000,
+      "requestedRange": {
+        "startMs": 0,
+        "endMs": 10000
+      },
+      "rangeMs": 10000,
+      "language": "zh-Hans"
+    },
+    {
+      "callIndex": 14,
+      "durationMs": 1500,
+      "requestedRange": {
+        "startMs": 3000,
+        "endMs": 4500
+      },
+      "rangeMs": 1500,
+      "language": "zh-Hans"
+    },
+    {
+      "callIndex": 15,
+      "durationMs": 5000,
+      "requestedRange": {
+        "startMs": 0,
+        "endMs": 5000
+      },
+      "rangeMs": 5000,
+      "language": "zh-Hans"
+    },
+    {
+      "callIndex": 16,
+      "durationMs": 12000,
+      "requestedRange": {
+        "startMs": 0,
+        "endMs": 12000
+      },
+      "rangeMs": 12000,
+      "language": "zh-Hans"
+    },
+    {
+      "callIndex": 17,
+      "durationMs": 12000,
+      "requestedRange": {
+        "startMs": 0,
+        "endMs": 12000
+      },
+      "rangeMs": 12000,
+      "language": "zh-Hans"
+    },
+    {
+      "callIndex": 18,
+      "durationMs": 12000,
+      "requestedRange": {
+        "startMs": 0,
+        "endMs": 12000
+      },
+      "rangeMs": 12000,
+      "language": "zh-Hans"
+    }
+  ],
+  "checks": [
+    {
+      "name": "R01 real Chromium: 12 random-ID audio sources transcript order exactly matches book chapter order",
+      "status": "PASS",
+      "detail": "chapters=12 distinctIds=12 lexicalMatch=false order=第1章正文,第2章正文,第3章正文,第4章正文..."
+    },
+    {
+      "name": "R03 real Chromium: manual partial selected range [3000,4500] blocks destructive replacement, preserves full old segments and shows candidate/expanded range hint",
+      "status": "PASS",
+      "detail": "err=所选范围与已有片段部分重叠，已保留完整旧片段并阻止破坏性替换；请扩大到覆盖完整旧片段的范围重新识别并确认 (0–5000ms) oldSegments=第一段完整原文|第二段原文 mockDelta=1"
+    },
+    {
+      "name": "R03 real Chromium: expanded aligned range [0,5000] applies candidate, preserves out-of-scope [5000,10000] and original ASR snapshot",
+      "status": "PASS",
+      "detail": "texts=扩范围确认候选-15|第二段原文 originals=第一段完整原文|第二段原文"
+    },
+    {
+      "name": "R04 real Chromium: explicit re-recognition same model/service/range makes new isolated-mock provider calls; compare/discard/apply/old-version retained",
+      "status": "PASS",
+      "detail": "initial=主动重新识别前原文 final=主动重新识别新结果-18 calls=15->17->18 originals=1"
+    }
+  ],
+  "measurements": {
+    "r01": {
+      "chapterCount": 12,
+      "orderedAssetIds": [
+        "aud-ab261725-c085-4e72-a136-96f31d98b680",
+        "aud-6ce374bd-fa8c-4186-9bd4-8445a68b68f2",
+        "aud-3849431e-24e4-467b-8323-bf71a7839205",
+        "aud-0f75fc93-cb5a-4a75-b76e-f0bb70d168d2",
+        "aud-05b7dde8-e41c-4a6b-be76-ff6236954b83",
+        "aud-bbad5f52-25ee-4818-9b0c-38a7543735d8",
+        "aud-5711a318-4a7d-4d4e-9e99-5bc6212a4e94",
+        "aud-dcd17f5c-c534-4769-a737-a9016b62719c",
+        "aud-3abffa26-a4ce-4d6d-a15b-b4638f8a5848",
+        "aud-5a2a8e90-758a-40ad-a6da-91774a6498f7",
+        "aud-de3bba84-1acc-41f2-8d14-95fb34e56ce9",
+        "aud-f2151f33-0d39-4646-9fb5-1c675fa969c0"
+      ],
+      "distinctIds": 12,
+      "lexicalOrderMatches": false,
+      "assetCount": 12,
+      "transcriptTexts": [
+        "第1章正文",
+        "第2章正文",
+        "第3章正文",
+        "第4章正文",
+        "第5章正文",
+        "第6章正文",
+        "第7章正文",
+        "第8章正文",
+        "第9章正文",
+        "第10章正文",
+        "第11章正文",
+        "第12章正文"
+      ],
+      "mockCalls": 12
+    },
+    "r03": {
+      "partialBlockedError": "所选范围与已有片段部分重叠，已保留完整旧片段并阻止破坏性替换；请扩大到覆盖完整旧片段的范围重新识别并确认 (0–5000ms)",
+      "finalTexts": [
+        "扩范围确认候选-15",
+        "第二段原文"
+      ],
+      "originalTexts": [
+        "第一段完整原文",
+        "第二段原文"
+      ]
+    },
+    "r04": {
+      "initialText": "主动重新识别前原文",
+      "candidatePreview": "重新识别候选（尚未替换）\n\n候选段：1 · 将保留的已确认/人工片段：0 · 可替换未确认片段：1 · 部分重叠需扩大范围：0 · 候选超出范围：0\n\n0:00–0:11 主动重新识别新结果-17\n替换范围内未确认片段（保留已确认/人工）\n保留原有转写",
+      "finalText": "主动重新识别新结果-18",
+      "mockCallCount": 18,
+      "reRecognizeCalls": [
+        1,
+        1
+      ]
+    }
+  },
+  "status": "PASS",
+  "resourceGuard": {
+    "limits": {
+      "memAvailableMinMb": 1024,
+      "tempMaxC": 75,
+      "diskFreeMinBytes": 5368709120,
+      "swapActivityMaxPagesPerWindow": 512,
+      "swapActivityWindowMs": 2000
+    },
+    "checks": [
+      {
+        "label": "start",
+        "violation": null,
+        "memAvailableMb": 2765.1,
+        "tempC": 53.45,
+        "diskFreeMb": 139112,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityWindowMs": 487,
+        "pageSizeBytes": 16384
+      },
+      {
+        "label": "final",
+        "violation": null,
+        "memAvailableMb": 2503.5,
+        "tempC": 52.35,
+        "diskFreeMb": 139110,
+        "swapActivityPagesPer2s": 8.39,
+        "swapActivityWindowMs": 12157,
+        "pageSizeBytes": 16384
+      }
+    ],
+    "violations": []
+  }
+}

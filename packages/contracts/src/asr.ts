@@ -52,6 +52,13 @@ export type AsrMediaRange = Readonly<{
   assetVersion?: string;
   startMs: number;
   endMs: number;
+  /** Optional stable logical location so repeated media references stay distinct. */
+  bookId?: Id;
+  structureRevision?: number;
+  chapterId?: Id;
+  chapterOrder?: number;
+  rangeId?: Id;
+  rangeOccurrence?: number;
 }>;
 
 export type AsrSelection =
@@ -72,6 +79,9 @@ export type AsrChunkPolicy = Readonly<{
 }>;
 
 export type AsrChunkState = 'pending' | 'processing' | 'done' | 'failed' | 'cancelled';
+
+/** Explicit execution intent: forced/compare re-recognition never reuses prior results. */
+export type AsrTaskIntent = 'resume' | 'missing_only' | 'retry_failed' | 'reuse_existing' | 'force_rerecognize' | 'compare_candidate';
 
 export type AsrTimedSegment = Readonly<{
   startMs: number;
@@ -101,6 +111,16 @@ export type AsrChunk = Readonly<{
   index: number;
   assetId: Id;
   assetVersion?: string;
+  /** Stable logical book location for reading order (never derived from assetId lexical order). */
+  bookId?: Id;
+  structureRevision?: number;
+  chapterId?: Id;
+  chapterOrder?: number;
+  rangeId?: Id;
+  rangeOccurrence?: number;
+  chunkOrder?: number;
+  /** Execution claim token; only the owning execution may commit this chunk result. */
+  executionId?: Id;
   /** Input window in original asset media milliseconds [mediaStartMs, mediaEndMs). */
   mediaStartMs: number;
   mediaEndMs: number;
@@ -181,6 +201,12 @@ export type AsrTask = Readonly<{
   /** Distinguishes first transcription from re-recognition candidate workflows. */
   purpose?: 'transcribe' | 'rerecognize';
   targetTranscriptId?: Id;
+  /** Execution intent (resume/missing_only/retry_failed/reuse_existing/force_rerecognize/compare_candidate). */
+  intent?: AsrTaskIntent;
+  /** Unique operation identity for forced re-recognition / execution dedupe. */
+  operationId?: Id;
+  /** Book structure revision when the task was planned. */
+  structureRevision?: number;
 }>;
 
 export type TranscriptSourceKind = 'asr' | 'subtitle_import' | 'manual_input' | 'asr_revision' | 'user_correction';
@@ -192,6 +218,15 @@ export type AsrMediaAnchor = Readonly<{
   assetVersion?: string;
   startMs: number;
   endMs: number;
+  /** Stable logical book location carried for reading order / multi-anchor ordering. */
+  bookId?: Id;
+  structureRevision?: number;
+  chapterId?: Id;
+  chapterOrder?: number;
+  rangeId?: Id;
+  rangeOccurrence?: number;
+  chunkOrder?: number;
+  segmentOrder?: number;
   /** Chunk ids that contributed to this anchor (more than one when split/shared across chunks). */
   chunkIds?: readonly Id[];
 }>;
@@ -224,12 +259,29 @@ export type TranscriptSegment = Readonly<{
   userConfirmed: boolean;
   manualEdit: boolean;
   needsReview?: boolean;
+  /** Stable logical book location for reading order (assetId is resource identity only). */
+  bookId?: Id;
+  structureRevision?: number;
+  chapterId?: Id;
+  chapterOrder?: number;
+  rangeId?: Id;
+  rangeOccurrence?: number;
+  chunkOrder?: number;
+  segmentOrder?: number;
 }>;
 
+/**
+ * Compact human-edit undo entry. `before`/`afterIds` describe the slice replaced at `index`;
+ * legacy full snapshots (`segments`) remain readable for migration only. Automatic ASR append
+ * never writes undo entries.
+ */
 export type TranscriptUndoEntry = Readonly<{
   label: string;
   at: number;
-  segments: readonly TranscriptSegment[];
+  index?: number;
+  before?: readonly TranscriptSegment[];
+  afterIds?: readonly Id[];
+  segments?: readonly TranscriptSegment[];
 }>;
 
 export type TranscriptDocument = Readonly<{

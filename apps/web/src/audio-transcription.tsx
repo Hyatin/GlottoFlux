@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
+  AsrChunk,
   AsrMediaRange,
   AsrSelection,
   AsrTask,
@@ -35,7 +36,11 @@ import {
 } from '@glottoflux/application';
 import type { AudioAsset, StoredAudioChapter } from './audio-store.ts';
 import { loadServiceCenter } from './service-store.ts';
-import { deleteAsrTask, getAsrTask, listAsrTasks, listTranscripts, saveAsrTask, saveTranscript } from './asr-store.ts';
+import {
+  deleteAsrTask, getAsrTask, getTranscript, listAsrTaskSummaries, listReusableAsrChunks,
+  listTranscriptMetas, repairTranscriptsForTask, saveAsrTask, saveTranscript,
+  type AsrTaskSummary,
+} from './asr-store.ts';
 import { bindingForProfile, buildCandidateTranscript, runAsrTaskLoop } from './asr-runner.ts';
 
 type T = (zh: string, en: string) => string;
@@ -45,6 +50,7 @@ export type AudioTranscriptionPanelProps = Readonly<{
   owner: string;
   bookId: string;
   bookTitle: string;
+  structureRevision?: number;
   chapters: readonly StoredAudioChapter[];
   assets: readonly AudioAsset[];
   currentChapterIndex: number;
@@ -83,7 +89,7 @@ function msText(ms: number): string {
 }
 
 export function AudioTranscriptionPanel(props: AudioTranscriptionPanelProps) {
-  const { t, owner, bookId, chapters, assets, currentChapterIndex, currentRangeIndex, onPlayRange, onPauseRange } = props;
+  const { t, owner, bookId, structureRevision, chapters, assets, currentChapterIndex, currentRangeIndex, onPlayRange, onPauseRange } = props;
   void props.bookTitle;
   const [serviceState, setServiceState] = useState<ServiceCenterState>();
   const [selectedServiceId, setSelectedServiceId] = useState('');
@@ -99,7 +105,8 @@ export function AudioTranscriptionPanel(props: AudioTranscriptionPanelProps) {
   const [consent, setConsent] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [purpose, setPurpose] = useState<'transcribe' | 'rerecognize'>('transcribe');
-  const [tasks, setTasks] = useState<AsrTask[]>([]);
+  const [tasks, setTasks] = useState<AsrTaskSummary[]>([]);
+  const [reusableChunks, setReusableChunks] = useState<AsrChunk[]>([]);
   const [currentTask, setCurrentTask] = useState<AsrTask>();
   const [transcript, setTranscript] = useState<TranscriptDocument>();
   const [candidate, setCandidate] = useState<TranscriptDocument>();
@@ -134,13 +141,21 @@ export function AudioTranscriptionPanel(props: AudioTranscriptionPanelProps) {
   useEffect(() => {
     let alive = true;
     void (async () => {
-      const [st, taskList, docs] = await Promise.all([loadServiceCenter(owner), listAsrTasks(owner), listTranscripts(owner, bookId)]);
+      const [st, summaryList, reusable] = await Promise.all([
+        loadServiceCenter(owner), listAsrTaskSummaries(owner, bookId), listReusableAsrChunks(owner, bookId),
+      ]);
+      // Local deterministic recovery after crash/partial commit: rebuild missing transcript from saved chunk results.
+      for (const summary of summaryList) if (summary.doneChunks > 0) await repairTranscriptsForTask(owner, summary.id);
+      const metas = await listTranscriptMetas(owner, bookId);
+      const doc = metas.length ? await getTranscript(owner, metas[0]!.id) : undefined;
+      const pickedSummary = summaryList.find((x) => !['complete', 'cancelled'].includes(x.state)) ?? summaryList[0];
+      const pickedTask = pickedSummary ? await getAsrTask(owner, pickedSummary.id) : undefined;
       if (!alive) return;
       setServiceState(st);
-      const bookTasks = taskList.filter((x) => x.bookId === bookId);
-      setTasks(bookTasks);
-      setTranscript(docs[0]);
-      setCurrentTask(bookTasks.find((x) => !['complete', 'cancelled'].includes(x.state)) ?? bookTasks[0]);
+      setTasks(summaryList);
+      setReusableChunks(reusable);
+      setTranscript(doc);
+      setCurrentTask(pickedTask);
       const asrList = st.services.filter((s) => s.enabled !== false && s.capabilities.includes('asr'));
       if (!selectedServiceId || !asrList.some((s) => s.id === selectedServiceId)) {
         const def = st.defaults.find((d) => d.capability === 'asr');
@@ -194,31 +209,59 @@ export function AudioTranscriptionPanel(props: AudioTranscriptionPanelProps) {
   const estimatedPlan = useMemo(() => {
     if (!selectedBinding) return undefined;
     const res = planAsrChunks({
-      chapters: chaptersSource, selection, service: selectedBinding,
+      chapters: chaptersSource, selection, service: selectedBinding, bookId,
+      ...(structureRevision !== undefined ? { structureRevision } : {}),
       ...(language !== 'auto' ? { language } : {}),
       policy: { maxChunkMs: Math.round(maxChunkSec * 1000), overlapMs: Math.round(overlapSec * 1000) },
-      coveredRanges, priorChunks: tasks.flatMap((x) => x.chunks), failedChunks: currentTask?.chunks ?? [],
+      intent: purpose === 'rerecognize' ? 'compare_candidate' : 'reuse_existing',
+      coveredRanges, priorChunks: reusableChunks, failedChunks: currentTask?.chunks ?? [],
     });
     return res.ok ? { chunks: res.value.length, audioMs: res.value.reduce((n, c) => n + (c.coreEndMs - c.coreStartMs), 0), keys: res.value.map((c) => c.reuseKey) } : { error: res.error.code, chunks: 0, audioMs: 0, keys: [] as string[] };
-  }, [selectedBinding, chaptersSource, selection, language, maxChunkSec, overlapSec, coveredRanges, tasks, currentTask]);
+  }, [selectedBinding, chaptersSource, selection, language, maxChunkSec, overlapSec, coveredRanges, reusableChunks, currentTask, purpose, bookId, structureRevision]);
   const cacheHits = useMemo(() => {
-    if (!estimatedPlan) return 0;
-    const priorKeys = new Set(tasks.flatMap((x) => x.chunks).filter((c) => c.state === 'done' && c.result).map((c) => c.reuseKey));
+    if (!estimatedPlan || purpose === 'rerecognize') return 0;
+    const priorKeys = new Set(reusableChunks.filter((c) => c.state === 'done' && c.result).map((c) => c.reuseKey));
     return estimatedPlan.keys.filter((k) => priorKeys.has(k)).length;
-  }, [estimatedPlan, tasks]);
+  }, [estimatedPlan, reusableChunks, purpose]);
   const costEstimate = useMemo(() => {
     if (!selectedBinding || !estimatedPlan) return undefined;
-    return estimateAsrTaskCost(selectedBinding, { audioMs: estimatedPlan.audioMs, requestCount: Math.max(0, estimatedPlan.chunks - cacheHits) });
-  }, [selectedBinding, estimatedPlan, cacheHits]);
+    const calls = purpose === 'rerecognize' ? estimatedPlan.chunks : Math.max(0, estimatedPlan.chunks - cacheHits);
+    return estimateAsrTaskCost(selectedBinding, { audioMs: estimatedPlan.audioMs, requestCount: calls });
+  }, [selectedBinding, estimatedPlan, cacheHits, purpose]);
 
+  function summaryOfTask(task: AsrTask): AsrTaskSummary {
+    let pending = 0, processing = 0, done = 0, failed = 0, cancelled = 0, cached = 0;
+    for (const c of task.chunks) {
+      if (c.state === 'done') { done++; if (c.attempts === 0) cached++; }
+      else if (c.state === 'failed') failed++;
+      else if (c.state === 'cancelled') cancelled++;
+      else if (c.state === 'processing') processing++;
+      else pending++;
+    }
+    const { chunks: _c, ...rest } = task; void _c;
+    return { ...rest, chunkCount: task.chunks.length, pendingChunks: pending, processingChunks: processing, doneChunks: done, failedChunks: failed, cancelledChunks: cancelled, cachedChunks: cached };
+  }
   async function persistTask(task: AsrTask) {
     await saveAsrTask(owner, task);
     if (!mountedRef.current) return;
     setCurrentTask(task);
-    setTasks((old) => [task, ...old.filter((x) => x.id !== task.id)]);
+    const summary = summaryOfTask(task);
+    setTasks((old) => [summary, ...old.filter((x) => x.id !== task.id)]);
   }
   async function persistTranscript(doc: TranscriptDocument) {
-    await saveTranscript(owner, doc);
+    try {
+      await saveTranscript(owner, doc);
+    } catch (e) {
+      if (String(e instanceof Error ? e.message : e) === 'TRANSCRIPT_CONFLICT') {
+        const fresh = transcript ? await getTranscript(owner, transcript.id) : undefined;
+        if (mountedRef.current) {
+          if (fresh) setTranscript(fresh);
+          setError(t('转写已被其他标签页或识别任务更新，已重新载入，请确认后重试', 'Transcript was updated by another tab or task; reloaded. Please review and retry'));
+        }
+        return;
+      }
+      throw e;
+    }
     if (mountedRef.current) setTranscript(doc);
   }
   function mapError(code: string): string {
@@ -230,7 +273,17 @@ export function AudioTranscriptionPanel(props: AudioTranscriptionPanelProps) {
       INVALID_CHUNK_POLICY: ['分块策略参数无效', 'Invalid chunk policy'],
       INVALID_AUDIO_RANGE: ['音频范围无效', 'Invalid audio range'],
       MISSING_AUDIO: ['原始音频文件缺失，无法读取该范围', 'Original audio missing for this range'],
-      AUDIO_DECODE_LIMIT: ['长压缩音频超过有界直接解码上限，请使用 WAV 原声或更短范围', 'Long compressed audio exceeds bounded decode limit; use WAV original or shorter range'],
+      AUDIO_DECODE_LIMIT: ['该压缩格式超过有界直接解码上限（MP3 已支持分帧提取；其他格式请使用 WAV 原声或更短范围）', 'Compressed format exceeds bounded decode limit (MP3 uses frame slicing; use WAV or shorter range for others)'],
+      MP3_DECODE_FAILED: ['MP3 分帧解码失败，文件可能损坏或编码不受支持', 'MP3 frame-slice decoding failed; file may be corrupt or unsupported'],
+      CORRUPT_MP3: ['MP3 文件损坏或不包含有效帧', 'MP3 is corrupt or has no valid frames'],
+      MP3_INCONSISTENT_SAMPLE_RATE: ['MP3 帧采样率不一致，无法安全定位范围', 'MP3 frame sample rate changes; cannot safely locate range'],
+      MP3_TOO_MANY_FRAMES: ['MP3 帧数量超过有界索引上限', 'MP3 frame count exceeds bounded index limit'],
+      BROWSER_AUDIO_DECODE_UNAVAILABLE: ['当前浏览器缺少有界音频解码能力', 'Browser lacks bounded audio decode capability'],
+      SCOPE_PARTIAL_OVERLAP_CONFIRM_REQUIRED: ['所选范围与已有片段部分重叠，已保留完整旧片段并阻止破坏性替换；请扩大到覆盖完整旧片段的范围重新识别并确认', 'Selected range partially overlaps an existing segment; full old segment preserved and destructive replacement blocked. Expand range to cover full segment and confirm'],
+      CANDIDATE_OUT_OF_SCOPE: ['候选片段超出选定范围，已拒绝应用', 'Candidate segment extends outside selected scope; application rejected'],
+      SCOPE_CONSERVATION_VIOLATION: ['替换会破坏选定范围外内容，已中止', 'Replacement would alter content outside selected scope; aborted'],
+      CANCELLED: ['任务已取消', 'Cancelled'],
+      TRANSCRIPT_CONFLICT: ['转写版本冲突，请重新载入', 'Transcript revision conflict; reload required'],
       AUDIO_CHUNK_TOO_LARGE: ['音频分块过大', 'Audio chunk too large'],
       UNSUPPORTED_AUDIO_FORMAT: ['当前音频格式不支持有界切片解码', 'Unsupported format for bounded slice decode'],
       LOCAL_ONLY_BLOCKED: ['完全本地模式已阻止外部服务', 'Local-only mode blocks external services'],
@@ -259,15 +312,18 @@ export function AudioTranscriptionPanel(props: AudioTranscriptionPanelProps) {
         explicitConsent: isRemote ? consent : true,
         signal: controller.signal,
         shouldStop: () => stopRef.current,
-        onTask: (updated) => { if (mountedRef.current) { setCurrentTask(updated); setTasks((old) => [updated, ...old.filter((x) => x.id !== updated.id)]); } },
+        onTask: (updated) => { if (mountedRef.current) { setCurrentTask(updated); const summary = summaryOfTask(updated); setTasks((old) => [summary, ...old.filter((x) => x.id !== updated.id)]); } },
         onTranscript: (doc) => { if (mountedRef.current) setTranscript(doc); },
       });
       if (final && mountedRef.current) {
-        setCurrentTask(final);
-        setTasks((old) => [final, ...old.filter((x) => x.id !== final.id)]);
-        if (final.purpose === 'rerecognize' && final.state === 'complete') {
-          setCandidate(buildCandidateTranscript(final, Date.now()));
-          setCandidateTask(final);
+        const fresh = (await getAsrTask(owner, final.id)) ?? final;
+        setCurrentTask(fresh);
+        const summary = summaryOfTask(fresh);
+        setTasks((old) => [summary, ...old.filter((x) => x.id !== fresh.id)]);
+        setReusableChunks(await listReusableAsrChunks(owner, bookId));
+        if (fresh.purpose === 'rerecognize' && fresh.state === 'complete') {
+          setCandidate(buildCandidateTranscript(fresh, Date.now()));
+          setCandidateTask(fresh);
         }
       }
     } catch (e) {
@@ -287,10 +343,12 @@ export function AudioTranscriptionPanel(props: AudioTranscriptionPanelProps) {
     const now = Date.now();
     const created = createAsrTask({
       id: 'asr-task-' + crypto.randomUUID(), bookId, selection, service: selectedBinding,
+      ...(structureRevision !== undefined ? { structureRevision } : {}),
       ...(language !== 'auto' ? { language } : {}),
       policy: { maxChunkMs: Math.round(maxChunkSec * 1000), overlapMs: Math.round(overlapSec * 1000) },
-      chapters: chaptersSource, coveredRanges, priorChunks: tasks.flatMap((x) => x.chunks), failedChunks: currentTask?.chunks ?? [],
+      chapters: chaptersSource, coveredRanges, priorChunks: reusableChunks, failedChunks: currentTask?.chunks ?? [],
       purpose: wantPurpose,
+      intent: wantPurpose === 'rerecognize' ? 'compare_candidate' : 'reuse_existing',
       ...(wantPurpose === 'rerecognize' && transcript ? { targetTranscriptId: transcript.id } : {}),
       now,
     });
@@ -362,7 +420,8 @@ export function AudioTranscriptionPanel(props: AudioTranscriptionPanelProps) {
     if (!currentTask || running) return;
     await deleteAsrTask(owner, currentTask.id);
     const rest = tasks.filter((x) => x.id !== currentTask.id);
-    setTasks(rest); setCurrentTask(rest[0]);
+    setTasks(rest);
+    setCurrentTask(rest[0] ? await getAsrTask(owner, rest[0].id) : undefined);
   }
 
   async function editSegment(id: string) {
@@ -395,14 +454,32 @@ export function AudioTranscriptionPanel(props: AudioTranscriptionPanelProps) {
     const r = ch?.ranges[task.selection.rangeIndex];
     if (!ch || !r) return undefined;
     const asset = assets.find((a) => a.id === r.assetId);
-    return { assetId: r.assetId, ...(asset ? { assetVersion: asset.contentSha256 ?? asset.storageKey } : {}), startMs: Math.max(r.startMs, task.selection.startMs), endMs: Math.min(r.endMs, task.selection.endMs) };
+    const firstChunk = task.chunks[0];
+    const chapterOrder = firstChunk?.chapterOrder ?? ch.index;
+    const rangeOccurrence = firstChunk?.rangeOccurrence;
+    return {
+      assetId: r.assetId, ...(asset ? { assetVersion: asset.contentSha256 ?? asset.storageKey } : {}),
+      startMs: Math.max(r.startMs, task.selection.startMs), endMs: Math.min(r.endMs, task.selection.endMs),
+      bookId, ...(structureRevision !== undefined ? { structureRevision } : {}), chapterId: ch.id, chapterOrder, ...(r.id !== undefined ? { rangeId: r.id } : {}),
+      ...(rangeOccurrence !== undefined ? { rangeOccurrence } : {}),
+    };
   }
   async function applyCandidate() {
     if (!transcript || !candidate || !candidateTask) return;
     const scope = candidateScope(candidateTask);
     if (!scope) { setError(t('重新识别候选缺少范围身份', 'Re-recognition candidate has no scope identity')); return; }
     const applied = applyReRecognizedTranscript(transcript, candidate.segments, scope, 'replace_pending_unconfirmed', Date.now());
-    if (!applied.ok) { setError(mapError(applied.error.code)); return; }
+    if (!applied.ok) {
+      let msg = mapError(applied.error.code);
+      if (applied.error.code === 'SCOPE_PARTIAL_OVERLAP_CONFIRM_REQUIRED' && applied.error.detail) {
+        try {
+          const d = JSON.parse(applied.error.detail) as { suggestedRange?: { startMs: number; endMs: number } };
+          if (d.suggestedRange) msg += ` (${d.suggestedRange.startMs}–${d.suggestedRange.endMs}ms)`;
+        } catch { /* ignore detail parse */ }
+      }
+      setError(msg);
+      return;
+    }
     await persistTranscript(applied.value);
     setCandidate(undefined); setCandidateTask(undefined);
     setStatusNote(t('已替换选中范围内未确认片段；已确认/人工修订/原始字幕保持不变', 'Replaced unconfirmed segments inside selected range; confirmed/manual/subtitle-original segments preserved'));
@@ -536,6 +613,7 @@ export function AudioTranscriptionPanel(props: AudioTranscriptionPanelProps) {
         </label>
       </div>
       <p className="awNote awTrFlow" aria-label="ASR data flow and estimate">{flowText}</p>
+      {selectedProfile?.providerId === 'glottoflux-local-asr' && <p className="awNote" aria-label="Local ASR experimental notice">{t('实验性本地小模型服务（如 Whisper Tiny）：中文准确率可能明显不足，时间仅为推测；结果需人工校核，不作为平台默认算力。', 'Experimental local small-model service (e.g. Whisper Tiny): Chinese accuracy may be limited; timing is inferred and requires review; not default platform compute.')}</p>}
       {transcript && <p className="awNote">{t('当前转写：', 'Transcript: ')}{stats?.segments ?? 0} {t('段', 'segments')} · {t('已确认', 'confirmed')} {stats?.confirmed ?? 0} · {t('待复核', 'needs review')} {stats?.needsReview ?? 0} · {t('人工编辑', 'manual edits')} {stats?.manualEdits ?? 0} · {t('ASR推测时间', 'ASR inferred timing')} {stats?.asrTiming ?? 0} · {t('人工确认时间', 'manual timing')} {stats?.manualTiming ?? 0} · {t('字幕时间', 'subtitle timing')} {stats?.subtitleTiming ?? 0} · {t('多锚点', 'multi-anchor')} {stats?.multiAnchor ?? 0} · {t('重叠关系', 'overlaps')} {stats?.overlappingMedia ?? 0} · {t('本范围空白/背景音缺口', 'gaps in selected range')} {gaps.length}</p>}
       {error && <p className="awError" role="alert">{error}</p>}
       {statusNote && <p className="awNote" role="status">{statusNote}</p>}
@@ -553,6 +631,12 @@ export function AudioTranscriptionPanel(props: AudioTranscriptionPanelProps) {
             <input type="checkbox" aria-label="Re-recognize mode" checked={purpose === 'rerecognize'} onChange={(e) => setPurpose(e.target.checked ? 'rerecognize' : 'transcribe')} disabled={running} />
             {t('重新识别模式（需“选中范围”，新旧对比后由我决定是否替换）', 'Re-recognition mode (requires selected range; compare before replacing)')}
           </label>
+        )}
+        {purpose === 'rerecognize' && (
+          <p className="awNote" aria-label="ASR re-recognition intent notice">
+            {t('主动重新识别：将重新调用模型并强制不复用旧结果；选中范围：', 'Explicit re-recognition: will call the model again and force no reuse of prior results; selected range: ')}
+            {selection.kind === 'range' ? `${selection.startMs}–${selection.endMs}ms` : selectedRange ? `${selectedRange.startMs}–${selectedRange.endMs}ms` : '—'} · {t('已有结果复用：否', 'Prior result reuse: no')} · {t('旧内容：', 'Existing transcript: ')}{transcript ? `${transcript.segments.length} ${t('段', 'segments')}` : '—'} · {t('预计窗口：', 'Estimated windows: ')}{estimatedPlan && 'chunks' in estimatedPlan ? estimatedPlan.chunks : '—'} · {t('预计费用：', 'Estimated cost: ')}{costEstimate ? (costEstimate.known ? costEstimate.display : 'unknown') : '—'} · {t('受保护片段：', 'Protected segments: ')}{transcript?.segments.filter((s) => s.userConfirmed || s.manualEdit || s.reviewStatus === 'confirmed' || s.timingTrust === 'manual_confirmed' || s.source === 'subtitle_import').length ?? 0}
+          </p>
         )}
         {running && <button aria-label="Pause ASR task" onClick={() => void pauseCurrent()}>{t('暂停', 'Pause')}</button>}
         {running && <button aria-label="Cancel ASR task" onClick={() => void cancelCurrent()}>{t('取消', 'Cancel')}</button>}
@@ -606,7 +690,7 @@ export function AudioTranscriptionPanel(props: AudioTranscriptionPanelProps) {
         <div className="awTrCandidate" aria-label="ASR re-recognition candidate">
           <h4>{t('重新识别候选（尚未替换）', 'Re-recognition candidate (not applied yet)')}</h4>
           <p className="awNote">
-            {t('候选段：', 'Candidate segments: ')}{candidate.segments.length} · {t('将保留的已确认/人工片段：', 'Protected confirmed/manual segments: ')}{candidateCompare?.preservedSegmentIds.length ?? 0} · {t('可替换未确认片段：', 'Replaceable unconfirmed segments: ')}{candidateCompare?.replaceableSegmentIds.length ?? 0}
+            {t('候选段：', 'Candidate segments: ')}{candidate.segments.length} · {t('将保留的已确认/人工片段：', 'Protected confirmed/manual segments: ')}{candidateCompare?.preservedSegmentIds.length ?? 0} · {t('可替换未确认片段：', 'Replaceable unconfirmed segments: ')}{candidateCompare?.replaceableSegmentIds.length ?? 0} · {t('部分重叠需扩大范围：', 'Partial-overlap blocked: ')}{candidateCompare?.partialOverlapSegmentIds.length ?? 0} · {t('候选超出范围：', 'Out-of-scope candidates: ')}{candidateCompare?.candidateOutOfScopeIds.length ?? 0}
           </p>
           <ul className="awTrList">
             {candidate.segments.slice(0, 10).map((s) => (

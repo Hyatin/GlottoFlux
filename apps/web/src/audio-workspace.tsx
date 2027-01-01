@@ -1331,6 +1331,7 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
           owner={owner}
           bookId={playerBook.id}
           bookTitle={playerBook.title}
+          structureRevision={playerBook.structureRevision ?? 1}
           chapters={chapters}
           assets={assets}
           currentChapterIndex={chapterIndex}

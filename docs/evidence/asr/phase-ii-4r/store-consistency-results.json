@@ -1,0 +1,499 @@
+{
+  "startedAt": "2027-01-01T14:59:04.246Z",
+  "exitCode": 0,
+  "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+  "checks": [
+    {
+      "name": "R06/R07 legacy v1 tasks/transcripts DB migrates to normalized v2 storage without data loss",
+      "status": "PASS",
+      "detail": "{\"taskState\":\"complete\",\"chunkText\":\"历史识别正文\",\"segments\":[\"历史识别正文（已校订）\"],\"originals\":[\"历史识别正文\"],\"undo\":1}"
+    },
+    {
+      "name": "R06 atomic completion commits window result, task state and transcript in one IndexedDB transaction",
+      "status": "PASS",
+      "detail": "{\"taskState\":\"complete\",\"chunkState\":\"done\",\"chunkResult\":\"窗口0正文\",\"docSegments\":[\"窗口0正文\"],\"originals\":1,\"revision\":1,\"committed\":{\"id\":\"transcript-book-atomic\",\"revision\":1,\"segmentCount\":1,\"changed\":true}}"
+    },
+    {
+      "name": "R06 injected QuotaExceededError/AbortError rolls back task+transcript atomically; retry commits both",
+      "status": "PASS",
+      "detail": "{\"QuotaExceededError\":{\"blocked\":1,\"commitOk\":false,\"commitError\":\"ASR_STORE_ERROR\",\"chunkStateAfterFail\":\"processing\",\"taskStateAfterFail\":\"processing\",\"transcriptAfterFail\":null,\"retryOk\":true,\"chunkStateAfterRetry\":\"done\",\"taskStateAfterRetry\":\"complete\",\"transcriptAfterRetry\":[\"窗口0正文\"]},\"AbortError\":{\"blocked\":1,\"commitOk\":false,\"commitError\":\"ASR_STORE_ERROR\",\"chunkStateAfterFail\":\"processing\",\"taskStateAfterFail\":\"processing\",\"transcriptAfterFail\":null,\"retryOk\":true,\"chunkStateAfterRetry\":\"done\",\"taskStateAfterRetry\":\"complete\",\"transcriptAfterRetry\":[\"窗口0正文\"]}}"
+    },
+    {
+      "name": "R06 missing transcript is deterministically rebuilt from locally retained done chunk results (no model call, idempotent)",
+      "status": "PASS",
+      "detail": "{\"beforeCount\":2,\"missing\":null,\"repaired1\":{\"repairedChunks\":2,\"transcriptRevisions\":[1,2]},\"afterSegments\":[\"窗口0正文\",\"窗口1正文\"],\"afterOriginal\":2,\"repaired2\":{\"repairedChunks\":0,\"transcriptRevisions\":[]}}"
+    },
+    {
+      "name": "R06 concurrent claim CAS prevents duplicate execution; stale/late result after completion/cancel rejected",
+      "status": "PASS",
+      "detail": "{\"secondClaim\":\"CHUNK_NOT_PENDING\",\"wrongExecCommit\":\"STALE_EXECUTION\",\"goodCommit\":true,\"repeatCommit\":\"STALE_EXECUTION\",\"segmentsOnce\":1,\"lateAfterCancel\":\"STALE_EXECUTION\",\"cancelTaskState\":\"cancelled\",\"cancelChunkState\":\"cancelled\",\"cancelTranscript\":null}"
+    },
+    {
+      "name": "R06 manual edit + concurrent ASR append preserves protected edit; stale transcript CAS save rejected",
+      "status": "PASS",
+      "detail": "{\"c1Ok\":true,\"texts\":[\"人工修订保护正文\",\"窗口1正文\"],\"manualPreserved\":true,\"undoCount\":1,\"staleSaveError\":\"TRANSCRIPT_CONFLICT\",\"finalTexts\":[\"人工修订保护正文\",\"窗口1正文\"],\"revisions\":[1,2,3]}"
+    },
+    {
+      "name": "R06/R07 account owner partitions isolated; account delete erases only its ASR DB; task/transcript list APIs omit chunks/bodies",
+      "status": "PASS",
+      "detail": "{\"guestIds\":[\"manual-race\",\"cancel-race\",\"race\",\"repair\",\"fault-AbortError\",\"fault-QuotaExceededError\",\"atomic\",\"iso-guest\"],\"acctIds\":[\"iso-acct\"],\"guestHasChunksProp\":false,\"acctMetas\":1,\"acctMetaHasSegments\":false,\"guestDocSegs\":null,\"acctDocSegs\":1,\"afterDeleteAcct\":null,\"afterDeleteGuestSegs\":2}"
+    },
+    {
+      "name": "R06 real two-tab concurrent claim/commit: exactly one tab executes the window; duplicate claim rejected and both views observe atomic result",
+      "status": "PASS",
+      "detail": "{\"tabA\":{\"ok\":true,\"exec\":\"tab-A\"},\"tabB\":{\"ok\":false,\"code\":\"CHUNK_NOT_PENDING\"},\"winner\":\"tab-A\",\"bothViews\":{\"state\":\"complete\",\"chunk\":\"done\",\"segs\":1}}"
+    },
+    {
+      "name": "R06/R07 refresh and full Chromium restart recover persisted task/transcript/edit/undo state",
+      "status": "PASS",
+      "detail": "{\"afterReload\":{\"texts\":[\"人工修订保护正文\",\"窗口1正文\"],\"state\":\"complete\",\"undo\":1},\"afterRestart\":{\"texts\":[\"人工修订保护正文\",\"窗口1正文\"],\"state\":\"complete\",\"undo\":1,\"coldTranscriptMs\":247.6,\"coldTaskMs\":12.2}}"
+    },
+    {
+      "name": "R07 100-window actual IndexedDB update perf/storage measured",
+      "status": "PASS",
+      "detail": "p50=4.1ms p95=7.8ms early=5.21ms late=4.51ms logical={\"taskChunkCount\":100,\"taskSummaryBytes\":756,\"taskChunkBytes\":85997,\"transcriptMetaBytes\":314,\"transcriptSegmentCount\":100,\"transcriptSegmentBytes\":99975,\"transcriptOriginalCount\":100,\"transcriptOriginalBytes\":92836,\"transcriptUndoCount\":0,\"transcriptUndoBytes\":0} writeBytes/window=5183.9 physicalDelta=1893866B"
+    },
+    {
+      "name": "R07 1000-window actual IndexedDB update perf/storage measured",
+      "status": "PASS",
+      "detail": "p50=4.8ms p95=8.7ms early=5.122ms late=6.008ms logical={\"taskChunkCount\":1000,\"taskSummaryBytes\":762,\"taskChunkBytes\":886800,\"transcriptMetaBytes\":319,\"transcriptSegmentCount\":1000,\"transcriptSegmentBytes\":1026075,\"transcriptOriginalCount\":1000,\"transcriptOriginalBytes\":953236,\"transcriptUndoCount\":0,\"transcriptUndoBytes\":0} writeBytes/window=5303.5 physicalDelta=2203930B"
+    },
+    {
+      "name": "R07 20 human-edit undo history stays compact/bounded and auto ASR append uses zero undo entries",
+      "status": "PASS",
+      "detail": "{\"entries\":20,\"bytes\":20614,\"entryHasFullSnapshot\":false,\"afterHumanEditsSegmentCount\":1000,\"transcriptRevision\":1025}"
+    },
+    {
+      "name": "R07 cold/warm recovery from IndexedDB after full browser restart (1000 windows) measured",
+      "status": "PASS",
+      "detail": "{\"coldTranscriptMs\":317.8,\"coldTaskMs\":28.4,\"warmTranscriptMs\":66.1,\"warmTaskMs\":25.4,\"summariesMs\":205,\"segments\":1000,\"taskChunks\":1000,\"summaryChunkCount\":1000}"
+    }
+  ],
+  "faultInjection": {
+    "legacyMigration": {
+      "taskState": "complete",
+      "chunkText": "历史识别正文",
+      "segments": [
+        "历史识别正文（已校订）"
+      ],
+      "originals": [
+        "历史识别正文"
+      ],
+      "undo": 1
+    },
+    "atomic": {
+      "taskState": "complete",
+      "chunkState": "done",
+      "chunkResult": "窗口0正文",
+      "docSegments": [
+        "窗口0正文"
+      ],
+      "originals": 1,
+      "revision": 1,
+      "committed": {
+        "id": "transcript-book-atomic",
+        "revision": 1,
+        "segmentCount": 1,
+        "changed": true
+      }
+    },
+    "rollback": {
+      "QuotaExceededError": {
+        "blocked": 1,
+        "commitOk": false,
+        "commitError": "ASR_STORE_ERROR",
+        "chunkStateAfterFail": "processing",
+        "taskStateAfterFail": "processing",
+        "transcriptAfterFail": null,
+        "retryOk": true,
+        "chunkStateAfterRetry": "done",
+        "taskStateAfterRetry": "complete",
+        "transcriptAfterRetry": [
+          "窗口0正文"
+        ]
+      },
+      "AbortError": {
+        "blocked": 1,
+        "commitOk": false,
+        "commitError": "ASR_STORE_ERROR",
+        "chunkStateAfterFail": "processing",
+        "taskStateAfterFail": "processing",
+        "transcriptAfterFail": null,
+        "retryOk": true,
+        "chunkStateAfterRetry": "done",
+        "taskStateAfterRetry": "complete",
+        "transcriptAfterRetry": [
+          "窗口0正文"
+        ]
+      }
+    },
+    "repair": {
+      "beforeCount": 2,
+      "missing": null,
+      "repaired1": {
+        "repairedChunks": 2,
+        "transcriptRevisions": [
+          1,
+          2
+        ]
+      },
+      "afterSegments": [
+        "窗口0正文",
+        "窗口1正文"
+      ],
+      "afterOriginal": 2,
+      "repaired2": {
+        "repairedChunks": 0,
+        "transcriptRevisions": []
+      }
+    }
+  },
+  "concurrency": {
+    "secondClaim": "CHUNK_NOT_PENDING",
+    "wrongExecCommit": "STALE_EXECUTION",
+    "goodCommit": true,
+    "repeatCommit": "STALE_EXECUTION",
+    "segmentsOnce": 1,
+    "lateAfterCancel": "STALE_EXECUTION",
+    "cancelTaskState": "cancelled",
+    "cancelChunkState": "cancelled",
+    "cancelTranscript": null,
+    "manualAsr": {
+      "c1Ok": true,
+      "texts": [
+        "人工修订保护正文",
+        "窗口1正文"
+      ],
+      "manualPreserved": true,
+      "undoCount": 1,
+      "staleSaveError": "TRANSCRIPT_CONFLICT",
+      "finalTexts": [
+        "人工修订保护正文",
+        "窗口1正文"
+      ],
+      "revisions": [
+        1,
+        2,
+        3
+      ]
+    },
+    "twoTab": {
+      "tabA": {
+        "ok": true,
+        "exec": "tab-A"
+      },
+      "tabB": {
+        "ok": false,
+        "code": "CHUNK_NOT_PENDING"
+      },
+      "winner": "tab-A",
+      "bothViews": [
+        {
+          "state": "complete",
+          "chunk": "done",
+          "segs": 1
+        },
+        {
+          "state": "complete",
+          "chunk": "done",
+          "segs": 1
+        }
+      ]
+    }
+  },
+  "isolation": {
+    "guestIds": [
+      "manual-race",
+      "cancel-race",
+      "race",
+      "repair",
+      "fault-AbortError",
+      "fault-QuotaExceededError",
+      "atomic",
+      "iso-guest"
+    ],
+    "acctIds": [
+      "iso-acct"
+    ],
+    "guestHasChunksProp": false,
+    "acctMetas": 1,
+    "acctMetaHasSegments": false,
+    "guestDocSegs": null,
+    "acctDocSegs": 1,
+    "afterDeleteAcct": null,
+    "afterDeleteGuestSegs": 2
+  },
+  "persistence": {
+    "refreshRestart": {
+      "afterReload": {
+        "texts": [
+          "人工修订保护正文",
+          "窗口1正文"
+        ],
+        "state": "complete",
+        "undo": 1
+      },
+      "afterRestart": {
+        "texts": [
+          "人工修订保护正文",
+          "窗口1正文"
+        ],
+        "state": "complete",
+        "undo": 1,
+        "coldTranscriptMs": 247.6,
+        "coldTaskMs": 12.2
+      }
+    },
+    "recovery": {
+      "coldTranscriptMs": 317.8,
+      "coldTaskMs": 28.4,
+      "warmTranscriptMs": 66.1,
+      "warmTaskMs": 25.4,
+      "summariesMs": 205,
+      "segments": 1000,
+      "taskChunks": 1000,
+      "summaryChunkCount": 1000
+    }
+  },
+  "perf": {
+    "100": {
+      "windows": 100,
+      "createAndSaveMs": 32.6,
+      "initialWrite": {
+        "calls": 101,
+        "bytes": 55976,
+        "byStore": {
+          "taskSummaries": {
+            "calls": 1,
+            "bytes": 728
+          },
+          "taskChunks": {
+            "calls": 100,
+            "bytes": 55248
+          }
+        }
+      },
+      "updatesTotalMs": 482.7,
+      "perWindowUpdateMs": {
+        "p50": 4.1,
+        "p95": 7.8,
+        "max": 22.4,
+        "avg": 4.82
+      },
+      "earlyAvgMs": 5.21,
+      "lateAvgMs": 4.51,
+      "updateWrites": {
+        "calls": 700,
+        "bytes": 518385,
+        "byStore": {
+          "taskChunks": {
+            "calls": 200,
+            "bytes": 146435
+          },
+          "taskSummaries": {
+            "calls": 200,
+            "bytes": 148065
+          },
+          "transcriptMetas": {
+            "calls": 100,
+            "bytes": 31074
+          },
+          "transcriptSegments": {
+            "calls": 100,
+            "bytes": 99975
+          },
+          "transcriptOriginal": {
+            "calls": 100,
+            "bytes": 92836
+          }
+        }
+      },
+      "cumulativeSerializedWriteBytes": 574361,
+      "logicalBefore": {
+        "taskChunkCount": 0,
+        "taskSummaryBytes": 2,
+        "taskChunkBytes": 0,
+        "transcriptMetaBytes": 0,
+        "transcriptSegmentCount": 0,
+        "transcriptSegmentBytes": 0,
+        "transcriptOriginalCount": 0,
+        "transcriptOriginalBytes": 0,
+        "transcriptUndoCount": 0,
+        "transcriptUndoBytes": 0
+      },
+      "logicalAfter": {
+        "taskChunkCount": 100,
+        "taskSummaryBytes": 756,
+        "taskChunkBytes": 85997,
+        "transcriptMetaBytes": 314,
+        "transcriptSegmentCount": 100,
+        "transcriptSegmentBytes": 99975,
+        "transcriptOriginalCount": 100,
+        "transcriptOriginalBytes": 92836,
+        "transcriptUndoCount": 0,
+        "transcriptUndoBytes": 0
+      },
+      "physicalStorageEstimateBefore": 114866,
+      "physicalStorageEstimateAfter": 2008732,
+      "physicalDeltaBytes": 1893866,
+      "finalTaskState": "complete",
+      "transcriptSegments": 100,
+      "transcriptRevision": 100,
+      "undoStackEntries": 0,
+      "summaryCount": 1,
+      "summariesHaveChunks": false,
+      "reusableChunksForBook": 100,
+      "warmTranscriptMs": 6.9,
+      "warmTaskMs": 3,
+      "warmSegmentCount": 100,
+      "warmTaskChunks": 100
+    },
+    "1000": {
+      "windows": 1000,
+      "createAndSaveMs": 252.8,
+      "initialWrite": {
+        "calls": 1001,
+        "bytes": 575083,
+        "byStore": {
+          "taskSummaries": {
+            "calls": 1,
+            "bytes": 733
+          },
+          "taskChunks": {
+            "calls": 1000,
+            "bytes": 574350
+          }
+        }
+      },
+      "updatesTotalMs": 5521.3,
+      "perWindowUpdateMs": {
+        "p50": 4.8,
+        "p95": 8.7,
+        "max": 81.8,
+        "avg": 5.511
+      },
+      "earlyAvgMs": 5.122,
+      "lateAvgMs": 6.008,
+      "updateWrites": {
+        "calls": 7000,
+        "bytes": 5303496,
+        "byStore": {
+          "taskChunks": {
+            "calls": 2000,
+            "bytes": 1514040
+          },
+          "taskSummaries": {
+            "calls": 2000,
+            "bytes": 1494468
+          },
+          "transcriptMetas": {
+            "calls": 1025,
+            "bytes": 323668
+          },
+          "transcriptSegments": {
+            "calls": 1025,
+            "bytes": 1051058
+          },
+          "transcriptOriginal": {
+            "calls": 1000,
+            "bytes": 953236
+          }
+        }
+      },
+      "cumulativeSerializedWriteBytes": 5878579,
+      "logicalBefore": {
+        "taskChunkCount": 0,
+        "taskSummaryBytes": 2,
+        "taskChunkBytes": 0,
+        "transcriptMetaBytes": 0,
+        "transcriptSegmentCount": 0,
+        "transcriptSegmentBytes": 0,
+        "transcriptOriginalCount": 0,
+        "transcriptOriginalBytes": 0,
+        "transcriptUndoCount": 0,
+        "transcriptUndoBytes": 0
+      },
+      "logicalAfter": {
+        "taskChunkCount": 1000,
+        "taskSummaryBytes": 762,
+        "taskChunkBytes": 886800,
+        "transcriptMetaBytes": 319,
+        "transcriptSegmentCount": 1000,
+        "transcriptSegmentBytes": 1026075,
+        "transcriptOriginalCount": 1000,
+        "transcriptOriginalBytes": 953236,
+        "transcriptUndoCount": 0,
+        "transcriptUndoBytes": 0
+      },
+      "physicalStorageEstimateBefore": 2016314,
+      "physicalStorageEstimateAfter": 4220244,
+      "physicalDeltaBytes": 2203930,
+      "finalTaskState": "complete",
+      "transcriptSegments": 1000,
+      "transcriptRevision": 1000,
+      "undoStackEntries": 0,
+      "summaryCount": 1,
+      "summariesHaveChunks": false,
+      "reusableChunksForBook": 1000,
+      "warmTranscriptMs": 51.6,
+      "warmTaskMs": 26.5,
+      "warmSegmentCount": 1000,
+      "warmTaskChunks": 1000
+    },
+    "undoHistory": {
+      "entries": 20,
+      "bytes": 20614,
+      "entryHasFullSnapshot": false,
+      "afterHumanEditsSegmentCount": 1000,
+      "transcriptRevision": 1025
+    }
+  },
+  "status": "PASS",
+  "resourceGuard": {
+    "limits": {
+      "memAvailableMinMb": 1024,
+      "tempMaxC": 75,
+      "diskFreeMinBytes": 5368709120,
+      "swapActivityMaxPagesPerWindow": 512,
+      "swapActivityWindowMs": 2000
+    },
+    "checks": [
+      {
+        "label": "start",
+        "violation": null,
+        "memAvailableMb": 2903.8,
+        "tempC": 51.25,
+        "diskFreeMb": 139114,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityWindowMs": 599,
+        "pageSizeBytes": 16384
+      },
+      {
+        "label": "before-perf",
+        "violation": null,
+        "memAvailableMb": 2558.4,
+        "tempC": 53.45,
+        "diskFreeMb": 139090,
+        "swapActivityPagesPer2s": 3.24,
+        "swapActivityWindowMs": 4941,
+        "pageSizeBytes": 16384
+      },
+      {
+        "label": "final",
+        "violation": null,
+        "memAvailableMb": 2659.1,
+        "tempC": 52.35,
+        "diskFreeMb": 139089,
+        "swapActivityPagesPer2s": 1.06,
+        "swapActivityWindowMs": 11321,
+        "pageSizeBytes": 16384
+      }
+    ],
+    "violations": []
+  },
+  "memory": {
+    "nodeRssMb": 138,
+    "browserJsHeapUsedMb": 16.88,
+    "browserJsHeapTotalMb": 27.19
+  }
+}

@@ -1,0 +1,194 @@
+npm notice run glottoflux@0.0.0 npx
+npm notice run 'vitest' run tests/review-fixes-10.test.ts --maxWorkers=1
+
+ RUN  v4.1.12 /home/hyatin/GlottoFlux
+
+ ❯ tests/review-fixes-10.test.ts (9 tests | 9 failed) 52ms
+     × ASR-R01 preserves chapter/book logical order instead of assetId lexical order 34ms
+     × ASR-R01 keeps explicit repeated media references and exposes stable logical order metadata 3ms
+     × ASR-R02 preserves independent identical utterances inside one window 2ms
+     × ASR-R02 preserves repeated Yes/No/dialogue and repeated names without content loss 2ms
+     × ASR-R02 diverging logical locations with same source/time are not deduplicated 1ms
+     × ASR-R03 blocks destructive partial-scope replacement and keeps full old segment 2ms
+     × ASR-R03 rejects candidates extending outside the selected range 1ms
+     × ASR-R04 explicit rerecognize never reuses prior completed chunks 4ms
+     × ASR-R04 force_rerecognize intent skips reuse and creates new operation identity 1ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 9 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/review-fixes-10.test.ts > Phase II-4-R baseline regressions (ASR-R01..R04) > ASR-R01 preserves chapter/book logical order instead of assetId lexical order
+AssertionError: expected [ '第二章', '第一章' ] to deeply equal [ '第一章', '第二章' ]
+
+- Expected
++ Received
+
+  [
+-   "第一章",
+    "第二章",
++   "第一章",
+  ]
+
+ ❯ tests/review-fixes-10.test.ts:37:39
+     35|     const withResults = chunks.map((c, i) => done(c, { transcript: i =…
+     36|     const merged = mergeAsrChunkResults([...withResults].reverse());
+     37|     expect(merged.map((s) => s.text)).toEqual(['第一章', '第二章']);
+       |                                       ^
+     38|     const doc = createTranscriptFromAsr({ id: 'r1', bookId: 'b', chunk…
+     39|     expect(doc.segments.map((s) => s.text)).toEqual(['第一章', '第二章']);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/9]⎯
+
+ FAIL  tests/review-fixes-10.test.ts > Phase II-4-R baseline regressions (ASR-R01..R04) > ASR-R01 keeps explicit repeated media references and exposes stable logical order metadata
+AssertionError: expected [ { …(12) } ] to have a length of 3 but got 1
+
+- Expected
++ Received
+
+- 3
++ 1
+
+ ❯ tests/review-fixes-10.test.ts:48:20
+     46|     ] as Parameters<typeof planAsrChunks>[0]['chapters'];
+     47|     const chunks = plan(chapters);
+     48|     expect(chunks).toHaveLength(3);
+       |                    ^
+     49|     expect(new Set(chunks.map((c) => c.chunkFingerprint)).size).toBe(1…
+     50|     expect(chunks.map((c) => c.index)).toEqual([0, 1, 2]);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/9]⎯
+
+ FAIL  tests/review-fixes-10.test.ts > Phase II-4-R baseline regressions (ASR-R01..R04) > ASR-R02 preserves independent identical utterances inside one window
+AssertionError: expected [ '好' ] to deeply equal [ '好', '好' ]
+
+- Expected
++ Received
+
+  [
+    "好",
+-   "好",
+  ]
+
+ ❯ tests/review-fixes-10.test.ts:57:39
+     55|     const c = done(chunks[0]!, { transcript: '好 好', segments: [{ start…
+     56|     const merged = mergeAsrChunkResults([c]);
+     57|     expect(merged.map((s) => s.text)).toEqual(['好', '好']);
+       |                                       ^
+     58|     expect(merged.map((s) => [s.startMs, s.endMs])).toEqual([[0, 800],…
+     59|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/9]⎯
+
+ FAIL  tests/review-fixes-10.test.ts > Phase II-4-R baseline regressions (ASR-R01..R04) > ASR-R02 preserves repeated Yes/No/dialogue and repeated names without content loss
+AssertionError: expected [ { assetId: 'A', …(5) }, …(3) ] to have a length of 9 but got 4
+
+- Expected
++ Received
+
+- 9
++ 4
+
+ ❯ tests/review-fixes-10.test.ts:73:20
+     71|     }, 10);
+     72|     const merged = mergeAsrChunkResults([c]);
+     73|     expect(merged).toHaveLength(9);
+       |                    ^
+     74|   });
+     75|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/9]⎯
+
+ FAIL  tests/review-fixes-10.test.ts > Phase II-4-R baseline regressions (ASR-R01..R04) > ASR-R02 diverging logical locations with same source/time are not deduplicated
+AssertionError: expected [ { …(12) } ] to have a length of 2 but got 1
+
+- Expected
++ Received
+
+- 2
++ 1
+
+ ❯ tests/review-fixes-10.test.ts:81:20
+     79|       { id: 'ch1', index: 1, ranges: [{ id: 'r0', assetId: 'same', sta…
+     80|     ]);
+     81|     expect(chunks).toHaveLength(2);
+       |                    ^
+     82|     const c0 = done(chunks[0]!, { transcript: '谢谢大家', segments: [{ sta…
+     83|     const c1 = done(chunks[1]!, { transcript: '谢谢大家', segments: [{ sta…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/9]⎯
+
+ FAIL  tests/review-fixes-10.test.ts > Phase II-4-R baseline regressions (ASR-R01..R04) > ASR-R03 blocks destructive partial-scope replacement and keeps full old segment
+AssertionError: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ tests/review-fixes-10.test.ts:94:24
+     92|     const candidate = doc.segments.map((s) => ({ ...s, id: 'cand-new',…
+     93|     const applied = applyReRecognizedTranscript(doc, candidate, { asse…
+     94|     expect(applied.ok).toBe(false);
+       |                        ^
+     95|     expect(doc.segments[0]!.text).toBe('零到十秒完整原文');
+     96|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/9]⎯
+
+ FAIL  tests/review-fixes-10.test.ts > Phase II-4-R baseline regressions (ASR-R01..R04) > ASR-R03 rejects candidates extending outside the selected range
+AssertionError: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ tests/review-fixes-10.test.ts:105:24
+    103|     const candidate = [{ ...doc.segments[0]!, id: 'cand-bad', text: 'c…
+    104|     const applied = applyReRecognizedTranscript(doc, candidate, { asse…
+    105|     expect(applied.ok).toBe(false);
+       |                        ^
+    106|     if (!applied.ok) expect(applied.error.code).toMatch(/CANDIDATE_OUT…
+    107|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/9]⎯
+
+ FAIL  tests/review-fixes-10.test.ts > Phase II-4-R baseline regressions (ASR-R01..R04) > ASR-R04 explicit rerecognize never reuses prior completed chunks
+AssertionError: expected 'done' to be 'pending' // Object.is equality
+
+Expected: "pending"
+Received: "done"
+
+ ❯ tests/review-fixes-10.test.ts:122:43
+    120|     });
+    121|     expect(second.ok).toBe(true); if (!second.ok) return;
+    122|     expect(second.value.chunks[0]!.state).toBe('pending');
+       |                                           ^
+    123|     expect(second.value.chunks[0]!.attempts).toBe(0);
+    124|     expect(second.value.state).toBe('queued');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/9]⎯
+
+ FAIL  tests/review-fixes-10.test.ts > Phase II-4-R baseline regressions (ASR-R01..R04) > ASR-R04 force_rerecognize intent skips reuse and creates new operation identity
+AssertionError: expected 'done' to be 'pending' // Object.is equality
+
+Expected: "pending"
+Received: "done"
+
+ ❯ tests/review-fixes-10.test.ts:138:43
+    136|     } as Parameters<typeof createAsrTask>[0]);
+    137|     expect(second.ok).toBe(true); if (!second.ok) return;
+    138|     expect(second.value.chunks[0]!.state).toBe('pending');
+       |                                           ^
+    139|     expect((second.value as unknown as { intent?: string }).intent).to…
+    140|     expect((second.value as unknown as { operationId?: string }).opera…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/9]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  9 failed (9)
+   Start at  15:17:39
+   Duration  1.15s (transform 732ms, setup 0ms, import 875ms, tests 52ms, environment 0ms)
+
