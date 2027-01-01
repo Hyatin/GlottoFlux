@@ -648,12 +648,14 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
     const wasPlaying = rt.playing;
     if (ri + 1 < chapter.ranges.length) {
       await loadRange(book, chaptersList, assetsList, ci, ri + 1, 0, wasPlaying, rt.rate);
+      await persistProgressNow(true);
       return;
     }
     if (ci + 1 < chaptersList.length) {
       const next = ci + 1;
       setChapterIndex(next);
       await loadRange(book, chaptersList, assetsList, next, 0, 0, wasPlaying, rt.rate);
+      await persistProgressNow(true);
       return;
     }
     // Final range/chapter: persist exact end then stop/release resources.
@@ -743,6 +745,7 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
     await persistProgressNow(true);
     const wasPlaying = rt.playing;
     await loadRange(book, rt.chapters, rt.assets, rt.chapterIndex, next, 0, wasPlaying, rt.rate);
+    await persistProgressNow(true);
   }
   async function jumpChapter(index: number) {
     const rt = runtimeRef.current;
@@ -755,6 +758,7 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
     stopAudioForSwitch();
     setChapterIndex(index);
     await loadRange(book, rt.chapters, rt.assets, index, 0, 0, wasPlaying, rt.rate);
+    await persistProgressNow(true);
   }
   async function changeRate(v: number) {
     const rt = runtimeRef.current;

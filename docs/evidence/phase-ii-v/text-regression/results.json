@@ -1,0 +1,915 @@
+{
+  "browser": "156.0.8078.159",
+  "checks": [
+    {
+      "name": "F-B original .gflux playback started",
+      "status": "PASS",
+      "detail": "cursor=0"
+    },
+    {
+      "name": "text workspace entry available; playback host not interrupted",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "home entry links to local text import",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "real Web Worker parses TXT (progress + preview)",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "preview supports split/merge/ignore/rename/restore original before import",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "TXT book imported locally with metadata, capabilities and no fake audio",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "playback continues while importing local text",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "single playback mount/controller after text import",
+      "status": "PASS",
+      "detail": "{\"mounts\":1,\"controllers\":1,\"subscriptions\":1}"
+    },
+    {
+      "name": "keyboard reader opens book, saves small reading position independently",
+      "status": "PASS",
+      "detail": "bytes=112"
+    },
+    {
+      "name": "offline SPA reopen restores local chapter/reading position without network",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "library shows reading progress after reopen",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "backup export, local delete and import backup restore",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "duplicate content detected; linked import stored as new version retaining original",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "manual alignment confirm/merge/split/unlink/relink persisted",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "manual edit preserves original and reports overlapping alignment invalidation only",
+      "status": "PASS",
+      "detail": "已保存人工修订；保留原始来源；失效对齐 0 条（未影响其他章节）。"
+    },
+    {
+      "name": "light/dark theme and zh/en language switch",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "mobile 390x844 layout no horizontal overflow",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "GB18030/GBK file auto-detected and previewed without garbled text",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "corrupt EPUB shows explicit failure reason and retry entry",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "retry after error succeeds with valid file",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "multiple TXT files imported as ordered chapters with reorder before parse",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "EPUB spine/TOC/cover local parsing; scripts/external resources stripped",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "playback still alive after reader interactions",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "large 300k-char text imports via Worker, jumps chapters, window scrolls bounded, cold restore works",
+      "status": "PASS",
+      "detail": "import=576ms storageEstimate+=52KiB idbLogical=1770KiB jump=21ms cold=134ms"
+    },
+    {
+      "name": "privacy markers stay in local text IDB; no network/API/storage/outbox/session/log leak",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "IndexedDB quota error rolls back atomically (no partial book/chapters)",
+      "status": "PASS",
+      "detail": "{\"books\":7,\"chapters\":11,\"originals\":11}"
+    },
+    {
+      "name": "registered account text library starts empty (guest books isolated)",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "account and guest text IndexedDB partitions isolated",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "account server export contains no private text markers",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "account deletion erases isolated text DB; guest text library preserved",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "server logs and SQLite contain no private text markers",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "original .gflux playback continues; single mount/controller across library/text/player navigation",
+      "status": "PASS",
+      "detail": ""
+    }
+  ],
+  "requests": [
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/?book=F-B",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/theme.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/assets/index-DqfdAxpS.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/assets/player-B2fWUcOy.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/assets/client-Cg5G6Asl.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/assets/player-pNN2im5W.css",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/flux.svg",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/F-B/book.json",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/F-B/target_full-full0.flac",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/assets/text-worker-B4s74aS_.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/?book=F-B",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/theme.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/assets/index-DqfdAxpS.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/assets/player-B2fWUcOy.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/assets/client-Cg5G6Asl.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/assets/player-pNN2im5W.css",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/flux.svg",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/F-B/book.json",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/assets/text-worker-B4s74aS_.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/assets/text-worker-B4s74aS_.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/assets/text-worker-B4s74aS_.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/assets/text-worker-B4s74aS_.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/assets/text-worker-B4s74aS_.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/assets/text-worker-B4s74aS_.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/assets/text-worker-B4s74aS_.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/assets/text-worker-B4s74aS_.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/?book=F-B",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/theme.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/assets/index-DqfdAxpS.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/assets/player-B2fWUcOy.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/assets/client-Cg5G6Asl.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/assets/player-pNN2im5W.css",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/flux.svg",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/F-B/book.json",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/assets/text-worker-B4s74aS_.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/assets/text-worker-B4s74aS_.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/assets/text-worker-B4s74aS_.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/assets/text-worker-B4s74aS_.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/?book=F-B",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/theme.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/assets/index-DqfdAxpS.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/assets/player-B2fWUcOy.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/assets/client-Cg5G6Asl.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/assets/player-pNN2im5W.css",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/flux.svg",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/F-B/book.json",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/api/register",
+      "method": "POST",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/?book=F-B",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/theme.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/assets/index-DqfdAxpS.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/assets/player-B2fWUcOy.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/assets/client-Cg5G6Asl.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/assets/player-pNN2im5W.css",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/flux.svg",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/api/profile",
+      "method": "POST",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/F-B/book.json",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/assets/text-worker-B4s74aS_.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/api/profile",
+      "method": "POST",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/api/exportPage",
+      "method": "POST",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/api/exportPage",
+      "method": "POST",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/api/profile",
+      "method": "POST",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/api/profile",
+      "method": "POST",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/api/delete",
+      "method": "POST",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/?book=F-B",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/theme.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/assets/index-DqfdAxpS.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/assets/player-B2fWUcOy.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/assets/client-Cg5G6Asl.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/assets/player-pNN2im5W.css",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/flux.svg",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/F-B/book.json",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/?book=F-B",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/theme.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/assets/index-DqfdAxpS.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/assets/player-B2fWUcOy.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/assets/client-Cg5G6Asl.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/assets/player-pNN2im5W.css",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/flux.svg",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/F-B/book.json",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "page": "guest",
+      "url": "http://127.0.0.1:4298/F-B/target_full-full0.flac",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    }
+  ],
+  "destinations": {
+    "http://127.0.0.1:4298": 80
+  },
+  "thirdPartyRequests": [],
+  "apiRequests": [
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/api/register",
+      "method": "POST",
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/api/profile",
+      "method": "POST",
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/api/profile",
+      "method": "POST",
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/api/exportPage",
+      "method": "POST",
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/api/exportPage",
+      "method": "POST",
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/api/profile",
+      "method": "POST",
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/api/profile",
+      "method": "POST",
+      "markerInBody": false
+    },
+    {
+      "page": "account",
+      "url": "http://127.0.0.1:4298/api/delete",
+      "method": "POST",
+      "markerInBody": false
+    }
+  ],
+  "consoleLogs": [],
+  "pageErrors": [],
+  "dialogs": [
+    {
+      "page": "guest",
+      "type": "confirm",
+      "message": "删除本机文本《雨夜行记》？章节与阅读位置将删除，无法恢复；请先导出备份。"
+    },
+    {
+      "page": "guest",
+      "type": "confirm",
+      "message": "删除本机文本《雨夜行记》？章节与阅读位置将删除，无法恢复；请先导出备份。"
+    },
+    {
+      "page": "guest",
+      "type": "confirm",
+      "message": "删除本机文本《large-300k》？章节与阅读位置将删除，无法恢复；请先导出备份。"
+    },
+    {
+      "page": "account",
+      "type": "confirm",
+      "message": " 确认删除账户和全部进度（含未同步记录）？"
+    }
+  ],
+  "screenshots": [
+    {
+      "name": "01-text-library-empty",
+      "bytes": 82026
+    },
+    {
+      "name": "02-text-import-preview",
+      "bytes": 108739
+    },
+    {
+      "name": "03-text-library",
+      "bytes": 91315
+    },
+    {
+      "name": "04-text-reader",
+      "bytes": 76514
+    },
+    {
+      "name": "05-text-duplicate-version",
+      "bytes": 111521
+    },
+    {
+      "name": "06-text-bilingual-alignment",
+      "bytes": 111310
+    },
+    {
+      "name": "07-text-dark",
+      "bytes": 106157
+    },
+    {
+      "name": "08-text-english",
+      "bytes": 118025
+    },
+    {
+      "name": "09-text-mobile-library",
+      "bytes": 61437
+    },
+    {
+      "name": "10-text-mobile-reader",
+      "bytes": 48674
+    },
+    {
+      "name": "11-text-import-error",
+      "bytes": 114744
+    }
+  ],
+  "privacy": {
+    "localTextContainsMarkers": true,
+    "networkMarkerLeak": false,
+    "webStorageMarkerLeak": false,
+    "outboxMarkerLeak": false,
+    "sessionsMarkerLeak": false,
+    "apiCallsDuringGuestImport": 0,
+    "thirdPartyRequests": 0,
+    "markersPlaced": [
+      "filename",
+      "body",
+      "chapter",
+      "author",
+      "coverMetadata",
+      "nativeTranslation"
+    ]
+  },
+  "playback": {
+    "startRevision": 1,
+    "beforeNavRevision": 7,
+    "afterNavRevision": 12,
+    "status": "playing",
+    "auditBefore": {
+      "mounts": 1,
+      "controllers": 1,
+      "subscriptions": 1
+    },
+    "auditAfter": {
+      "mounts": 1,
+      "controllers": 1,
+      "subscriptions": 1
+    }
+  },
+  "storage": {
+    "workerUsed": true,
+    "readingPositionBytes": 112,
+    "offlineColdReload": "NOT RUN: static app shell has no service worker offline cache",
+    "atomicRollback": true
+  },
+  "account": {
+    "registered": true,
+    "isolated": true,
+    "exportNoMarkers": true,
+    "deletionErasedTextDb": true,
+    "sqliteNoMarkers": true
+  },
+  "large": {
+    "sourceChars": 300057,
+    "chapters": 71,
+    "browserImportAndStoreMs": 576,
+    "destinationStorageDeltaBytes": 53248,
+    "idbStoredLogicalBytes": 1812191,
+    "firstReadableOpenMs": 87,
+    "jumpChapterMs": 21,
+    "coldRestoreOpenMs": 134,
+    "heapTrendBytes": {
+      "start": 25351654,
+      "after12Windows": 26238443,
+      "delta": 886789
+    },
+    "positionSamplePresent": true,
+    "positionBytes": 113
+  },
+  "status": "PASS"
+}

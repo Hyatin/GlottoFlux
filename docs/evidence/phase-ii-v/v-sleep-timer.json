@@ -1,0 +1,573 @@
+{
+  "startedAt": "2027-01-01T01:38:41.404Z",
+  "browser": "156.0.8078.159",
+  "checks": [
+    {
+      "name": "V05 real 5-minute sleep timer expiry pauses playback (wall clock, no shortening)",
+      "status": "PASS",
+      "detail": "wallExpiryMs=300404 chapter=1 crossings=1 rates=[1.5,2,1.25,1]"
+    },
+    {
+      "name": "V05 chapter crossing + rate changes during sleep window persist independent media progress",
+      "status": "PASS",
+      "detail": "persistedAbs=104897 mediaRange=0+104897 rate=1 asset=aud-3c92f4a6"
+    }
+  ],
+  "samples": [
+    {
+      "wallMs": 73,
+      "playing": true,
+      "paused": false,
+      "ended": false,
+      "currentTimeMs": 14,
+      "rate": 1,
+      "chapterIndex": 0,
+      "sleepSelect": "5",
+      "sleepRemainingText": "5:00",
+      "switches": 0,
+      "notice": "原声默认仅保存在本机；未识别/未对齐时只记录独立媒体进度，不伪造句级语义锚点、双语对齐或可信学习进度。",
+      "error": "",
+      "chapterCrossings": 0,
+      "resource": {
+        "memAvailableMb": 2020.9,
+        "tempC": 52.9,
+        "diskFreeMb": 139448,
+        "swapDeltaPages": 0,
+        "ownSwapDeltaPages": 0,
+        "swapUsedDeltaPages": -8,
+        "swapActivityDeltaPages": 7,
+        "violation": null
+      }
+    },
+    {
+      "wallMs": 15148,
+      "playing": true,
+      "paused": false,
+      "ended": false,
+      "currentTimeMs": 15055,
+      "rate": 1,
+      "chapterIndex": 0,
+      "sleepSelect": "5",
+      "sleepRemainingText": "4:45",
+      "switches": 0,
+      "notice": "原声默认仅保存在本机；未识别/未对齐时只记录独立媒体进度，不伪造句级语义锚点、双语对齐或可信学习进度。",
+      "error": "",
+      "chapterCrossings": 0,
+      "resource": {
+        "memAvailableMb": 2112.2,
+        "tempC": 50.15,
+        "diskFreeMb": 139448,
+        "swapDeltaPages": 0,
+        "ownSwapDeltaPages": 0,
+        "swapUsedDeltaPages": -8,
+        "swapActivityDeltaPages": 7,
+        "violation": null
+      }
+    },
+    {
+      "wallMs": 30213,
+      "playing": true,
+      "paused": false,
+      "ended": false,
+      "currentTimeMs": 30117,
+      "rate": 1,
+      "chapterIndex": 0,
+      "sleepSelect": "5",
+      "sleepRemainingText": "4:30",
+      "switches": 0,
+      "notice": "原声默认仅保存在本机；未识别/未对齐时只记录独立媒体进度，不伪造句级语义锚点、双语对齐或可信学习进度。",
+      "error": "",
+      "chapterCrossings": 0,
+      "resource": {
+        "memAvailableMb": 2136.8,
+        "tempC": 48.5,
+        "diskFreeMb": 139448,
+        "swapDeltaPages": 0,
+        "ownSwapDeltaPages": 0,
+        "swapUsedDeltaPages": -1060,
+        "swapActivityDeltaPages": 635,
+        "violation": null
+      }
+    },
+    {
+      "wallMs": 45278,
+      "playing": true,
+      "paused": false,
+      "ended": false,
+      "currentTimeMs": 45187,
+      "rate": 1,
+      "chapterIndex": 0,
+      "sleepSelect": "5",
+      "sleepRemainingText": "4:15",
+      "switches": 0,
+      "notice": "原声默认仅保存在本机；未识别/未对齐时只记录独立媒体进度，不伪造句级语义锚点、双语对齐或可信学习进度。",
+      "error": "",
+      "chapterCrossings": 0,
+      "resource": {
+        "memAvailableMb": 2126.4,
+        "tempC": 48.5,
+        "diskFreeMb": 139448,
+        "swapDeltaPages": 0,
+        "ownSwapDeltaPages": 0,
+        "swapUsedDeltaPages": -1776,
+        "swapActivityDeltaPages": 867,
+        "violation": null
+      }
+    },
+    {
+      "wallMs": 60343,
+      "playing": true,
+      "paused": false,
+      "ended": false,
+      "currentTimeMs": 60278,
+      "rate": 1.5,
+      "chapterIndex": 0,
+      "sleepSelect": "5",
+      "sleepRemainingText": "4:00",
+      "switches": 0,
+      "notice": "原声默认仅保存在本机；未识别/未对齐时只记录独立媒体进度，不伪造句级语义锚点、双语对齐或可信学习进度。",
+      "error": "",
+      "chapterCrossings": 0,
+      "resource": {
+        "memAvailableMb": 2050.1,
+        "tempC": 48.5,
+        "diskFreeMb": 139448,
+        "swapDeltaPages": 0,
+        "ownSwapDeltaPages": 0,
+        "swapUsedDeltaPages": -2812,
+        "swapActivityDeltaPages": 872,
+        "violation": null
+      }
+    },
+    {
+      "wallMs": 75420,
+      "playing": true,
+      "paused": false,
+      "ended": false,
+      "currentTimeMs": 82792,
+      "rate": 1.5,
+      "chapterIndex": 0,
+      "sleepSelect": "5",
+      "sleepRemainingText": "3:45",
+      "switches": 0,
+      "notice": "原声默认仅保存在本机；未识别/未对齐时只记录独立媒体进度，不伪造句级语义锚点、双语对齐或可信学习进度。",
+      "error": "",
+      "chapterCrossings": 0,
+      "resource": {
+        "memAvailableMb": 2139.9,
+        "tempC": 49.6,
+        "diskFreeMb": 139448,
+        "swapDeltaPages": 0,
+        "ownSwapDeltaPages": 0,
+        "swapUsedDeltaPages": -2812,
+        "swapActivityDeltaPages": 872,
+        "violation": null
+      }
+    },
+    {
+      "wallMs": 90484,
+      "playing": true,
+      "paused": false,
+      "ended": false,
+      "currentTimeMs": 105388,
+      "rate": 1.5,
+      "chapterIndex": 0,
+      "sleepSelect": "5",
+      "sleepRemainingText": "3:30",
+      "switches": 0,
+      "notice": "原声默认仅保存在本机；未识别/未对齐时只记录独立媒体进度，不伪造句级语义锚点、双语对齐或可信学习进度。",
+      "error": "",
+      "chapterCrossings": 0,
+      "resource": {
+        "memAvailableMb": 2141.2,
+        "tempC": 49.05,
+        "diskFreeMb": 139448,
+        "swapDeltaPages": 0,
+        "ownSwapDeltaPages": 0,
+        "swapUsedDeltaPages": -2820,
+        "swapActivityDeltaPages": 884,
+        "violation": null
+      }
+    },
+    {
+      "wallMs": 105554,
+      "playing": true,
+      "paused": false,
+      "ended": false,
+      "currentTimeMs": 127992,
+      "rate": 1.5,
+      "chapterIndex": 0,
+      "sleepSelect": "5",
+      "sleepRemainingText": "3:14",
+      "switches": 0,
+      "notice": "原声默认仅保存在本机；未识别/未对齐时只记录独立媒体进度，不伪造句级语义锚点、双语对齐或可信学习进度。",
+      "error": "",
+      "chapterCrossings": 0,
+      "resource": {
+        "memAvailableMb": 2161,
+        "tempC": 49.6,
+        "diskFreeMb": 139448,
+        "swapDeltaPages": 0,
+        "ownSwapDeltaPages": 0,
+        "swapUsedDeltaPages": -2844,
+        "swapActivityDeltaPages": 909,
+        "violation": null
+      }
+    },
+    {
+      "wallMs": 120647,
+      "playing": true,
+      "paused": false,
+      "ended": false,
+      "currentTimeMs": 150837,
+      "rate": 2,
+      "chapterIndex": 0,
+      "sleepSelect": "5",
+      "sleepRemainingText": "2:59",
+      "switches": 0,
+      "notice": "原声默认仅保存在本机；未识别/未对齐时只记录独立媒体进度，不伪造句级语义锚点、双语对齐或可信学习进度。",
+      "error": "",
+      "chapterCrossings": 0,
+      "resource": {
+        "memAvailableMb": 2056.8,
+        "tempC": 49.6,
+        "diskFreeMb": 139448,
+        "swapDeltaPages": 0,
+        "ownSwapDeltaPages": 0,
+        "swapUsedDeltaPages": -2864,
+        "swapActivityDeltaPages": 913,
+        "violation": null
+      }
+    },
+    {
+      "wallMs": 135715,
+      "playing": true,
+      "paused": false,
+      "ended": false,
+      "currentTimeMs": 180984,
+      "rate": 2,
+      "chapterIndex": 0,
+      "sleepSelect": "5",
+      "sleepRemainingText": "2:44",
+      "switches": 0,
+      "notice": "原声默认仅保存在本机；未识别/未对齐时只记录独立媒体进度，不伪造句级语义锚点、双语对齐或可信学习进度。",
+      "error": "",
+      "chapterCrossings": 0,
+      "resource": {
+        "memAvailableMb": 2163.5,
+        "tempC": 49.6,
+        "diskFreeMb": 139448,
+        "swapDeltaPages": 0,
+        "ownSwapDeltaPages": 0,
+        "swapUsedDeltaPages": -2884,
+        "swapActivityDeltaPages": 920,
+        "violation": null
+      }
+    },
+    {
+      "wallMs": 150774,
+      "playing": true,
+      "paused": false,
+      "ended": false,
+      "currentTimeMs": 211108,
+      "rate": 2,
+      "chapterIndex": 0,
+      "sleepSelect": "5",
+      "sleepRemainingText": "2:29",
+      "switches": 0,
+      "notice": "原声默认仅保存在本机；未识别/未对齐时只记录独立媒体进度，不伪造句级语义锚点、双语对齐或可信学习进度。",
+      "error": "",
+      "chapterCrossings": 0,
+      "resource": {
+        "memAvailableMb": 2165.8,
+        "tempC": 49.6,
+        "diskFreeMb": 139448,
+        "swapDeltaPages": 0,
+        "ownSwapDeltaPages": 0,
+        "swapUsedDeltaPages": -2892,
+        "swapActivityDeltaPages": 924,
+        "violation": null
+      }
+    },
+    {
+      "wallMs": 165826,
+      "playing": true,
+      "paused": false,
+      "ended": false,
+      "currentTimeMs": 241205,
+      "rate": 2,
+      "chapterIndex": 0,
+      "sleepSelect": "5",
+      "sleepRemainingText": "2:14",
+      "switches": 0,
+      "notice": "原声默认仅保存在本机；未识别/未对齐时只记录独立媒体进度，不伪造句级语义锚点、双语对齐或可信学习进度。",
+      "error": "",
+      "chapterCrossings": 0,
+      "resource": {
+        "memAvailableMb": 2108.6,
+        "tempC": 49.05,
+        "diskFreeMb": 139448,
+        "swapDeltaPages": 0,
+        "ownSwapDeltaPages": 0,
+        "swapUsedDeltaPages": -2896,
+        "swapActivityDeltaPages": 930,
+        "violation": null
+      }
+    },
+    {
+      "wallMs": 180898,
+      "playing": true,
+      "paused": false,
+      "ended": false,
+      "currentTimeMs": 271006,
+      "rate": 1.25,
+      "chapterIndex": 0,
+      "sleepSelect": "5",
+      "sleepRemainingText": "1:59",
+      "switches": 0,
+      "notice": "原声默认仅保存在本机；未识别/未对齐时只记录独立媒体进度，不伪造句级语义锚点、双语对齐或可信学习进度。",
+      "error": "",
+      "chapterCrossings": 0,
+      "resource": {
+        "memAvailableMb": 2092.6,
+        "tempC": 50.7,
+        "diskFreeMb": 139448,
+        "swapDeltaPages": 0,
+        "ownSwapDeltaPages": 0,
+        "swapUsedDeltaPages": -2920,
+        "swapActivityDeltaPages": 940,
+        "violation": null
+      }
+    },
+    {
+      "wallMs": 195963,
+      "playing": true,
+      "paused": false,
+      "ended": false,
+      "currentTimeMs": 289829,
+      "rate": 1.25,
+      "chapterIndex": 0,
+      "sleepSelect": "5",
+      "sleepRemainingText": "1:44",
+      "switches": 0,
+      "notice": "原声默认仅保存在本机；未识别/未对齐时只记录独立媒体进度，不伪造句级语义锚点、双语对齐或可信学习进度。",
+      "error": "",
+      "chapterCrossings": 0,
+      "resource": {
+        "memAvailableMb": 2148,
+        "tempC": 50.7,
+        "diskFreeMb": 139448,
+        "swapDeltaPages": 0,
+        "ownSwapDeltaPages": 0,
+        "swapUsedDeltaPages": -2920,
+        "swapActivityDeltaPages": 940,
+        "violation": null
+      }
+    },
+    {
+      "wallMs": 211022,
+      "playing": true,
+      "paused": false,
+      "ended": false,
+      "currentTimeMs": 8581,
+      "rate": 1.25,
+      "chapterIndex": 1,
+      "sleepSelect": "5",
+      "sleepRemainingText": "1:29",
+      "switches": 1,
+      "notice": "原声默认仅保存在本机；未识别/未对齐时只记录独立媒体进度，不伪造句级语义锚点、双语对齐或可信学习进度。",
+      "error": "",
+      "chapterCrossings": 1,
+      "resource": {
+        "memAvailableMb": 2151.8,
+        "tempC": 50.7,
+        "diskFreeMb": 139448,
+        "swapDeltaPages": 0,
+        "ownSwapDeltaPages": 0,
+        "swapUsedDeltaPages": -2928,
+        "swapActivityDeltaPages": 944,
+        "violation": null
+      }
+    },
+    {
+      "wallMs": 226099,
+      "playing": true,
+      "paused": false,
+      "ended": false,
+      "currentTimeMs": 27457,
+      "rate": 1.25,
+      "chapterIndex": 1,
+      "sleepSelect": "5",
+      "sleepRemainingText": "1:14",
+      "switches": 1,
+      "notice": "原声默认仅保存在本机；未识别/未对齐时只记录独立媒体进度，不伪造句级语义锚点、双语对齐或可信学习进度。",
+      "error": "",
+      "chapterCrossings": 1,
+      "resource": {
+        "memAvailableMb": 2120.8,
+        "tempC": 50.15,
+        "diskFreeMb": 139448,
+        "swapDeltaPages": 0,
+        "ownSwapDeltaPages": 0,
+        "swapUsedDeltaPages": -2980,
+        "swapActivityDeltaPages": 1952,
+        "violation": null
+      }
+    },
+    {
+      "wallMs": 241176,
+      "playing": true,
+      "paused": false,
+      "ended": false,
+      "currentTimeMs": 46075,
+      "rate": 1,
+      "chapterIndex": 1,
+      "sleepSelect": "5",
+      "sleepRemainingText": "0:59",
+      "switches": 1,
+      "notice": "原声默认仅保存在本机；未识别/未对齐时只记录独立媒体进度，不伪造句级语义锚点、双语对齐或可信学习进度。",
+      "error": "",
+      "chapterCrossings": 1,
+      "resource": {
+        "memAvailableMb": 2059.4,
+        "tempC": 50.7,
+        "diskFreeMb": 139448,
+        "swapDeltaPages": 0,
+        "ownSwapDeltaPages": 0,
+        "swapUsedDeltaPages": -2980,
+        "swapActivityDeltaPages": 1953,
+        "violation": null
+      }
+    },
+    {
+      "wallMs": 256235,
+      "playing": true,
+      "paused": false,
+      "ended": false,
+      "currentTimeMs": 61130,
+      "rate": 1,
+      "chapterIndex": 1,
+      "sleepSelect": "5",
+      "sleepRemainingText": "0:44",
+      "switches": 1,
+      "notice": "原声默认仅保存在本机；未识别/未对齐时只记录独立媒体进度，不伪造句级语义锚点、双语对齐或可信学习进度。",
+      "error": "",
+      "chapterCrossings": 1,
+      "resource": {
+        "memAvailableMb": 2116.9,
+        "tempC": 49.6,
+        "diskFreeMb": 139448,
+        "swapDeltaPages": 0,
+        "ownSwapDeltaPages": 0,
+        "swapUsedDeltaPages": -2988,
+        "swapActivityDeltaPages": 1957,
+        "violation": null
+      }
+    },
+    {
+      "wallMs": 271298,
+      "playing": true,
+      "paused": false,
+      "ended": false,
+      "currentTimeMs": 76196,
+      "rate": 1,
+      "chapterIndex": 1,
+      "sleepSelect": "5",
+      "sleepRemainingText": "0:29",
+      "switches": 1,
+      "notice": "原声默认仅保存在本机；未识别/未对齐时只记录独立媒体进度，不伪造句级语义锚点、双语对齐或可信学习进度。",
+      "error": "",
+      "chapterCrossings": 1,
+      "resource": {
+        "memAvailableMb": 2128.3,
+        "tempC": 50.15,
+        "diskFreeMb": 139448,
+        "swapDeltaPages": 0,
+        "ownSwapDeltaPages": 0,
+        "swapUsedDeltaPages": -3016,
+        "swapActivityDeltaPages": 1969,
+        "violation": null
+      }
+    },
+    {
+      "wallMs": 286351,
+      "playing": true,
+      "paused": false,
+      "ended": false,
+      "currentTimeMs": 91250,
+      "rate": 1,
+      "chapterIndex": 1,
+      "sleepSelect": "5",
+      "sleepRemainingText": "0:14",
+      "switches": 1,
+      "notice": "原声默认仅保存在本机；未识别/未对齐时只记录独立媒体进度，不伪造句级语义锚点、双语对齐或可信学习进度。",
+      "error": "",
+      "chapterCrossings": 1,
+      "resource": {
+        "memAvailableMb": 2128.5,
+        "tempC": 51.25,
+        "diskFreeMb": 139448,
+        "swapDeltaPages": 0,
+        "ownSwapDeltaPages": 0,
+        "swapUsedDeltaPages": -3016,
+        "swapActivityDeltaPages": 1972,
+        "violation": null
+      }
+    }
+  ],
+  "status": "PASS",
+  "changes": [
+    {
+      "wallMs": 60343,
+      "rate": 1.5
+    },
+    {
+      "wallMs": 120133,
+      "rate": 2
+    },
+    {
+      "wallMs": 180382,
+      "rate": 1.25
+    },
+    {
+      "wallMs": 240157,
+      "rate": 1
+    }
+  ],
+  "measurements": {
+    "timerMinutes": 5,
+    "wallExpiryMs": 300404,
+    "wallExpirySec": 300.4,
+    "chapterCrossings": 1,
+    "chaptersVisited": 2,
+    "rateChanges": [
+      {
+        "wallMs": 60343,
+        "rate": 1.5
+      },
+      {
+        "wallMs": 120133,
+        "rate": 2
+      },
+      {
+        "wallMs": 180382,
+        "rate": 1.25
+      },
+      {
+        "wallMs": 240157,
+        "rate": 1
+      }
+    ],
+    "finalChapterIndex": 1,
+    "finalRangeId": "range-2-0",
+    "finalAssetId": "aud-3c92f4a6-32be-4dbf-8b07-f00fc8ee6773",
+    "persistedOffsetMs": 104897,
+    "persistedAbsoluteMs": 104897,
+    "persistedRate": 1,
+    "persistedMediaDeltaMs": 0,
+    "expiredPaused": true,
+    "resumedAfterExpiry": true,
+    "resumeMediaMs": 105558,
+    "sampleCount": 20
+  }
+}

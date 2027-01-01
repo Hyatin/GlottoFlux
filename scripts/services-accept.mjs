@@ -14,7 +14,7 @@ const mockPort = 4297;
 const mockUrl = `http://127.0.0.1:${mockPort}`;
 const apiPort = 4398;
 const apiUrl = `http://127.0.0.1:${apiPort}`;
-const shots = resolve('docs/evidence/if2c');
+const shots = resolve(process.env.GF_SERVICES_OUT ?? 'docs/evidence/phase-ii-v/services-regression');
 await mkdir(shots, { recursive: true });
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 const TEST_SECRET = 'SCREENSHOT-NOT-A-REAL-SECRET';

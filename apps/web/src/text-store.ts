@@ -789,16 +789,18 @@ export async function importTextBackup(
   if (!validation.ok) return validation;
   try {
     const backup = validation.value;
-    const existing = await listTextBooks(owner);
-    let id = backup.book.id;
-    if (existing.some((x) => x.id === id)) id = 'text-' + crypto.randomUUID();
-    const meta: TextBookMeta = { ...backup.book, id };
-    await withTx(owner, ['books', 'chapters', 'originals', 'positions'], 'readwrite', async (tx) => {
+    // Resolve any duplicate book id inside the same readwrite transaction so concurrent imports
+    // from multiple tabs serialize instead of overwriting the same first record.
+    const meta = await withTx(owner, ['books', 'chapters', 'originals', 'positions'], 'readwrite', async (tx) => {
       const books = tx.objectStore('books');
       const chapters = tx.objectStore('chapters');
       const originals = tx.objectStore('originals');
       const positions = tx.objectStore('positions');
-      await request(books.put(meta, id));
+      const existing = await request<TextBookMeta[]>(books.getAll());
+      let id = backup.book.id;
+      if (existing.some((x) => x.id === id)) id = 'text-' + crypto.randomUUID();
+      const saved: TextBookMeta = { ...backup.book, id };
+      await request(books.put(saved, id));
       for (const c of backup.chapters) {
         await request(chapters.put({ ...c, bookId: id }, key(id, c.index)));
       }
@@ -806,6 +808,7 @@ export async function importTextBackup(
         await request(originals.put({ ...o }, key(id, o.index)));
       }
       if (backup.position) await request(positions.put({ ...backup.position, bookId: id }, id));
+      return saved;
     });
     return { ok: true, value: meta, ...(validation.legacyCompat ? { legacyCompat: true } : {}) };
   } catch (e) {

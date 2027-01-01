@@ -1,0 +1,107 @@
+{
+  "startedAt": "2027-01-01T01:37:00.210Z",
+  "browser": "156.0.8078.159",
+  "cases": [
+    {
+      "label": "1M",
+      "sourceChars": 1000000,
+      "fileBytes": 2975460,
+      "previewMs": 923,
+      "importAndStoreMs": 1504,
+      "chapters": 234,
+      "chapterOptions": 234,
+      "storageEstimateDeltaBytes": 172032,
+      "idbLogicalBytes": 6042280,
+      "openMs": 129,
+      "firstReaderChapter": 117,
+      "jumpChapterMs": 28,
+      "windowsMoved": 8,
+      "heapStartBytes": 20227870,
+      "heapAfterBytes": 29893114,
+      "heapDeltaBytes": 9665244,
+      "lastChapter": 233,
+      "restoredChapter": 233,
+      "coldRestoreMs": 400,
+      "positionBeforeReload": {
+        "chapterIndex": 233,
+        "charOffset": 22,
+        "bytes": 115
+      },
+      "deleteReclaimedEstimateBytes": 176128,
+      "idbAfterDeleteCounts": {
+        "books": 0,
+        "chapters": 0,
+        "originals": 0,
+        "positions": 0
+      },
+      "resource": {
+        "memAvailableMb": 1844.1,
+        "tempC": 50.15,
+        "diskFreeMb": 139448,
+        "swapDeltaPages": 0,
+        "ownSwapDeltaPages": 0,
+        "swapUsedDeltaPages": -8,
+        "swapActivityDeltaPages": 11,
+        "violation": null
+      },
+      "guardViolation": null
+    },
+    {
+      "label": "3M",
+      "sourceChars": 3000000,
+      "fileBytes": 8925962,
+      "previewMs": 2202,
+      "importAndStoreMs": 3953,
+      "chapters": 701,
+      "chapterOptions": 701,
+      "storageEstimateDeltaBytes": 503808,
+      "idbLogicalBytes": 18124477,
+      "openMs": 174,
+      "firstReaderChapter": 350,
+      "jumpChapterMs": 50,
+      "windowsMoved": 8,
+      "heapStartBytes": 75322815,
+      "heapAfterBytes": 65073584,
+      "heapDeltaBytes": -10249231,
+      "lastChapter": 700,
+      "restoredChapter": 700,
+      "coldRestoreMs": 486,
+      "positionBeforeReload": {
+        "chapterIndex": 700,
+        "charOffset": 22,
+        "bytes": 115
+      },
+      "deleteReclaimedEstimateBytes": 507904,
+      "idbAfterDeleteCounts": {
+        "books": 0,
+        "chapters": 0,
+        "originals": 0,
+        "positions": 0
+      },
+      "resource": {
+        "memAvailableMb": 1672.5,
+        "tempC": 51.8,
+        "diskFreeMb": 139448,
+        "swapDeltaPages": 0,
+        "ownSwapDeltaPages": 0,
+        "swapUsedDeltaPages": -12,
+        "swapActivityDeltaPages": 15,
+        "violation": null
+      },
+      "guardViolation": null
+    }
+  ],
+  "checks": [
+    {
+      "name": "V01 1,000,000 Chinese chars browser full chain: import Worker->IDB->reader jump->reload restore->delete",
+      "status": "PASS",
+      "detail": "file=2.84MiB preview=923ms importStore=1504ms chapters=234 idbLogical=5.76MiB open=129ms jump=28ms cold=400ms heapDelta=9.2MiB deleteReclaimed=172KiB"
+    },
+    {
+      "name": "V02 3,000,000 Chinese chars browser full chain: import Worker->IDB->reader jump->reload restore->delete",
+      "status": "PASS",
+      "detail": "file=8.51MiB preview=2202ms importStore=3953ms chapters=701 idbLogical=17.28MiB open=174ms jump=50ms cold=486ms heapDelta=-9.8MiB deleteReclaimed=496KiB"
+    }
+  ],
+  "status": "PASS"
+}

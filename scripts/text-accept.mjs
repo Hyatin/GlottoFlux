@@ -13,7 +13,7 @@ const port = 4298;
 const url = `http://127.0.0.1:${port}`;
 const apiPort = 4399;
 const apiUrl = `http://127.0.0.1:${apiPort}`;
-const shots = resolve('docs/evidence/text2');
+const shots = resolve(process.env.GF_TEXT_OUT ?? 'docs/evidence/phase-ii-v/text-regression');
 await mkdir(shots, { recursive: true });
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 const work = await mkdtemp(resolve(tmpdir(), 'gf-text-accept-'));

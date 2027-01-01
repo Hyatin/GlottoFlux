@@ -65,7 +65,11 @@ try {
   await page.locator('.rail a[href="#texts"]').click(); await page.locator('.textWorkspace h1').waitFor();
   await page.getByRole('button', { name: /导入书籍/ }).click();
   await page.locator('.twTabs [role="tab"]', { hasText: '已有双语文本' }).click();
-  await page.getByLabel('Pasted text').fill(bilingualText);
+  await page.getByLabel('Pasted text').evaluate((el, v) => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(el, v);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }, bilingualText);
+  await delay(200);
   await page.getByLabel('Text title').fill('1100 Pairs Bilingual');
   await page.getByLabel('Target language').selectOption('en');
   await page.getByLabel('Native language').selectOption('zh-Hans');
@@ -113,9 +117,14 @@ try {
   // Localized chapter edit append (does not overlap existing alignments) preserves confirmed links.
   await page.getByRole('button', { name: '编辑本章文本', exact: true }).click();
   const original = await page.getByLabel('Chapter edit text').inputValue();
-  await page.getByLabel('Chapter edit text').fill(original + '\nAppended manual edit line.');
+  const edited = original + '\nAppended manual edit line.';
+  await page.getByLabel('Chapter edit text').evaluate((el, v) => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(el, v);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }, edited);
+  await delay(250);
   await page.getByRole('button', { name: '保存修订', exact: true }).click();
-  await delay(500);
+  await delay(700);
   const afterEdit = await linkStats();
   assert(afterEdit.confirmed === 3, 'confirmed links preserved after non-overlapping edit: ' + JSON.stringify(afterEdit));
   assert(afterEdit.targetLen === original.length + '\nAppended manual edit line.'.length);

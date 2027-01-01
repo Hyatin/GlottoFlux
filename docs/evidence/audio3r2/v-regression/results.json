@@ -9,7 +9,7 @@
     {
       "name": "A-R01/A-R02 close & reopen restores rangeIndex/offset/rate, paused, rate-independent absolute media time",
       "status": "PASS",
-      "detail": "offset=45540 abs=75540"
+      "detail": "offset=45579 abs=75579"
     },
     {
       "name": "A-R03 explicit IndexedDB Blob fallback with diagnostic when OPFS API missing",
@@ -29,7 +29,7 @@
     {
       "name": "A-R04 different source creates new immutable asset id and atomically switches ranges/subtitles/progress; old retained",
       "status": "PASS",
-      "detail": "new=aud-d9a475d5 mode preserve"
+      "detail": "new=aud-2b606e16 mode preserve"
     },
     {
       "name": "A-R04 corrupt replacement rejected; original intact",
@@ -39,12 +39,12 @@
     {
       "name": "A-R05 MediaRange boundary advances before whole-file end and skips middle [15s,40s)",
       "status": "PASS",
-      "detail": "boundaryError=61ms media=40639"
+      "detail": "boundaryError=77ms media=40565"
     },
     {
       "name": "A-R05 100 sequential MediaRange switches completed with generation guard",
       "status": "PASS",
-      "detail": "switches=100 elapsed=15493ms"
+      "detail": "switches=101 elapsed=15575ms"
     },
     {
       "name": "A-R06 zero-duration subtitle rejected (non-positive duration), no trusted track created",
@@ -63,8 +63,8 @@
   ],
   "recovery": {
     "rangeIndex": 1,
-    "savedOffsetMs": 45540,
-    "restoredOffsetMs": 45540,
+    "savedOffsetMs": 45579,
+    "restoredOffsetMs": 45579,
     "rate": 2,
     "defaultPaused": true,
     "boundaryToleranceMs": 800
@@ -84,12 +84,12 @@
     "subtitleRebound": true
   },
   "range": {
-    "boundaryErrorMs": 61,
+    "boundaryErrorMs": 77,
     "skippedMiddle": true,
     "advancedRangeIndex": 1,
     "switches100": {
-      "switches": 100,
-      "elapsedMs": 15493
+      "switches": 101,
+      "elapsedMs": 15575
     }
   },
   "subtitle": {

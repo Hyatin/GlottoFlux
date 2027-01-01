@@ -3,12 +3,12 @@
     {
       "name": "AR-R02 merge A+B migrates progress by asset identity to B range, not positional C",
       "status": "PASS",
-      "detail": "asset=aud-ea6464 ch=0 ri=1 off=12562"
+      "detail": "asset=aud-e44643 ch=0 ri=1 off=12558"
     },
     {
       "name": "Multi-tab progress fence: old tab stale save rejected, new tab progress preserved",
       "status": "PASS",
-      "detail": "fence=2 offset=3380"
+      "detail": "fence=2 offset=3405"
     },
     {
       "name": "AR-R03 >64MiB streaming full hash: different content -> new version & old preserved; same content diff filename -> verified relink",
@@ -18,14 +18,14 @@
   ],
   "merge": {
     "chapterCount": 2,
-    "assetB": "aud-ea64643b-d7db-477f-bbae-bd3f95cca67d",
-    "progressAsset": "aud-ea64643b-d7db-477f-bbae-bd3f95cca67d",
+    "assetB": "aud-e4464358-c2dd-4e13-a38d-66a6dd5f6dd5",
+    "progressAsset": "aud-e4464358-c2dd-4e13-a38d-66a6dd5f6dd5",
     "rangeIndex": 1,
-    "offset": 12562
+    "offset": 12558
   },
   "multiTab": {
     "fence": 2,
-    "offset": 3380,
+    "offset": 3405,
     "ignoredOldSave": true
   },
   "largeReplacement": {

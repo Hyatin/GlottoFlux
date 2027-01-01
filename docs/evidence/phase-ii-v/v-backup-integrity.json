@@ -1,0 +1,135 @@
+{
+  "startedAt": "2027-01-01T01:49:54.115Z",
+  "browser": "156.0.8078.159",
+  "checks": [
+    {
+      "name": "V07 corrupt backup rejected: invalid-json",
+      "status": "PASS",
+      "detail": "error=备份文件不是有效 JSON"
+    },
+    {
+      "name": "V07 corrupt backup rejected: unknown-field",
+      "status": "PASS",
+      "detail": "error=UNKNOWN_BACKUP_FIELD · root"
+    },
+    {
+      "name": "V07 corrupt backup rejected: duplicate-chapter-id",
+      "status": "PASS",
+      "detail": "error=DUPLICATE_CHAPTER_ID · chapters[1].id"
+    },
+    {
+      "name": "V07 corrupt backup rejected: duplicate-chapter-index",
+      "status": "PASS",
+      "detail": "error=DUPLICATE_CHAPTER_INDEX · chapters[1].index"
+    },
+    {
+      "name": "V07 corrupt backup rejected: missing-original-source",
+      "status": "PASS",
+      "detail": "error=MISSING_ORIGINAL_SOURCE · originals"
+    },
+    {
+      "name": "V07 corrupt backup rejected: chapter-count-mismatch",
+      "status": "PASS",
+      "detail": "error=CHAPTER_COUNT_MISMATCH · chapters"
+    },
+    {
+      "name": "V07 corrupt backup rejected: duplicate-alignment-id",
+      "status": "PASS",
+      "detail": "error=INVALID_ALIGNMENT_ID · chapters[0].alignments[1].id"
+    },
+    {
+      "name": "V07 duplicate IDs/reimport: valid backup imported twice yields distinct local records without overwrite",
+      "status": "PASS",
+      "detail": "records=3 uniqueIds=3"
+    },
+    {
+      "name": "V07 concurrent backup import in two tabs creates distinct records; existing book intact",
+      "status": "PASS",
+      "detail": "{\"beforeBooks\":4,\"afterBooks\":6,\"uniqueIds\":6,\"intactPreserved\":true}"
+    },
+    {
+      "name": "V07 IndexedDB quota failure during import rolls back atomically; existing intact",
+      "status": "PASS",
+      "detail": "error=本地存储空间不足，导入已回滚，未写入任何章节 books=6"
+    },
+    {
+      "name": "V07 IndexedDB AbortError during backup import rolls back transaction; existing intact",
+      "status": "PASS",
+      "detail": "error=本地存储写入失败"
+    },
+    {
+      "name": "V07 reimport succeeds after quota/abort failures; existing book intact throughout",
+      "status": "PASS",
+      "detail": "books=7 intactRevision=1"
+    }
+  ],
+  "corruptCases": [
+    {
+      "name": "invalid-json",
+      "error": "备份文件不是有效 JSON",
+      "rejected": true,
+      "booksUnchanged": true
+    },
+    {
+      "name": "unknown-field",
+      "error": "UNKNOWN_BACKUP_FIELD · root",
+      "rejected": true,
+      "booksUnchanged": true
+    },
+    {
+      "name": "duplicate-chapter-id",
+      "error": "DUPLICATE_CHAPTER_ID · chapters[1].id",
+      "rejected": true,
+      "booksUnchanged": true
+    },
+    {
+      "name": "duplicate-chapter-index",
+      "error": "DUPLICATE_CHAPTER_INDEX · chapters[1].index",
+      "rejected": true,
+      "booksUnchanged": true
+    },
+    {
+      "name": "missing-original-source",
+      "error": "MISSING_ORIGINAL_SOURCE · originals",
+      "rejected": true,
+      "booksUnchanged": true
+    },
+    {
+      "name": "chapter-count-mismatch",
+      "error": "CHAPTER_COUNT_MISMATCH · chapters",
+      "rejected": true,
+      "booksUnchanged": true
+    },
+    {
+      "name": "duplicate-alignment-id",
+      "error": "INVALID_ALIGNMENT_ID · chapters[0].alignments[1].id",
+      "rejected": true,
+      "booksUnchanged": true
+    }
+  ],
+  "status": "PASS",
+  "validBackup": {
+    "bookId": "text-8b0a9895-3991-470e-b563-d83ec4fcfd07",
+    "chapters": 2,
+    "originals": 2
+  },
+  "concurrent": {
+    "beforeBooks": 4,
+    "afterBooks": 6,
+    "uniqueIds": 6,
+    "intactPreserved": true
+  },
+  "measurements": {
+    "corruptCases": 7,
+    "concurrent": {
+      "beforeBooks": 4,
+      "afterBooks": 6,
+      "uniqueIds": 6,
+      "intactPreserved": true
+    },
+    "quotaError": "本地存储空间不足，导入已回滚，未写入任何章节",
+    "abortError": "本地存储写入失败",
+    "finalBookCount": 7,
+    "intactPreserved": true
+  }
+}

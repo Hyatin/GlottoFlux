@@ -81,7 +81,7 @@ async function opfsFiles(p = page) {
     } catch { return []; }
   });
 }
-async function openAudio(p = page) { await p.goto(url + '/?book=F-B#audio'); await p.locator('.audioWorkspace h1').waitFor({ timeout: 15000 }); await delay(250); }
+async function openAudio(p = page) { await p.goto(url + '/?book=F-B#audio'); await p.locator('.audioWorkspace h1').waitFor({ timeout: 15000 }); await p.reload(); await p.locator('.audioWorkspace h1').waitFor({ timeout: 15000 }); await delay(250); }
 async function importFile(p, file, title) {
   await p.getByRole('button', { name: /导入音频/ }).click();
   await p.getByLabel('Audio import files').setInputFiles(file);
@@ -120,7 +120,7 @@ try {
   assert.equal(afterAbort.staging.length, 0, 'staging marker cleaned after abort: ' + JSON.stringify(afterAbort.staging));
   assert.deepEqual(filesAfterAbort, filesBeforeAbort, 'partial OPFS media removed after abort');
   pass('V09 OPFS write abort mid-import rolls back and removes partial media/marker', `error=${abortError.slice(0, 100)} files=${filesAfterAbort.length}`);
-  await page.getByRole('button', { name: '取消预览', exact: true }).click().catch(() => {});
+  await openAudio();
   assert.equal((await page.locator('.awBookCard').filter({ hasText: 'OPFS Abort Import' }).count()), 0);
 
   // 2. IDB write failure (assets put QuotaExceededError) after staging -> staged media discarded, no partial book.
@@ -143,7 +143,6 @@ try {
   assert.equal(afterIdbFail.staging.length, 0, 'staging cleaned after metadata tx failure: ' + JSON.stringify(afterIdbFail.staging));
   assert.deepEqual(filesAfterIdbFail, filesBeforeIdbFail, 'staged OPFS media discarded on metadata failure');
   pass('V09 IDB metadata write failure after staging rolls back and discards staged media', `error=${idbError.slice(0, 100)}`);
-  await page.getByRole('button', { name: '取消预览', exact: true }).click().catch(() => {});
   // 3. Cross-backend replacement OPFS -> IDB fallback -> OPFS.
   await openAudio();
   await importFile(page, smallA, 'Cross Backend');
@@ -173,16 +172,19 @@ try {
   await page.evaluate(() => { delete navigator.storage.getDirectory; });
   const restoreProbe = await page.evaluate(() => typeof navigator.storage.getDirectory);
   assert.equal(restoreProbe, 'function', 'OPFS restored');
-  await page.getByLabel('Replace asset select').selectOption(fallbackAsset.id).catch(() => {});
-  // UI may hide replace panel? use current active asset.
-  if (await page.getByLabel('Replace audio source').count()) {
-    await page.getByLabel('Replace audio source').setInputFiles(smallC);
-    await page.waitForFunction(() => document.querySelector('.awNote')?.textContent?.includes('已替换/重新关联音源'), null, { timeout: 30000 }).catch(async () => {
-      const notes = await page.locator('.awNote').allInnerTexts();
-      if (!notes.some((x) => x.includes('已替换/重新关联音源'))) throw Error('second replace notice missing: ' + notes.join(' | '));
-    });
+  await page.getByLabel('Replace asset select').selectOption(fallbackAsset.id);
+  await delay(150);
+  await page.getByLabel('Replace audio source').setInputFiles(smallC);
+  for (let i = 0; i < 100; i++) {
+    await delay(100);
+    const cur = await db();
+    if (cur.assets.filter((a) => a.bookId === book.id).some((a) => a.id !== oldAsset.id && a.id !== fallbackAsset.id)) break;
   }
   m = await db();
+  if (!m.assets.filter((a) => a.bookId === book.id).some((a) => a.id !== oldAsset.id && a.id !== fallbackAsset.id)) {
+    const errText = await page.locator('.awError').allInnerTexts().catch(() => []);
+    throw Error('second replacement did not commit; errors=' + JSON.stringify(errText) + ' assets=' + JSON.stringify(m.assets.filter((a) => a.bookId === book.id).map((a) => ({ id: a.id, storage: a.storage, storageKey: a.storageKey }))));
+  }
   const backAsset = m.assets.find((a) => a.bookId === book.id && a.id !== oldAsset.id && a.id !== fallbackAsset.id);
   assert(backAsset && backAsset.storage === 'opfs', 'replacement back to OPFS: ' + JSON.stringify(backAsset));
   assert(m.assets.find((a) => a.id === fallbackAsset.id).supersededBy === backAsset.id, 'IDB fallback asset archived preserved');
@@ -229,7 +231,7 @@ try {
   let marker = null;
   for (let i = 0; i < 300; i++) {
     const d = await db(page);
-    marker = d.staging.find((x) => x.state === 'writing' || x.state === 'verifying');
+    marker = d.staging.find((x) => (x.state === 'writing' || x.state === 'verifying') && x.mediaKey !== 'media-v-active');
     if (marker) break;
     await delay(5);
   }

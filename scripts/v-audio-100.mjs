@@ -134,12 +134,13 @@ try {
     const sel = document.querySelector('[aria-label="Audio chapter select"]');
     return sel && Number(sel.value) >= 1;
   }, null, { timeout: 8000 });
-  await delay(1300);
+  await page.getByLabel('Pause local audio').click().catch(() => {});
+  await delay(350);
   prog = (await db()).progress.find((p) => p.bookId === book.id);
   assert(prog.chapterIndex >= 1, 'auto crossed chapter: ' + JSON.stringify(prog));
-  const chapter2Asset = m.chapters.find((c) => c.bookId === book.id && c.index === 1)?.ranges[0]?.assetId;
-  assert.equal(prog.assetId, chapter2Asset, 'progress follows next chapter asset identity');
-  await page.getByLabel('Pause local audio').click().catch(() => {}); await delay(200);
+  const expectedAsset = m.chapters.find((c) => c.bookId === book.id && c.index === prog.chapterIndex)?.ranges[0]?.assetId;
+  assert.equal(prog.assetId, expectedAsset, 'progress follows current chapter asset identity');
+  await delay(200);
   pass('V04 chapter nav 0/49/99 and automatic cross-chapter boundary via real playback', `autoChapter=${prog.chapterIndex} asset=${prog.assetId.slice(0, 12)}`);
   // Restore at chapter 50 after pause + reload.
   await page.getByLabel('Audio chapter select').selectOption('50'); await delay(350);

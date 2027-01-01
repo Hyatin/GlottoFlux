@@ -12,7 +12,7 @@ for (const f of files) {
   } catch (e) { items.push({ file: f, status: 'PARSE_ERROR', error: String(e) }); }
 }
 const overall = items.every((x) => x.status === 'PASS') && items.length > 0 ? 'PASS' : 'PARTIAL';
-const out = { generatedAt: new Date().toISOString(), overall, files: items.map(({ checksList, ...x }) => x), items };
+const out = { generatedAt: new Date().toISOString(), overall, files: items.map((x) => ({ file: x.file, status: x.status, error: x.error, checks: x.checks, passChecks: x.passChecks, failedChecks: x.failedChecks, measurementsKeys: x.measurementsKeys })), items };
 await writeFile(resolve(dir, 'combined-summary.json'), JSON.stringify(out, null, 2));
 for (const x of items) console.log(x.status, x.file, x.checks ? `${x.passChecks}/${x.checks} checks` : '', x.error ? String(x.error).slice(0, 160) : '');
 console.log('OVERALL', overall);

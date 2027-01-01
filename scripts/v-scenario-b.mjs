@@ -156,7 +156,8 @@ try {
   await page.getByRole('button', { name: '高级设置', exact: true }).click(); await page.locator('.awAdvanced').waitFor();
   assert((await page.locator('.awAdvanced').innerText()).includes('Account Bilingual'));
   assert.equal(await page.getByLabel('Subtitle offset ms').inputValue(), '250');
-  assert.equal(await page.getByLabel('Subtitle track').locator('option').count(), 1);
+  assert.equal(await page.getByLabel('Subtitle track').locator('option').count(), 2);
+  assert.equal(await page.getByLabel('Subtitle track').inputValue(), adb2.subtitles[0].id);
   pass('V10-B account refresh/reload restores audio media progress, subtitle offset, linked bilingual text', `mediaMs=${restoredMedia} persistedAbs=${progRestored.rangeStartMs + progRestored.offsetInRangeMs} linked=${bookAfter.linkedTextBookId}`);
   // Logout -> guest isolated -> login again -> data returns.
   await page.goto(url + '/?book=F-B'); await page.locator('[aria-label="Account"]').waitFor({ timeout: 15000 }); await ready();

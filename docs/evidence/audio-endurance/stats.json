@@ -1,0 +1,306 @@
+{
+  "generatedAt": "2027-01-01T01:34:42.975Z",
+  "runId": "2027-01-01T01-01-02-128Z",
+  "startedAt": "2027-01-01T01:01:02.236Z",
+  "finishedAt": "2027-01-01T01:32:59.836Z",
+  "pid": 1154480,
+  "version": {
+    "commit": "3774a265bd04fa6a74ed026375fdbcd20bf8599c",
+    "node": "v24.24.0",
+    "chromiumExecutable": "/usr/bin/chromium",
+    "npm": "12.2.3"
+  },
+  "commit": "3774a265bd04fa6a74ed026375fdbcd20bf8599c",
+  "exitCode": 0,
+  "status": "completed",
+  "plannedDurationSec": 1920,
+  "actualElapsedSec": 1918,
+  "samplesPath": "/home/hyatin/GlottoFlux/docs/evidence/audio-endurance/samples.jsonl",
+  "eventsPath": "/home/hyatin/GlottoFlux/docs/evidence/audio-endurance/events.jsonl",
+  "sampleCount": 44,
+  "sampleIntervalTargetMs": 45000,
+  "sampleIntervalActualSec": {
+    "min": 14,
+    "avg": 44.46,
+    "max": 48.49
+  },
+  "sampleTags": {
+    "initial": 1,
+    "periodic": 41,
+    "post-restart": 1,
+    "final": 1
+  },
+  "statusCounts": {
+    "playing": 43,
+    "paused": 1
+  },
+  "totals": {
+    "playedMediaSec": 2881.967,
+    "playedWallSec": 1893.783,
+    "rangeSwitches": 9
+  },
+  "autoTransitions": {
+    "rangeSwitches": 4,
+    "chapterCrossings": 2
+  },
+  "eventCounts": {
+    "setup_complete": 1,
+    "rate": 13,
+    "auto_boundary": 6,
+    "pause_resume": 2,
+    "ownership_transfer": 2,
+    "library_refresh": 2,
+    "jump_chapter": 2,
+    "restart_begin": 1,
+    "restart_complete": 1,
+    "final_save": 1
+  },
+  "coverage": {
+    "autoBoundaryPassed": 6,
+    "autoBoundaryFailed": 0,
+    "autoRange": 4,
+    "autoChapter": 2,
+    "rateChanges": 13,
+    "pauseResume": 2,
+    "libraryRefresh": 2,
+    "ownershipTransfers": 2,
+    "ownershipOldTabStaleNotice": 2,
+    "restartCompleted": 1
+  },
+  "abnormalPauses": 0,
+  "errorsTotal": 0,
+  "resource": {
+    "guard": {
+      "limits": {
+        "memAvailableMinMb": 1024,
+        "tempMaxC": 75,
+        "diskFreeMinBytes": 5368709120,
+        "swapDeltaMaxPages": 512
+      },
+      "baseline": {
+        "memAvailableMb": 2252.5,
+        "swapUsedPages": 1682764,
+        "swapTotalMb": 20479.96875,
+        "swapActivityPages": 2510016,
+        "ownChromiumSwapPages": 0,
+        "diskFreeBytes": 146223484928
+      },
+      "triggered": null
+    },
+    "guardTriggered": null,
+    "chromiumRssMb": {
+      "min": 1090.3,
+      "avg": 1211.1,
+      "max": 1275.4
+    },
+    "chromiumCpuPct": {
+      "min": 0,
+      "avg": 10,
+      "max": 115.4
+    },
+    "chromiumPidsMax": 11,
+    "jsHeapUsedMb": {
+      "first": 8.81,
+      "min": 5.04,
+      "after1Min": 6.15,
+      "avg": 5.91,
+      "max": 8.81,
+      "last": 5.63,
+      "deltaFirstToLast": -3.18
+    },
+    "jsHeapTotalMbMax": 12,
+    "tempC": {
+      "min": 47.4,
+      "max": 54.5
+    },
+    "memAvailableMb": {
+      "min": 1830,
+      "max": 2053.4,
+      "last": 2033
+    },
+    "swapDeltaPages": {
+      "min": 0,
+      "max": 0,
+      "first": 0,
+      "last": 0
+    },
+    "swapUsedDeltaPages": {
+      "min": -5960,
+      "max": -4,
+      "first": -4,
+      "last": -5208
+    },
+    "diskFreeMb": {
+      "min": 139449,
+      "first": 139450,
+      "last": 139449
+    },
+    "listeners": {
+      "max": 56,
+      "first": 56,
+      "last": 45
+    },
+    "activeIntervalsMax": 4,
+    "activeTimeoutsMax": 0,
+    "originUsageBytes": {
+      "first": 19269511,
+      "max": 22546724,
+      "last": 20437995
+    },
+    "profileBytes": {
+      "first": 23545208,
+      "max": 36317029,
+      "last": 30835025
+    },
+    "logicalRecordsFirst": {
+      "books": 1,
+      "assets": 4,
+      "chapters": 3,
+      "subtitles": 0,
+      "progress": 1,
+      "staging": 0,
+      "blobs": 0
+    },
+    "logicalRecordsLast": {
+      "books": 1,
+      "assets": 4,
+      "chapters": 3,
+      "subtitles": 0,
+      "progress": 1,
+      "staging": 0,
+      "blobs": 0
+    },
+    "lastPersistAtLast": "1798767178900",
+    "dbProgressUpdatedAtLast": 1798767178900
+  },
+  "restartMetrics": {
+    "atSeconds": 1828,
+    "before": {
+      "mediaMs": 182856,
+      "offsetInRangeMs": 182953,
+      "absoluteMediaMs": 182953,
+      "assetId": "aud-38244cac-13c6-4d00-a880-4432a9cc7bb8",
+      "rangeId": "range-2-0",
+      "rate": 2.5,
+      "revision": 1874,
+      "paused": true
+    },
+    "after": {
+      "restoredOffsetMs": 182953,
+      "restoredMediaMs": 182953,
+      "assetId": "aud-38244cac-13c6-4d00-a880-4432a9cc7bb8",
+      "rangeId": "range-2-0",
+      "rate": 2.5,
+      "paused": true,
+      "revision": 1874,
+      "writerFence": 3
+    },
+    "seekErrorMs": 0,
+    "offsetDeltaMs": 0,
+    "identityPreserved": true,
+    "paused": true,
+    "notes": "原声默认仅保存在本机；未识别/未对齐时只记录独立媒体进度，不伪造句级语义锚点、双语对齐或可信学习进度。",
+    "error": ""
+  },
+  "finalSave": {
+    "label": "final",
+    "mediaBeforePauseMs": 275316,
+    "mediaMs": 275316,
+    "mediaAfterPauseMs": 0,
+    "paused": true,
+    "offsetInRangeMs": 275341,
+    "rangeStartMs": 0,
+    "rangeEndMs": 300000,
+    "absoluteMediaMs": 275341,
+    "assetId": "aud-38244cac-13c6-4d00-a880-4432a9cc7bb8",
+    "rangeId": "range-2-0",
+    "chapterIndex": 0,
+    "rangeIndex": 1,
+    "playbackRate": 1.25,
+    "revision": 1967,
+    "updatedAt": 1798767178900,
+    "mediaErrorMs": -25
+  },
+  "fieldCoverage": {
+    "ts": 44,
+    "wallElapsedSec": 44,
+    "effectivePlaybackSec": 44,
+    "effectivePlayingWallSec": 44,
+    "currentTimeMs": 44,
+    "chapterIndex": 44,
+    "rangeIndex": 44,
+    "rangeId": 44,
+    "rangeStartMs": 44,
+    "rangeEndMs": 44,
+    "offsetInRangeMs": 44,
+    "absoluteMediaMs": 44,
+    "assetId": 44,
+    "assetFileName": 44,
+    "assetVersion": 44,
+    "structureRevision": 44,
+    "switchCount": 44,
+    "status": 44,
+    "abnormalPauses": 44,
+    "errorsTotal": 44,
+    "listenerTotals": 44,
+    "activeHost": 44,
+    "audioCount": 44,
+    "chromiumRssMb": 44,
+    "chromiumCpuPct": 42,
+    "chromiumPids": 44,
+    "jsHeapUsedMb": 44,
+    "jsHeapTotalMb": 44,
+    "tempC": 44,
+    "memAvailableMb": 44,
+    "swapDeltaPages": 44,
+    "ownSwapDeltaPages": 44,
+    "swapActivityDeltaPages": 44,
+    "swapUsedDeltaPages": 44,
+    "diskFreeMb": 44,
+    "physicalStorage": 44,
+    "logicalRecords": 44,
+    "lastPersistAt": 44,
+    "dbProgressUpdatedAt": 44
+  },
+  "requiredFields": [
+    "ts",
+    "wallElapsedSec",
+    "effectivePlaybackSec",
+    "effectivePlayingWallSec",
+    "currentTimeMs",
+    "chapterIndex",
+    "rangeIndex",
+    "rangeId",
+    "rangeStartMs",
+    "rangeEndMs",
+    "offsetInRangeMs",
+    "absoluteMediaMs",
+    "assetId",
+    "assetFileName",
+    "assetVersion",
+    "structureRevision",
+    "switchCount",
+    "status",
+    "abnormalPauses",
+    "errorsTotal",
+    "listenerTotals",
+    "activeHost",
+    "audioCount",
+    "chromiumRssMb",
+    "chromiumCpuPct",
+    "chromiumPids",
+    "jsHeapUsedMb",
+    "jsHeapTotalMb",
+    "tempC",
+    "memAvailableMb",
+    "swapDeltaPages",
+    "ownSwapDeltaPages",
+    "swapActivityDeltaPages",
+    "swapUsedDeltaPages",
+    "diskFreeMb",
+    "physicalStorage",
+    "logicalRecords",
+    "lastPersistAt",
+    "dbProgressUpdatedAt"
+  ]
+}

@@ -1,0 +1,713 @@
+{
+  "generatedAt": "2027-01-01T01:59:17.942Z",
+  "overall": "PASS",
+  "files": [
+    {
+      "file": "v-account-cleanup.json",
+      "status": "PASS",
+      "error": null,
+      "checks": 4,
+      "passChecks": 4,
+      "failedChecks": [],
+      "measurementsKeys": [
+        "accountId",
+        "guestBefore",
+        "accountBefore",
+        "accountAfter",
+        "guestAfter",
+        "serverLoginAfterDeleteStatus",
+        "deletionMode"
+      ]
+    },
+    {
+      "file": "v-audio-100.json",
+      "status": "PASS",
+      "error": null,
+      "checks": 4,
+      "passChecks": 4,
+      "failedChecks": [],
+      "measurementsKeys": [
+        "previewMs",
+        "importMs",
+        "chapterOptions",
+        "dur0",
+        "autoChapter",
+        "restoredChapter",
+        "restoredOffsetMs",
+        "assetsByFormat",
+        "storage"
+      ]
+    },
+    {
+      "file": "v-audio-large.json",
+      "status": "PASS",
+      "error": null,
+      "checks": 4,
+      "passChecks": 4,
+      "failedChecks": [],
+      "measurementsKeys": [
+        "importMs",
+        "previewMs",
+        "openMs",
+        "durationMs",
+        "seekMidMs",
+        "seekLateMs",
+        "playTimeMs",
+        "persistedAbsoluteMs",
+        "restoredOffsetMs",
+        "restoredMediaMs",
+        "opfsSize",
+        "estimateBeforeImportBytes",
+        "estimateAfterImportBytes",
+        "storageGrowthBytes",
+        "estimateBeforeDeleteBytes",
+        "estimateAfterDeleteBytes",
+        "storageReclaimedBytes",
+        "opfsRemovedAfterDelete",
+        "idbRecordsAfterDelete",
+        "resourceStart",
+        "resourceEnd"
+      ]
+    },
+    {
+      "file": "v-backup-integrity.json",
+      "status": "PASS",
+      "error": null,
+      "checks": 12,
+      "passChecks": 12,
+      "failedChecks": [],
+      "measurementsKeys": [
+        "corruptCases",
+        "concurrent",
+        "quotaError",
+        "abortError",
+        "finalBookCount",
+        "intactPreserved"
+      ]
+    },
+    {
+      "file": "v-scenario-b.json",
+      "status": "PASS",
+      "error": null,
+      "checks": 4,
+      "passChecks": 4,
+      "failedChecks": [],
+      "measurementsKeys": [
+        "accountId",
+        "audioBookId",
+        "linkedTextBookId",
+        "subtitleCues",
+        "subtitleOffsetMs",
+        "progressBeforeMs",
+        "progressRestoredMs",
+        "reloginMediaMs"
+      ]
+    },
+    {
+      "file": "v-scenario-f.json",
+      "status": "PASS",
+      "error": null,
+      "checks": 6,
+      "passChecks": 6,
+      "failedChecks": [],
+      "measurementsKeys": [
+        "corruptError",
+        "abortError",
+        "replacementNewAsset",
+        "largeBookBytes",
+        "pendingChoices",
+        "relink",
+        "keepOldNew"
+      ]
+    },
+    {
+      "file": "v-scenario-g.json",
+      "status": "PASS",
+      "error": null,
+      "checks": 6,
+      "passChecks": 6,
+      "failedChecks": [],
+      "measurementsKeys": [
+        "grains",
+        "fourLayerFrames",
+        "focus",
+        "alternation",
+        "rolesAvailable"
+      ]
+    },
+    {
+      "file": "v-sleep-timer.json",
+      "status": "PASS",
+      "error": null,
+      "checks": 2,
+      "passChecks": 2,
+      "failedChecks": [],
+      "measurementsKeys": [
+        "timerMinutes",
+        "wallExpiryMs",
+        "wallExpirySec",
+        "chapterCrossings",
+        "chaptersVisited",
+        "rateChanges",
+        "finalChapterIndex",
+        "finalRangeId",
+        "finalAssetId",
+        "persistedOffsetMs",
+        "persistedAbsoluteMs",
+        "persistedRate",
+        "persistedMediaDeltaMs",
+        "expiredPaused",
+        "resumedAfterExpiry",
+        "resumeMediaMs",
+        "sampleCount"
+      ]
+    },
+    {
+      "file": "v-storage-failures.json",
+      "status": "PASS",
+      "error": null,
+      "checks": 5,
+      "passChecks": 5,
+      "failedChecks": [],
+      "measurementsKeys": [
+        "opfsAbortError",
+        "idbFailureError",
+        "crossBackend",
+        "startupMarkers",
+        "crashMediaKey"
+      ]
+    },
+    {
+      "file": "v-text-align-1100.json",
+      "status": "PASS",
+      "error": null,
+      "checks": 6,
+      "passChecks": 6,
+      "failedChecks": [],
+      "measurementsKeys": [
+        "pairs",
+        "initialLinks",
+        "targetedConfirmations",
+        "relinkManual",
+        "finalLinks",
+        "finalConfirmed",
+        "finalBookAlignment",
+        "revision",
+        "targetTextChars",
+        "cardText"
+      ]
+    },
+    {
+      "file": "v-text-large.json",
+      "status": "PASS",
+      "error": null,
+      "checks": 2,
+      "passChecks": 2,
+      "failedChecks": [],
+      "measurementsKeys": []
+    }
+  ],
+  "items": [
+    {
+      "file": "v-account-cleanup.json",
+      "status": "PASS",
+      "error": null,
+      "checks": 4,
+      "passChecks": 4,
+      "failedChecks": [],
+      "measurementsKeys": [
+        "accountId",
+        "guestBefore",
+        "accountBefore",
+        "accountAfter",
+        "guestAfter",
+        "serverLoginAfterDeleteStatus",
+        "deletionMode"
+      ],
+      "checksList": [
+        {
+          "name": "V08 guest baseline audio/text stored in guest OPFS and IDB partitions",
+          "status": "PASS",
+          "detail": "{\"books\":[\"Guest Audio\"],\"text\":[\"Guest Text\"],\"files\":1}"
+        },
+        {
+          "name": "V08 account partition isolated from guest; account audio/text stored in own OPFS dir and IDB",
+          "status": "PASS",
+          "detail": "{\"accountId\":\"a44a6e4d-1889-4929-b823-b338886f11f5\",\"accountBooks\":[\"Account Audio\"],\"accountText\":[\"Account Text\"],\"owners\":[\"a44a6e4d-1889-4929-b823-b338886f11f5\",\"guest\"],\"accountFiles\":1}"
+        },
+        {
+          "name": "V08 account deletion removes real OPFS directory/media, account audio/text DBs",
+          "status": "PASS",
+          "detail": "{\"owners\":[\"guest\"],\"remainingDbs\":[\"GlottoFlux.private.a44a6e4d-1889-4929-b823-b338886f11f5\"]}"
+        },
+        {
+          "name": "V08 guest audio/text remain readable and isolated after account deletion",
+          "status": "PASS",
+          "detail": "guestFiles=1 guestBooks=Guest Audio"
+        }
+      ]
+    },
+    {
+      "file": "v-audio-100.json",
+      "status": "PASS",
+      "error": null,
+      "checks": 4,
+      "passChecks": 4,
+      "failedChecks": [],
+      "measurementsKeys": [
+        "previewMs",
+        "importMs",
+        "chapterOptions",
+        "dur0",
+        "autoChapter",
+        "restoredChapter",
+        "restoredOffsetMs",
+        "assetsByFormat",
+        "storage"
+      ],
+      "checksList": [
+        {
+          "name": "V04 100 independent audio files (90 WAV + 10 real MP3) natural-sorted 1..100 in preview UI",
+          "status": "PASS",
+          "detail": "preview=1755ms mp3FirstBytes=10283 order0=第1集.wav order9=第10集.mp3 order99=第100集.mp3"
+        },
+        {
+          "name": "V04 batch imported 100 chapters/assets locally incl real MP3",
+          "status": "PASS",
+          "detail": "importMs=3740 assets=100 mp3=10 storage=opfs staging=0"
+        },
+        {
+          "name": "V04 chapter nav 0/49/99 and automatic cross-chapter boundary via real playback",
+          "status": "PASS",
+          "detail": "autoChapter=1 asset=aud-91cf14c6"
+        },
+        {
+          "name": "V04 reload restores chapter 50 offset/asset identity",
+          "status": "PASS",
+          "detail": "offset=812 asset=aud-8818aa6e"
+        }
+      ]
+    },
+    {
+      "file": "v-audio-large.json",
+      "status": "PASS",
+      "error": null,
+      "checks": 4,
+      "passChecks": 4,
+      "failedChecks": [],
+      "measurementsKeys": [
+        "importMs",
+        "previewMs",
+        "openMs",
+        "durationMs",
+        "seekMidMs",
+        "seekLateMs",
+        "playTimeMs",
+        "persistedAbsoluteMs",
+        "restoredOffsetMs",
+        "restoredMediaMs",
+        "opfsSize",
+        "estimateBeforeImportBytes",
+        "estimateAfterImportBytes",
+        "storageGrowthBytes",
+        "estimateBeforeDeleteBytes",
+        "estimateAfterDeleteBytes",
+        "storageReclaimedBytes",
+        "opfsRemovedAfterDelete",
+        "idbRecordsAfterDelete",
+        "resourceStart",
+        "resourceEnd"
+      ],
+      "checksList": [
+        {
+          "name": "V03 270MiB valid WAV imported via real UI to OPFS",
+          "status": "PASS",
+          "detail": "bytes=283115520 mediaKey=media-9042c643-24ca- preview=405ms import=2365ms opfs=283115520 staging=0"
+        },
+        {
+          "name": "V03 seek middle/end, play/pause and persisted progress on 270MiB source",
+          "status": "PASS",
+          "detail": "durationMs=35389435 seekMid=194ms seekEnd=192ms playAt=35000415 persistedAbs=35000432"
+        },
+        {
+          "name": "V03 reopen/restore 270MiB media identity and absolute position",
+          "status": "PASS",
+          "detail": "beforeOffset=35000432 restoredOffset=35000432 media=35000432 asset=aud-40afd6f9"
+        },
+        {
+          "name": "V03 delete releases 270MiB OPFS media and storage",
+          "status": "PASS",
+          "detail": "reclaimed=270MiB opfsExists=false"
+        }
+      ]
+    },
+    {
+      "file": "v-backup-integrity.json",
+      "status": "PASS",
+      "error": null,
+      "checks": 12,
+      "passChecks": 12,
+      "failedChecks": [],
+      "measurementsKeys": [
+        "corruptCases",
+        "concurrent",
+        "quotaError",
+        "abortError",
+        "finalBookCount",
+        "intactPreserved"
+      ],
+      "checksList": [
+        {
+          "name": "V07 corrupt backup rejected: invalid-json",
+          "status": "PASS",
+          "detail": "error=备份文件不是有效 JSON"
+        },
+        {
+          "name": "V07 corrupt backup rejected: unknown-field",
+          "status": "PASS",
+          "detail": "error=UNKNOWN_BACKUP_FIELD · root"
+        },
+        {
+          "name": "V07 corrupt backup rejected: duplicate-chapter-id",
+          "status": "PASS",
+          "detail": "error=DUPLICATE_CHAPTER_ID · chapters[1].id"
+        },
+        {
+          "name": "V07 corrupt backup rejected: duplicate-chapter-index",
+          "status": "PASS",
+          "detail": "error=DUPLICATE_CHAPTER_INDEX · chapters[1].index"
+        },
+        {
+          "name": "V07 corrupt backup rejected: missing-original-source",
+          "status": "PASS",
+          "detail": "error=MISSING_ORIGINAL_SOURCE · originals"
+        },
+        {
+          "name": "V07 corrupt backup rejected: chapter-count-mismatch",
+          "status": "PASS",
+          "detail": "error=CHAPTER_COUNT_MISMATCH · chapters"
+        },
+        {
+          "name": "V07 corrupt backup rejected: duplicate-alignment-id",
+          "status": "PASS",
+          "detail": "error=INVALID_ALIGNMENT_ID · chapters[0].alignments[1].id"
+        },
+        {
+          "name": "V07 duplicate IDs/reimport: valid backup imported twice yields distinct local records without overwrite",
+          "status": "PASS",
+          "detail": "records=3 uniqueIds=3"
+        },
+        {
+          "name": "V07 concurrent backup import in two tabs creates distinct records; existing book intact",
+          "status": "PASS",
+          "detail": "{\"beforeBooks\":4,\"afterBooks\":6,\"uniqueIds\":6,\"intactPreserved\":true}"
+        },
+        {
+          "name": "V07 IndexedDB quota failure during import rolls back atomically; existing intact",
+          "status": "PASS",
+          "detail": "error=本地存储空间不足，导入已回滚，未写入任何章节 books=6"
+        },
+        {
+          "name": "V07 IndexedDB AbortError during backup import rolls back transaction; existing intact",
+          "status": "PASS",
+          "detail": "error=本地存储写入失败"
+        },
+        {
+          "name": "V07 reimport succeeds after quota/abort failures; existing book intact throughout",
+          "status": "PASS",
+          "detail": "books=7 intactRevision=1"
+        }
+      ]
+    },
+    {
+      "file": "v-scenario-b.json",
+      "status": "PASS",
+      "error": null,
+      "checks": 4,
+      "passChecks": 4,
+      "failedChecks": [],
+      "measurementsKeys": [
+        "accountId",
+        "audioBookId",
+        "linkedTextBookId",
+        "subtitleCues",
+        "subtitleOffsetMs",
+        "progressBeforeMs",
+        "progressRestoredMs",
+        "reloginMediaMs"
+      ],
+      "checksList": [
+        {
+          "name": "V10-B account audio + subtitle (+250ms offset) + bilingual text link persisted",
+          "status": "PASS",
+          "detail": "linked=text-685ce6d1-67ad-4f36-a3df-19494e04d184 cues=2 offsetMs=250 mediaOffset=3277"
+        },
+        {
+          "name": "V10-B account refresh/reload restores audio media progress, subtitle offset, linked bilingual text",
+          "status": "PASS",
+          "detail": "mediaMs=3277 persistedAbs=3277 linked=text-685ce6d1-67ad-4f36-a3df-19494e04d184"
+        },
+        {
+          "name": "V10-B logout returns to isolated guest partition without account audio/subtitle/text visibility",
+          "status": "PASS",
+          "detail": "guest library excludes account partition"
+        },
+        {
+          "name": "V10-B login again restores account audio, subtitle and bilingual link; progress preserved",
+          "status": "PASS",
+          "detail": "mediaMs=3277 linked=text-685ce6d1-67ad-4f36-a3df-19494e04d184"
+        }
+      ]
+    },
+    {
+      "file": "v-scenario-f.json",
+      "status": "PASS",
+      "error": null,
+      "checks": 6,
+      "passChecks": 6,
+      "failedChecks": [],
+      "measurementsKeys": [
+        "corruptError",
+        "abortError",
+        "replacementNewAsset",
+        "largeBookBytes",
+        "pendingChoices",
+        "relink",
+        "keepOldNew"
+      ],
+      "checksList": [
+        {
+          "name": "V10-F corrupt replacement rejected with error; original asset/storage untouched",
+          "status": "PASS",
+          "detail": "error=INVALID_REPLACEMENT_MEDIA · UNSUPPORTED_OR_CORRUPT_AUDIO"
+        },
+        {
+          "name": "V10-F OPFS write abort during replacement cleans staged media, original intact",
+          "status": "PASS",
+          "detail": "error=STORAGE_ABORTED"
+        },
+        {
+          "name": "V10-F replacement after failures succeeds; new version active, old archived, playable",
+          "status": "PASS",
+          "detail": "new=aud-80f15752 oldPreserved=true"
+        },
+        {
+          "name": "V10-F pending identity panel offers 4 actions; cancel keeps old source/storage/progress untouched",
+          "status": "PASS",
+          "detail": "choices=4"
+        },
+        {
+          "name": "V10-F relink original (missing source) asserts user confirmation, keeps asset id/ranges/progress, new media playable",
+          "status": "PASS",
+          "detail": "oldKey=media-d705a6bb newKey=media-76fbaeeb"
+        },
+        {
+          "name": "V10-F keep-old+new-version preserves archived old metadata/media key and switches chapters/progress to new version",
+          "status": "PASS",
+          "detail": "oldKey=media-6a3bd03e newKey=media-703c299a"
+        }
+      ]
+    },
+    {
+      "file": "v-scenario-g.json",
+      "status": "PASS",
+      "error": null,
+      "checks": 6,
+      "passChecks": 6,
+      "failedChecks": [],
+      "measurementsKeys": [
+        "grains",
+        "fourLayerFrames",
+        "focus",
+        "alternation",
+        "rolesAvailable"
+      ],
+      "checksList": [
+        {
+          "name": "V10-G F-B .gflux bilingual player starts, advances story cursor, pauses",
+          "status": "PASS",
+          "detail": "cursor=1 revision=11"
+        },
+        {
+          "name": "V10-G seven grains applied and restarted via real UI controls",
+          "status": "PASS",
+          "detail": "chapter@1 phrase@1 count@1 paragraph@1 semantic@1 duration@1 sentence@1"
+        },
+        {
+          "name": "V10-G four-level nested policy frames via Layers UI apply and persist",
+          "status": "PASS",
+          "detail": "hierarchyLayers=3 levels=4"
+        },
+        {
+          "name": "V10-G temporary focus/重听 plays separately without advancing story progress",
+          "status": "PASS",
+          "detail": "{\"status\":\"精听\",\"pressed\":\"true\",\"cursorBeforeFocus\":2,\"cursorDuringFocus\":2,\"cursorAfterFocus\":2}"
+        },
+        {
+          "name": "V10-G alternate .gflux story player -> original audio workspace: local media progress separate; single active host",
+          "status": "PASS",
+          "detail": "{\"host\":{\"audioElements\":1,\"playingAudioElements\":1,\"storyButtonPlayVisible\":true,\"storyStatus\":\"已暂停\"},\"storyCursorBefore\":2,\"during\":2,\"mediaOffset\":3315}"
+        },
+        {
+          "name": "V10-G return to .gflux player resumes preserved story cursor; story advancement leaves audio media progress isolated",
+          "status": "PASS",
+          "detail": "story 2->3 mediaOffset=3315"
+        }
+      ]
+    },
+    {
+      "file": "v-sleep-timer.json",
+      "status": "PASS",
+      "error": null,
+      "checks": 2,
+      "passChecks": 2,
+      "failedChecks": [],
+      "measurementsKeys": [
+        "timerMinutes",
+        "wallExpiryMs",
+        "wallExpirySec",
+        "chapterCrossings",
+        "chaptersVisited",
+        "rateChanges",
+        "finalChapterIndex",
+        "finalRangeId",
+        "finalAssetId",
+        "persistedOffsetMs",
+        "persistedAbsoluteMs",
+        "persistedRate",
+        "persistedMediaDeltaMs",
+        "expiredPaused",
+        "resumedAfterExpiry",
+        "resumeMediaMs",
+        "sampleCount"
+      ],
+      "checksList": [
+        {
+          "name": "V05 real 5-minute sleep timer expiry pauses playback (wall clock, no shortening)",
+          "status": "PASS",
+          "detail": "wallExpiryMs=300404 chapter=1 crossings=1 rates=[1.5,2,1.25,1]"
+        },
+        {
+          "name": "V05 chapter crossing + rate changes during sleep window persist independent media progress",
+          "status": "PASS",
+          "detail": "persistedAbs=104897 mediaRange=0+104897 rate=1 asset=aud-3c92f4a6"
+        }
+      ]
+    },
+    {
+      "file": "v-storage-failures.json",
+      "status": "PASS",
+      "error": null,
+      "checks": 5,
+      "passChecks": 5,
+      "failedChecks": [],
+      "measurementsKeys": [
+        "opfsAbortError",
+        "idbFailureError",
+        "crossBackend",
+        "startupMarkers",
+        "crashMediaKey"
+      ],
+      "checksList": [
+        {
+          "name": "V09 OPFS write abort mid-import rolls back and removes partial media/marker",
+          "status": "PASS",
+          "detail": "error=STORAGE_ABORTED files=0"
+        },
+        {
+          "name": "V09 IDB metadata write failure after staging rolls back and discards staged media",
+          "status": "PASS",
+          "detail": "error=本地存储配额已满，导入已回滚"
+        },
+        {
+          "name": "V09 cross-backend replacements OPFS -> IDB fallback -> OPFS preserve identity/chapters/progress and archives",
+          "status": "PASS",
+          "detail": "old=opfs fallback=idb_blob(fallback:API_MISSING) back=opfs"
+        },
+        {
+          "name": "V09 startup cleanup preserves active staging and reclaims expired media",
+          "status": "PASS",
+          "detail": "markers=1 files=3"
+        },
+        {
+          "name": "V09 incomplete import crash/reopen: active lease preserved, expired marker/media reclaimed, no partial commit",
+          "status": "PASS",
+          "detail": "key=media-29921abb-142d-49c0-8a66-eeb8a1a65381"
+        }
+      ]
+    },
+    {
+      "file": "v-text-align-1100.json",
+      "status": "PASS",
+      "error": null,
+      "checks": 6,
+      "passChecks": 6,
+      "failedChecks": [],
+      "measurementsKeys": [
+        "pairs",
+        "initialLinks",
+        "targetedConfirmations",
+        "relinkManual",
+        "finalLinks",
+        "finalConfirmed",
+        "finalBookAlignment",
+        "revision",
+        "targetTextChars",
+        "cardText"
+      ],
+      "checksList": [
+        {
+          "name": "V06 bilingual UI imports 1100 structural alignment pairs with bounded pagination",
+          "status": "PASS",
+          "detail": "links=1100 pageInfo=1–20 / 1100 chapterCount=1"
+        },
+        {
+          "name": "V06 confirm operations at 101st, 1000th and last (1100th) alignments persist via UI",
+          "status": "PASS",
+          "detail": "confirmed=3 pending=1097 revision=4"
+        },
+        {
+          "name": "V06 relink selected bounded-window sentences persists manual alignment",
+          "status": "PASS",
+          "detail": "before=1100 after=1100 manual=1 confirmed=3"
+        },
+        {
+          "name": "V06 localized edit/save preserves original and non-overlapping confirmations",
+          "status": "PASS",
+          "detail": "links=1100 confirmed=3 targetLen=78118"
+        },
+        {
+          "name": "V06 refresh/reload restores 1100 alignments with targeted confirmations intact",
+          "status": "PASS",
+          "detail": "confirmed=3 manual=1 revision=6"
+        },
+        {
+          "name": "V06 confirm-all over 1100 alignments persists across refresh and restores confirmed state",
+          "status": "PASS",
+          "detail": "confirmed=1100 alignment=confirmed links=1100"
+        }
+      ]
+    },
+    {
+      "file": "v-text-large.json",
+      "status": "PASS",
+      "error": null,
+      "checks": 2,
+      "passChecks": 2,
+      "failedChecks": [],
+      "measurementsKeys": [],
+      "checksList": [
+        {
+          "name": "V01 1,000,000 Chinese chars browser full chain: import Worker->IDB->reader jump->reload restore->delete",
+          "status": "PASS",
+          "detail": "file=2.84MiB preview=923ms importStore=1504ms chapters=234 idbLogical=5.76MiB open=129ms jump=28ms cold=400ms heapDelta=9.2MiB deleteReclaimed=172KiB"
+        },
+        {
+          "name": "V02 3,000,000 Chinese chars browser full chain: import Worker->IDB->reader jump->reload restore->delete",
+          "status": "PASS",
+          "detail": "file=8.51MiB preview=2202ms importStore=3953ms chapters=701 idbLogical=17.28MiB open=174ms jump=50ms cold=486ms heapDelta=-9.8MiB deleteReclaimed=496KiB"
+        }
+      ]
+    }
+  ]
+}

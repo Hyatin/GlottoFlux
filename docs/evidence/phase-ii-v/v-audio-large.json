@@ -1,0 +1,89 @@
+{
+  "startedAt": "2027-01-01T01:37:19.654Z",
+  "browser": "156.0.8078.159",
+  "targetMiB": 270,
+  "checks": [
+    {
+      "name": "V03 270MiB valid WAV imported via real UI to OPFS",
+      "status": "PASS",
+      "detail": "bytes=283115520 mediaKey=media-9042c643-24ca- preview=405ms import=2365ms opfs=283115520 staging=0"
+    },
+    {
+      "name": "V03 seek middle/end, play/pause and persisted progress on 270MiB source",
+      "status": "PASS",
+      "detail": "durationMs=35389435 seekMid=194ms seekEnd=192ms playAt=35000415 persistedAbs=35000432"
+    },
+    {
+      "name": "V03 reopen/restore 270MiB media identity and absolute position",
+      "status": "PASS",
+      "detail": "beforeOffset=35000432 restoredOffset=35000432 media=35000432 asset=aud-40afd6f9"
+    },
+    {
+      "name": "V03 delete releases 270MiB OPFS media and storage",
+      "status": "PASS",
+      "detail": "reclaimed=270MiB opfsExists=false"
+    }
+  ],
+  "status": "PASS",
+  "resourceStart": {
+    "memAvailableMb": 2120,
+    "tempC": 52.35,
+    "diskFreeMb": 139448,
+    "swapDeltaPages": 0,
+    "ownSwapDeltaPages": 0,
+    "swapUsedDeltaPages": 0,
+    "swapActivityDeltaPages": 0,
+    "violation": null
+  },
+  "fixture": {
+    "pathName": "large-270mib.wav",
+    "bytes": 283115520,
+    "mib": 270,
+    "durationMs": 35389435
+  },
+  "previewMs": 405,
+  "measurements": {
+    "importMs": 2365,
+    "previewMs": 405,
+    "openMs": 635,
+    "durationMs": 35389435,
+    "seekMidMs": 194,
+    "seekLateMs": 192,
+    "playTimeMs": 35000415,
+    "persistedAbsoluteMs": 35000432,
+    "restoredOffsetMs": 35000432,
+    "restoredMediaMs": 35000432,
+    "opfsSize": 283115520,
+    "estimateBeforeImportBytes": 221184,
+    "estimateAfterImportBytes": 283410996,
+    "storageGrowthBytes": 283189812,
+    "estimateBeforeDeleteBytes": 283410996,
+    "estimateAfterDeleteBytes": 295246,
+    "storageReclaimedBytes": 283115750,
+    "opfsRemovedAfterDelete": true,
+    "idbRecordsAfterDelete": {
+      "books": 0,
+      "assets": 0
+    },
+    "resourceStart": {
+      "memAvailableMb": 2120,
+      "tempC": 52.35,
+      "diskFreeMb": 139448,
+      "swapDeltaPages": 0,
+      "ownSwapDeltaPages": 0,
+      "swapUsedDeltaPages": 0,
+      "swapActivityDeltaPages": 0,
+      "violation": null
+    },
+    "resourceEnd": {
+      "memAvailableMb": 1738.4,
+      "tempC": 51.25,
+      "diskFreeMb": 139448,
+      "swapDeltaPages": 0,
+      "ownSwapDeltaPages": 0,
+      "swapUsedDeltaPages": 13708,
+      "swapActivityDeltaPages": 4580,
+      "violation": null
+    }
+  }
+}

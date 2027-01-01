@@ -1128,7 +1128,7 @@ export async function replaceAudioAssetFile(
           return { ok: false, error: { code: 'IDENTITY_UNVERIFIED_OLD_EXISTS_KEEP_NEW_VERSION', detail: classification.reason } };
       }
     }
-    if (classification.mode === 'relink_user_asserted' && options.action !== 'relink_asserted_same' && !options.userConfirmedSameFile)
+    if (classification.mode === 'relink_user_asserted' && options.action !== 'relink_asserted_same' && options.action !== 'relink_original' && !options.userConfirmedSameFile)
       return { ok: false, error: { code: 'IDENTITY_CHOICE_REQUIRED', detail: classification.reason } };
     if (classification.requiresConfirm && options.confirmIncompatible !== true && options.action !== 'confirm_incompatible')
       return { ok: false, error: { code: 'INCOMPATIBLE_REPLACEMENT_REQUIRES_CONFIRM', detail: classification.reason } };

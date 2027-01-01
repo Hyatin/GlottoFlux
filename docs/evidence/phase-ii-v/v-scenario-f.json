@@ -1,0 +1,59 @@
+{
+  "startedAt": "2027-01-01T01:55:40.004Z",
+  "browser": "156.0.8078.159",
+  "checks": [
+    {
+      "name": "V10-F corrupt replacement rejected with error; original asset/storage untouched",
+      "status": "PASS",
+      "detail": "error=INVALID_REPLACEMENT_MEDIA · UNSUPPORTED_OR_CORRUPT_AUDIO"
+    },
+    {
+      "name": "V10-F OPFS write abort during replacement cleans staged media, original intact",
+      "status": "PASS",
+      "detail": "error=STORAGE_ABORTED"
+    },
+    {
+      "name": "V10-F replacement after failures succeeds; new version active, old archived, playable",
+      "status": "PASS",
+      "detail": "new=aud-80f15752 oldPreserved=true"
+    },
+    {
+      "name": "V10-F pending identity panel offers 4 actions; cancel keeps old source/storage/progress untouched",
+      "status": "PASS",
+      "detail": "choices=4"
+    },
+    {
+      "name": "V10-F relink original (missing source) asserts user confirmation, keeps asset id/ranges/progress, new media playable",
+      "status": "PASS",
+      "detail": "oldKey=media-d705a6bb newKey=media-76fbaeeb"
+    },
+    {
+      "name": "V10-F keep-old+new-version preserves archived old metadata/media key and switches chapters/progress to new version",
+      "status": "PASS",
+      "detail": "oldKey=media-6a3bd03e newKey=media-703c299a"
+    }
+  ],
+  "status": "PASS",
+  "measurements": {
+    "corruptError": "INVALID_REPLACEMENT_MEDIA · UNSUPPORTED_OR_CORRUPT_AUDIO",
+    "abortError": "STORAGE_ABORTED",
+    "replacementNewAsset": "aud-80f15752-b06b-4eb9-b893-691856e12142",
+    "largeBookBytes": 68157396,
+    "pendingChoices": [
+      "重新关联原文件（仅源缺失时）",
+      "替换为不同音源（新版本）",
+      "保留旧音源并增加新版本",
+      "取消"
+    ],
+    "relink": {
+      "assetId": "aud-b6ee17ff-5473-4bf5-a93e-e0d22a6479a5",
+      "storageKey": "guest/media-76fbaeeb-fae5-4ba6-8ce6-e915f8c5eb1f",
+      "identityEvidence": "user_asserted_same_content"
+    },
+    "keepOldNew": {
+      "oldId": "aud-42db2e32-eb68-4c70-8b4c-d42cac088a1a",
+      "newId": "aud-598aa659-a182-4a62-ad8f-2e27c20bf6c9",
+      "assets": 2
+    }
+  }
+}

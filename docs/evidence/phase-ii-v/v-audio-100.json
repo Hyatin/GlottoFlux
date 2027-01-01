@@ -1,0 +1,45 @@
+{
+  "startedAt": "2027-01-01T01:38:24.830Z",
+  "browser": "156.0.8078.159",
+  "checks": [
+    {
+      "name": "V04 100 independent audio files (90 WAV + 10 real MP3) natural-sorted 1..100 in preview UI",
+      "status": "PASS",
+      "detail": "preview=1755ms mp3FirstBytes=10283 order0=第1集.wav order9=第10集.mp3 order99=第100集.mp3"
+    },
+    {
+      "name": "V04 batch imported 100 chapters/assets locally incl real MP3",
+      "status": "PASS",
+      "detail": "importMs=3740 assets=100 mp3=10 storage=opfs staging=0"
+    },
+    {
+      "name": "V04 chapter nav 0/49/99 and automatic cross-chapter boundary via real playback",
+      "status": "PASS",
+      "detail": "autoChapter=1 asset=aud-91cf14c6"
+    },
+    {
+      "name": "V04 reload restores chapter 50 offset/asset identity",
+      "status": "PASS",
+      "detail": "offset=812 asset=aud-8818aa6e"
+    }
+  ],
+  "files": 100,
+  "mp3": 10,
+  "wav": 90,
+  "status": "PASS",
+  "mp3SampleBytes": 10283,
+  "measurements": {
+    "previewMs": 1755,
+    "importMs": 3740,
+    "chapterOptions": 100,
+    "dur0": 1200,
+    "autoChapter": 1,
+    "restoredChapter": 50,
+    "restoredOffsetMs": 812,
+    "assetsByFormat": {
+      "mp3": 10,
+      "wav": 90
+    },
+    "storage": "opfs"
+  }
+}

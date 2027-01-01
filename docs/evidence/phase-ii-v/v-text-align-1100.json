@@ -1,0 +1,50 @@
+{
+  "startedAt": "2027-01-01T01:47:14.648Z",
+  "browser": "156.0.8078.159",
+  "pairs": 1100,
+  "checks": [
+    {
+      "name": "V06 bilingual UI imports 1100 structural alignment pairs with bounded pagination",
+      "status": "PASS",
+      "detail": "links=1100 pageInfo=1–20 / 1100 chapterCount=1"
+    },
+    {
+      "name": "V06 confirm operations at 101st, 1000th and last (1100th) alignments persist via UI",
+      "status": "PASS",
+      "detail": "confirmed=3 pending=1097 revision=4"
+    },
+    {
+      "name": "V06 relink selected bounded-window sentences persists manual alignment",
+      "status": "PASS",
+      "detail": "before=1100 after=1100 manual=1 confirmed=3"
+    },
+    {
+      "name": "V06 localized edit/save preserves original and non-overlapping confirmations",
+      "status": "PASS",
+      "detail": "links=1100 confirmed=3 targetLen=78118"
+    },
+    {
+      "name": "V06 refresh/reload restores 1100 alignments with targeted confirmations intact",
+      "status": "PASS",
+      "detail": "confirmed=3 manual=1 revision=6"
+    },
+    {
+      "name": "V06 confirm-all over 1100 alignments persists across refresh and restores confirmed state",
+      "status": "PASS",
+      "detail": "confirmed=1100 alignment=confirmed links=1100"
+    }
+  ],
+  "status": "PASS",
+  "measurements": {
+    "pairs": 1100,
+    "initialLinks": 1100,
+    "targetedConfirmations": 3,
+    "relinkManual": 1,
+    "finalLinks": 1100,
+    "finalConfirmed": 1100,
+    "finalBookAlignment": "confirmed",
+    "revision": 7,
+    "targetTextChars": 78118,
+    "cardText": "1\n1100 Pairs Bilingual\n未知作者 · en / zh-Hans\n本机\n1 章\n78118 字符\n对齐：已确认\n来源完整\n可阅读：是 · 音频：未生成（不可播放） · 翻译/语音：未自动执行\n阅读进度： 第 1/1 章 "
+  }
+}

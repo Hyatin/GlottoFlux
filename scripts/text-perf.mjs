@@ -8,7 +8,7 @@ import {
   localBasicSegmenter,
 } from '@glottoflux/application';
 
-const outDir = resolve('docs/evidence/text2');
+const outDir = resolve(process.env.GF_TEXT_PERF_OUT ?? 'docs/evidence/phase-ii-v/text-perf');
 mkdirSync(outDir, { recursive: true });
 const report = {
   startedAt: new Date().toISOString(),

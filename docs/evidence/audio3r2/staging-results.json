@@ -1,5 +1,5 @@
 {
-  "startedAt": "2027-01-01T00:30:25.227Z",
+  "startedAt": "2027-01-01T02:05:50.454Z",
   "browser": "156.0.8078.159",
   "checks": [
     {
@@ -30,17 +30,17 @@
     {
       "name": "AR-R01 batch import concurrent with other-tab library refresh succeeds; active staging not deleted",
       "status": "PASS",
-      "detail": "{\"observedMarkers\":1,\"observed\":{\"key\":\"media-75331dc2-d3a3-4106-a49e-aedefba44ff9\",\"state\":\"writing\",\"leaseFuture\":true},\"assets\":2}"
+      "detail": "{\"observedMarkers\":1,\"observed\":{\"key\":\"media-2fcafd27-bcbe-4734-abb5-7d43fed133e0\",\"state\":\"writing\",\"leaseFuture\":true},\"assets\":2}"
     },
     {
       "name": "AR-R01 crash mid-import: active lease preserved, expired marker/media reclaimed, no partial commit",
       "status": "PASS",
-      "detail": "key=media-28b1d92b-6f79-49f3-9b9a-123d83e6efbc"
+      "detail": "key=media-71a0870f-3d8e-4d87-b87f-98a9b915ceef"
     },
     {
       "name": "AR-R01 replacement staging atomically committed with marker removed, old archived preserved",
       "status": "PASS",
-      "detail": "oldKey=media-35e65416-e newKey=media-6cbc144f-8"
+      "detail": "oldKey=media-e7543fcd-2 newKey=media-b9474979-9"
     },
     {
       "name": "AR-R01 IDB blob fallback: batch import, active preserved, expired reclaimed, residual committed marker-only",

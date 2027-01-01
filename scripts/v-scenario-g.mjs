@@ -105,9 +105,6 @@ try {
   // Four-level nested hierarchy UI (max 3 nested group frames => 4 levels total) via Layers controls.
   await click('Pause'); await waitFor((s) => s.cp.status === 'paused');
   await openEditor();
-  const advDetails = page.locator('details.advanced').first();
-  await advDetails.waitFor({ timeout: 8000 });
-  if (!(await advDetails.evaluate((d) => d.open))) await advDetails.locator('summary').click().catch(() => {});
   await page.locator('.layers').waitFor({ timeout: 8000 });
   // Select deepest leaf row and wrap it three times.
   for (let depth = 0; depth < 3; depth++) {
@@ -117,8 +114,8 @@ try {
     let leaf = null;
     for (let i = n - 1; i >= 0; i--) { const t = await rows.nth(i).innerText(); if (!/Each|每/.test(t) && !/items|项/.test(t)) { leaf = rows.nth(i); break; } }
     if (!leaf) leaf = rows.last();
-    await leaf.click();
     const nestBtn = page.locator('.layers').getByRole('button', { name: /^嵌套$|^Group$/ }).first();
+    if (!(await nestBtn.isVisible().catch(() => false))) { await leaf.click(); await delay(150); }
     await nestBtn.waitFor({ timeout: 5000 });
     await nestBtn.click();
     await delay(250);
@@ -132,6 +129,7 @@ try {
   // Restore simple policy for focus/isolation checks.
   await click('Pause').catch(() => {});
   await ensureSimplePolicy();
+  await view(page, 'player');
   if ((await snapshot()).cp.status !== 'playing') { await click('Play'); }
   const beforePlay = await snapshot();
   await waitFor((s) => s.cp.storyCursor > beforePlay.cp.storyCursor, 25000);

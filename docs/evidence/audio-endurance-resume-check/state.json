@@ -1,0 +1,27 @@
+{
+  "runId": "2027-01-01T02-07-12-063Z",
+  "startedAt": "2027-01-01T02:07:12.164Z",
+  "startedAtMs": 1798769232164,
+  "plannedEndMs": 1798769304164,
+  "durationSec": 72,
+  "sampleMs": 15000,
+  "status": "completed",
+  "pid": 1200821,
+  "version": {
+    "commit": "3774a265bd04fa6a74ed026375fdbcd20bf8599c",
+    "node": "v24.24.0",
+    "chromiumExecutable": "/usr/bin/chromium",
+    "npm": "12.2.3"
+  },
+  "lastSampleIndex": 6,
+  "totalAccumulated": {
+    "playedMediaMs": 50011.775000000016,
+    "playedWallMs": 46408.60000002384,
+    "rangeSwitches": 0
+  },
+  "profilePath": "/tmp/gf-endurance-profile-MSjoLM",
+  "guardTriggered": null,
+  "elapsedSec": 69,
+  "exitCode": 0,
+  "finishedAt": "2027-01-01T02:08:21.779Z"
+}

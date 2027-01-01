@@ -53,11 +53,14 @@ async function readIdb(p = page) {
     const db = await new Promise((ok, bad) => { const r = indexedDB.open('GlottoFlux.texts.guest', 1); r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error); });
     const all = (s) => new Promise((ok) => { const r = db.transaction(s).objectStore(s).getAll(); r.onsuccess = () => ok(r.result); });
     const books = await all('books'), chapters = await all('chapters'), originals = await all('originals'), positions = await all('positions');
+    const origKeys = await new Promise((ok) => { const r = db.transaction('originals').objectStore('originals').getAllKeys(); r.onsuccess = () => ok(r.result); });
     db.close();
+    const intactId = books.find((b) => b.title === 'Intact Existing')?.id;
+    const intactOriginals = origKeys.map((k, i) => ({ key: String(k), value: originals[i] })).filter((x) => intactId && x.key.startsWith(intactId + '|')).map((x) => x.value);
     return {
       bookCount: books.length, chapterCount: chapters.length, originalCount: originals.length, positionCount: positions.length,
       books: books.map((b) => ({ id: b.id, title: b.title, revision: b.revision, contentHash: b.contentHash, sourceIntegrity: b.sourceIntegrity, alignment: b.alignment, chapterCount: b.chapterCount })),
-      intactHash: JSON.stringify({ chapters: chapters.filter((c) => c.bookId === books.find((b) => b.title === 'Intact Existing')?.id), originals: originals.filter((o) => chapters.some((c) => c.bookId === books.find((b) => b.title === 'Intact Existing')?.id && c.index === o.index)) }),
+      intactHash: JSON.stringify({ chapters: chapters.filter((c) => c.bookId === intactId), originals: intactOriginals }),
     };
   });
 }
@@ -94,7 +97,7 @@ try {
     { name: 'duplicate-chapter-index', file: 'corrupt-dup-ch-index.json', content: JSON.stringify({ ...valid, book: { ...valid.book, chapterCount: 2, chapterTitles: [...valid.book.chapterTitles, 'dup'] }, chapters: [valid.chapters[0], { ...valid.chapters[0], id: 'other-id', index: 0 }] }), expect: /DUPLICATE_CHAPTER_INDEX|重复|Duplicate/i },
     { name: 'missing-original-source', file: 'corrupt-missing-original.json', content: JSON.stringify({ ...valid, originals: valid.originals.slice(0, 1) }), expect: /MISSING_ORIGINAL_SOURCE|缺失|missing/i },
     { name: 'chapter-count-mismatch', file: 'corrupt-count.json', content: JSON.stringify({ ...valid, book: { ...valid.book, chapterCount: 3 } }), expect: /CHAPTER_COUNT_MISMATCH|章节|Count/i },
-    { name: 'duplicate-alignment-id', file: 'corrupt-dup-align.json', content: (() => { const v = structuredClone(valid); const ch = v.chapters[0]; const c = ch.targetText.length; const n = (ch.nativeText ?? '').length; ch.alignments = [{ id: 'same', targetStart: 0, targetEnd: c, nativeStart: 0, nativeEnd: n, confidence: 'unconfirmed', status: 'pending', source: 'manual' }, { id: 'same', targetStart: 0, targetEnd: c, nativeStart: 0, nativeEnd: n, confidence: 'unconfirmed', status: 'pending', source: 'manual' }]; return JSON.stringify(v); })(), expect: /INVALID_ALIGNMENT_ID|对齐|invalid/i },
+    { name: 'duplicate-alignment-id', file: 'corrupt-dup-align.json', content: (() => { const v = structuredClone(valid); const ch = v.chapters[0]; const c = ch.targetText.length; ch.alignments = [{ id: 'same', targetStart: 0, targetEnd: c, nativeStart: null, nativeEnd: null, confidence: 'unconfirmed', status: 'pending', source: 'manual' }, { id: 'same', targetStart: 0, targetEnd: c, nativeStart: null, nativeEnd: null, confidence: 'unconfirmed', status: 'pending', source: 'manual' }]; return JSON.stringify(v); })(), expect: /INVALID_ALIGNMENT_ID|对齐|invalid/i },
   ];
   for (const c of corrupt) {
     const p = resolve(work, c.file);
@@ -127,8 +130,7 @@ try {
   pass('V07 duplicate IDs/reimport: valid backup imported twice yields distinct local records without overwrite', `records=${newOnes.length} uniqueIds=${new Set(newOnes.map((b) => b.id)).size}`);
   // Concurrent import from two tabs of the same valid backup.
   const page2 = await context.newPage(); await wire(page2);
-  await page2.goto(url + '/?book=F-B'); await page2.locator('button.play').first().waitFor({ timeout: 15000 });
-  await page2.locator('.rail a[href="#texts"]').click(); await page2.locator('.textWorkspace h1').waitFor();
+  await page2.goto(url + '/?book=F-B#texts'); await page2.locator('.textWorkspace h1').waitFor({ timeout: 15000 });
   const beforeConcurrent = await readIdb();
   await page.getByLabel('Import text backup').setInputFiles(validPath);
   await page2.getByLabel('Import text backup').setInputFiles(validPath);
@@ -163,6 +165,8 @@ try {
   assert(/存储|QUOTA|space/i.test(quotaErr), quotaErr);
   await page.evaluate(() => { IDBObjectStore.prototype.put = window.__origPutVF; });
   await closePreview();
+  const backBtn = page.getByRole('button', { name: /返回文本书库/ });
+  if (await backBtn.count()) { await backBtn.first().click(); await page.locator('.twBookCard').first().waitFor({ timeout: 10000 }); }
   const afterQuota = await readIdb();
   assert.equal(afterQuota.bookCount, beforeQuota.bookCount, 'quota rollback book count');
   assert.equal(afterQuota.chapterCount, beforeQuota.chapterCount, 'quota rollback chapter count');

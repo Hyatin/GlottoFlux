@@ -1,0 +1,37 @@
+{
+  "startedAt": "2027-01-01T01:53:10.220Z",
+  "browser": "156.0.8078.159",
+  "checks": [
+    {
+      "name": "V10-B account audio + subtitle (+250ms offset) + bilingual text link persisted",
+      "status": "PASS",
+      "detail": "linked=text-685ce6d1-67ad-4f36-a3df-19494e04d184 cues=2 offsetMs=250 mediaOffset=3277"
+    },
+    {
+      "name": "V10-B account refresh/reload restores audio media progress, subtitle offset, linked bilingual text",
+      "status": "PASS",
+      "detail": "mediaMs=3277 persistedAbs=3277 linked=text-685ce6d1-67ad-4f36-a3df-19494e04d184"
+    },
+    {
+      "name": "V10-B logout returns to isolated guest partition without account audio/subtitle/text visibility",
+      "status": "PASS",
+      "detail": "guest library excludes account partition"
+    },
+    {
+      "name": "V10-B login again restores account audio, subtitle and bilingual link; progress preserved",
+      "status": "PASS",
+      "detail": "mediaMs=3277 linked=text-685ce6d1-67ad-4f36-a3df-19494e04d184"
+    }
+  ],
+  "status": "PASS",
+  "measurements": {
+    "accountId": "12fe9778-a7af-42c5-a2b8-97a600329855",
+    "audioBookId": "audiobook-4cd477e9-d1d3-4414-b51a-d6508e9a5d10",
+    "linkedTextBookId": "text-685ce6d1-67ad-4f36-a3df-19494e04d184",
+    "subtitleCues": 2,
+    "subtitleOffsetMs": 250,
+    "progressBeforeMs": 3277,
+    "progressRestoredMs": 3277,
+    "reloginMediaMs": 3277
+  }
+}

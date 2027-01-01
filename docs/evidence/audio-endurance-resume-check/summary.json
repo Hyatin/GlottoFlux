@@ -1,0 +1,112 @@
+{
+  "status": "completed",
+  "exitCode": 0,
+  "startedAt": "2027-01-01T02:07:12.164Z",
+  "finishedAt": "2027-01-01T02:08:21.779Z",
+  "plannedDurationSec": 72,
+  "actualElapsedSec": 70,
+  "sampleIntervalMs": 15000,
+  "samplesPath": "/home/hyatin/GlottoFlux/docs/evidence/audio-endurance-resume-check/samples.jsonl",
+  "eventsPath": "/home/hyatin/GlottoFlux/docs/evidence/audio-endurance-resume-check/events.jsonl",
+  "sampleCount": 7,
+  "pid": 1200821,
+  "version": {
+    "commit": "3774a265bd04fa6a74ed026375fdbcd20bf8599c",
+    "node": "v24.24.0",
+    "chromiumExecutable": "/usr/bin/chromium",
+    "npm": "12.2.3"
+  },
+  "browser": "chromium Chromium 156.0.8078.159 built on Debian GNU/Linux 13 (trixie)",
+  "totals": {
+    "playedMediaSec": 50.012,
+    "playedWallSec": 46.409,
+    "rangeSwitches": 0
+  },
+  "autoTransitions": {
+    "rangeSwitches": 0,
+    "chapterCrossings": 0
+  },
+  "ownershipTransfers": 2,
+  "restartMetrics": {
+    "atSeconds": 61,
+    "before": {
+      "mediaMs": 26801,
+      "offsetInRangeMs": 26817,
+      "absoluteMediaMs": 26817,
+      "assetId": "aud-721504de-828c-4475-a010-a80a139c0248",
+      "rangeId": "range-1-0",
+      "rate": 1.25,
+      "revision": 74,
+      "paused": true
+    },
+    "after": {
+      "restoredOffsetMs": 26817,
+      "restoredMediaMs": 26817,
+      "assetId": "aud-721504de-828c-4475-a010-a80a139c0248",
+      "rangeId": "range-1-0",
+      "rate": 1.25,
+      "paused": true,
+      "revision": 74,
+      "writerFence": 5
+    },
+    "seekErrorMs": 0,
+    "offsetDeltaMs": 0,
+    "identityPreserved": true,
+    "paused": true,
+    "notes": "原声默认仅保存在本机；未识别/未对齐时只记录独立媒体进度，不伪造句级语义锚点、双语对齐或可信学习进度。",
+    "error": ""
+  },
+  "finalSave": {
+    "label": "final",
+    "mediaBeforePauseMs": 36623,
+    "mediaMs": 36623,
+    "mediaAfterPauseMs": 0,
+    "paused": true,
+    "offsetInRangeMs": 36652,
+    "rangeStartMs": 0,
+    "rangeEndMs": 300000,
+    "absoluteMediaMs": 36652,
+    "assetId": "aud-721504de-828c-4475-a010-a80a139c0248",
+    "rangeId": "range-1-0",
+    "chapterIndex": 0,
+    "rangeIndex": 0,
+    "playbackRate": 1.25,
+    "revision": 85,
+    "updatedAt": 1798769300848,
+    "mediaErrorMs": -29
+  },
+  "abnormalPauses": 0,
+  "errorsTotal": 0,
+  "guardTriggered": null,
+  "guard": {
+    "limits": {
+      "memAvailableMinMb": 1024,
+      "tempMaxC": 75,
+      "diskFreeMinBytes": 5368709120,
+      "swapDeltaMaxPages": 512
+    },
+    "baseline": {
+      "memAvailableMb": 2243.65625,
+      "swapUsedPages": 1729680,
+      "swapTotalMb": 20479.96875,
+      "swapActivityPages": 2547764,
+      "ownChromiumSwapPages": 0,
+      "diskFreeBytes": 146216747008
+    },
+    "triggered": null
+  },
+  "eventsFile": "/home/hyatin/GlottoFlux/docs/evidence/audio-endurance-resume-check/events.jsonl",
+  "resumableStatePath": "/home/hyatin/GlottoFlux/docs/evidence/audio-endurance-resume-check/state.json",
+  "profilePath": "/tmp/gf-endurance-profile-MSjoLM",
+  "profileRetained": false,
+  "lastResource": {
+    "tempC": 50.15,
+    "memAvailableMb": 2315.6,
+    "swapDeltaPages": 0,
+    "swapActivityDeltaPages": 21,
+    "swapUsedDeltaPages": -4,
+    "diskFreeMb": 139443,
+    "chromiumRssMb": 0,
+    "chromiumCpuPct": null
+  }
+}

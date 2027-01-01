@@ -128,10 +128,10 @@ try {
   pass('V10-F corrupt replacement rejected with error; original asset/storage untouched', `error=${corruptErr.slice(0, 100)}`);
   // 2. OPFS write abort during replacement -> staged discarded, original intact.
   const filesBeforeAbort = await opfsFiles();
-  await page.evaluate(() => { window.__gfOpfsFailAfter = 1; });
+  await page.evaluate(() => { window.__gfOpfsFailAfter = 0.25; });
   await page.getByLabel('Replace audio source').setInputFiles(small2);
-  await page.locator('.awError').waitFor({ timeout: 20000 });
-  const abortErr = await page.locator('.awError').innerText();
+  await page.locator('.awError').filter({ hasText: /STORAGE_ABORTED/ }).waitFor({ timeout: 20000 });
+  const abortErr = await page.locator('.awError').filter({ hasText: /STORAGE_ABORTED/ }).innerText();
   await page.evaluate(() => { window.__gfOpfsFailAfter = 0; });
   await delay(500);
   m = await db();

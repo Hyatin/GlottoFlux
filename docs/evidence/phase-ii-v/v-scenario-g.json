@@ -1,0 +1,142 @@
+{
+  "startedAt": "2027-01-01T01:58:16.161Z",
+  "browser": "156.0.8078.159",
+  "checks": [
+    {
+      "name": "V10-G F-B .gflux bilingual player starts, advances story cursor, pauses",
+      "status": "PASS",
+      "detail": "cursor=1 revision=11"
+    },
+    {
+      "name": "V10-G seven grains applied and restarted via real UI controls",
+      "status": "PASS",
+      "detail": "chapter@1 phrase@1 count@1 paragraph@1 semantic@1 duration@1 sentence@1"
+    },
+    {
+      "name": "V10-G four-level nested policy frames via Layers UI apply and persist",
+      "status": "PASS",
+      "detail": "hierarchyLayers=3 levels=4"
+    },
+    {
+      "name": "V10-G temporary focus/重听 plays separately without advancing story progress",
+      "status": "PASS",
+      "detail": "{\"status\":\"精听\",\"pressed\":\"true\",\"cursorBeforeFocus\":2,\"cursorDuringFocus\":2,\"cursorAfterFocus\":2}"
+    },
+    {
+      "name": "V10-G alternate .gflux story player -> original audio workspace: local media progress separate; single active host",
+      "status": "PASS",
+      "detail": "{\"host\":{\"audioElements\":1,\"playingAudioElements\":1,\"storyButtonPlayVisible\":true,\"storyStatus\":\"已暂停\"},\"storyCursorBefore\":2,\"during\":2,\"mediaOffset\":3315}"
+    },
+    {
+      "name": "V10-G return to .gflux player resumes preserved story cursor; story advancement leaves audio media progress isolated",
+      "status": "PASS",
+      "detail": "story 2->3 mediaOffset=3315"
+    }
+  ],
+  "grains": [
+    {
+      "grain": "chapter",
+      "storyCursor": 1,
+      "revision": 16
+    },
+    {
+      "grain": "phrase",
+      "storyCursor": 1,
+      "revision": 18
+    },
+    {
+      "grain": "count",
+      "storyCursor": 1,
+      "revision": 20
+    },
+    {
+      "grain": "paragraph",
+      "storyCursor": 1,
+      "revision": 22
+    },
+    {
+      "grain": "semantic",
+      "storyCursor": 1,
+      "revision": 24
+    },
+    {
+      "grain": "duration",
+      "storyCursor": 1,
+      "revision": 26
+    },
+    {
+      "grain": "sentence",
+      "storyCursor": 1,
+      "revision": 28
+    }
+  ],
+  "status": "PASS",
+  "measurements": {
+    "grains": [
+      {
+        "grain": "chapter",
+        "storyCursor": 1,
+        "revision": 16
+      },
+      {
+        "grain": "phrase",
+        "storyCursor": 1,
+        "revision": 18
+      },
+      {
+        "grain": "count",
+        "storyCursor": 1,
+        "revision": 20
+      },
+      {
+        "grain": "paragraph",
+        "storyCursor": 1,
+        "revision": 22
+      },
+      {
+        "grain": "semantic",
+        "storyCursor": 1,
+        "revision": 24
+      },
+      {
+        "grain": "duration",
+        "storyCursor": 1,
+        "revision": 26
+      },
+      {
+        "grain": "sentence",
+        "storyCursor": 1,
+        "revision": 28
+      }
+    ],
+    "fourLayerFrames": 3,
+    "focus": {
+      "status": "精听",
+      "pressed": "true",
+      "cursorBeforeFocus": 2,
+      "cursorDuringFocus": 2,
+      "cursorAfterFocus": 2
+    },
+    "alternation": {
+      "storyBefore": 2,
+      "storyDuringAudio": 2,
+      "storyAfterResume": 3,
+      "audioOffsetBefore": 3315,
+      "audioOffsetAfterStory": 3315,
+      "audioAssetId": "aud-78c65802-3a2c-4fbf-87b0-761326e7b601",
+      "hostDuringLocal": {
+        "audioElements": 1,
+        "playingAudioElements": 1,
+        "storyButtonPlayVisible": true,
+        "storyStatus": "已暂停"
+      }
+    },
+    "rolesAvailable": [
+      "target_full",
+      "native_full",
+      "simplified",
+      "summary",
+      "explanation"
+    ]
+  }
+}
