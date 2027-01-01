@@ -602,7 +602,8 @@ async function sample(tag = 'periodic') {
     logicalRecords: dbg?.counts ?? null, bookStructure: dbg?.books?.[0] ?? null,
     ownershipTransfers, autoTransitions: { ...autoTransitions }, guardTriggered: res.guardViolation ?? null,
   };
-  if (res.guardViolation && !guardTriggered) { guardTriggered = { at: new Date().toISOString(), elapsedSec, reason: res.guardViolation }; guard.triggered = guardTriggered; }
+  // Guard violations detected during sampling are surfaced in the row and handled by the main loop's
+  // shared pause/wait-stable/resume path; do not abort the run directly from sample().
   row.switchCount = totals.rangeSwitches;
   await sampleLine(row);
   lastSampleMetrics.lastChromium = { rssKb: res.chromiumRssKb, cpuPct: res.chromiumCpuPct };
