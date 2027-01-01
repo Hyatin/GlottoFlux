@@ -1,0 +1,69 @@
+{
+  "startedAt": "2027-01-01T15:02:56.749Z",
+  "checks": [
+    {
+      "name": "R3-02 page size read from getconf PAGESIZE (not hardcoded 4KiB)",
+      "status": "PASS",
+      "detail": "pagesize=16384 bytes"
+    },
+    {
+      "name": "R3-02 original safety thresholds unchanged and units/window explicit",
+      "status": "PASS",
+      "detail": "{\"memAvailableMinMb\":1024,\"tempMaxC\":75,\"diskFreeMinBytes\":5368709120,\"swapActivityMaxPagesPerWindow\":512,\"swapActivityWindowMs\":2000}"
+    },
+    {
+      "name": "R3-02 system layer checks memory/temp/disk + short-window swap activity",
+      "status": "PASS",
+      "detail": "{\"memMB\":2048,\"tempC\":50,\"diskFreeMB\":102400,\"pageSizeBytes\":16384}"
+    },
+    {
+      "name": "R3-02 long-gap global swap activity normalized to pages/2s, not compared directly to short window threshold",
+      "status": "PASS",
+      "detail": "raw=2400 pages/600000ms => 8 pages/2s; swapUsedDelta=3000"
+    },
+    {
+      "name": "R3-02 system short-window swap activity burst (>512 pages/2s) triggers guard; swap activity and swap-used net change recorded separately",
+      "status": "PASS",
+      "detail": "system.swapActivity 600.0 pages/2s > 512 pages/2s (raw 600 pages in 2000ms)"
+    },
+    {
+      "name": "R3-02 process layer monitors Chromium RSS/VmSwap, Node RSS, child processes and active media hosts; system layer remains authoritative",
+      "status": "PASS",
+      "detail": "processViolations=4 allViolations=4"
+    },
+    {
+      "name": "R3-02 shared-host diagnostics contain bounded comm/pid/rss/swap only (no command args/private payload)",
+      "status": "PASS",
+      "detail": "entries=5"
+    },
+    {
+      "name": "R3-02 missing Chromium root is safe (zero process metrics, no fake host usage)",
+      "status": "PASS",
+      "detail": ""
+    }
+  ],
+  "status": "PASS",
+  "liveEnvironmentObservation": {
+    "memAvailableMb": 3025.1,
+    "tempC": 52.35,
+    "diskFreeMb": 139113,
+    "violation": null
+  },
+  "config": {
+    "pageSizeBytes": 16384,
+    "systemLimits": {
+      "memAvailableMinMb": 1024,
+      "tempMaxC": 75,
+      "diskFreeMinBytes": 5368709120,
+      "swapActivityMaxPagesPerWindow": 512,
+      "swapActivityWindowMs": 2000
+    },
+    "processLimits": {
+      "chromiumRssMaxMb": 2048,
+      "nodeDriverRssMaxMb": 512,
+      "chromiumVmSwapMaxDeltaPages": 512,
+      "childProcessMax": 32,
+      "activeMediaHostMax": 1
+    }
+  }
+}

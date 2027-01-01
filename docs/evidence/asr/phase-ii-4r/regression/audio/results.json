@@ -1,0 +1,420 @@
+{
+  "browser": "156.0.8078.159",
+  "checks": [
+    {
+      "name": "F-B original .gflux playback started",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "audio workspace entry available with text import entry",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "natural sort orders 第1/第2/.../第10集 correctly",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "10 audio chapters imported locally with immutable assets and honest capabilities",
+      "status": "PASS",
+      "detail": "storage=opfs"
+    },
+    {
+      "name": "audio plays, pause releases media object URL/src and saves independent media progress",
+      "status": "PASS",
+      "detail": "bytes=528"
+    },
+    {
+      "name": "audio chapter navigation, rate, sleep timer, seek and single audio host",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "SRT import, invalid timing rejection, overlap display-only, offset and cue click seek",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "audio linked to existing local text conservatively (no fake alignment)",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "merge audio chapter by range references without duplicating audio",
+      "status": "PASS",
+      "detail": "ranges=2"
+    },
+    {
+      "name": "replace audio source preserves chapter ranges/subtitles/media progress",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "30min single-file audio imported and seeked middle/end without full PCM decode",
+      "status": "PASS",
+      "detail": "open=88ms"
+    },
+    {
+      "name": "60min single-file audio imported and seeked middle/end without full PCM decode",
+      "status": "PASS",
+      "detail": "open=73ms"
+    },
+    {
+      "name": "private audio filename/title/author/subtitle stay local; zero network/API/outbox/log leak",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "dark/light, zh/en and mobile 390x844 no horizontal overflow",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "original .gflux playback continues during audio workspace navigation; single host",
+      "status": "PASS",
+      "detail": ""
+    }
+  ],
+  "requests": [
+    {
+      "url": "http://127.0.0.1:4294/?book=F-B",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "http://127.0.0.1:4294/theme.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "http://127.0.0.1:4294/assets/index-CXU52DTw.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "http://127.0.0.1:4294/assets/player-C6hkRjb-.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "http://127.0.0.1:4294/assets/client-CoCNdMhH.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "http://127.0.0.1:4294/assets/player-Cutd7Wa7.css",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "http://127.0.0.1:4294/flux.svg",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "http://127.0.0.1:4294/F-B/book.json",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "http://127.0.0.1:4294/F-B/target_full-full0.flac",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "http://127.0.0.1:4294/assets/text-worker-VcrUm2iA.js",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/21c131ab-b84f-4301-aa02-04154927ba6f",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/5e1f7485-dc8a-4640-94a7-77039db1e642",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/a6e16b63-3660-4f3d-8a0c-decef1d26908",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/b5a8510c-7a7f-4e19-97c4-2cb3fa3698fc",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/38ed5ca4-beab-4cd3-bc89-a2a0f1d0535f",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/98c0c482-1d22-4b51-b75e-e83a63bbb30a",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/7c391ab2-5539-41bc-806f-efd4dced8994",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/df02ab78-c32d-43c5-b961-57e93a5ee3e1",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/6871d131-1514-401e-a736-97328203f2e2",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/faef43aa-6ccb-44fb-8dc7-5a391e2c4818",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/309d9ab6-4973-4133-8a47-2c42e2863f0a",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/284c6239-d019-4728-a4e1-665ee66ba450",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/2d5c0442-2ebb-4c37-bc8a-23d2e197cee1",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/056d99c3-969a-400b-ba0e-8545735c916d",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/cc89ea63-fc76-431c-abb0-147d81456e53",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/56132572-4a60-4e4c-82bc-5de95c92af81",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/c8973909-4bf1-424c-a526-14564f684b29",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/869435b0-8cb2-4914-a3c6-6114fa903f48",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/559e0e0d-6485-44b5-bb6b-51dd5cb25d0a",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/4d8015d8-9722-4df5-b43a-795ca6c6c1cb",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/c5f9a6f1-2056-49bf-b412-54ba338cf471",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/c5f9a6f1-2056-49bf-b412-54ba338cf471",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/c5f9a6f1-2056-49bf-b412-54ba338cf471",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/e11b758c-fa48-4d5a-96f2-2263d103c9bc",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/957b1e1b-d3f7-45f3-959f-25cae95decd1",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/957b1e1b-d3f7-45f3-959f-25cae95decd1",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/957b1e1b-d3f7-45f3-959f-25cae95decd1",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/fbcf8f4c-01bd-4175-bb08-2058b26f6af5",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/b466f13f-0567-4f61-bec8-3e734929b526",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4294/45bdf766-50dc-40d1-ace3-98471f45ded8",
+      "method": "GET",
+      "markerInUrl": false,
+      "markerInBody": false
+    }
+  ],
+  "destinations": {
+    "http://127.0.0.1:4294": 40
+  },
+  "thirdPartyRequests": [],
+  "consoleLogs": [],
+  "pageErrors": [],
+  "dialogs": [
+    {
+      "type": "confirm",
+      "message": "删除本机音频书《30min 耐久音频》？原始音频、字幕与媒体进度将删除，无法恢复。"
+    },
+    {
+      "type": "confirm",
+      "message": "删除本机音频书《60min 耐久音频》？原始音频、字幕与媒体进度将删除，无法恢复。"
+    }
+  ],
+  "screenshots": [
+    {
+      "name": "01-audio-library-empty",
+      "bytes": 77896
+    },
+    {
+      "name": "02-audio-import-preview",
+      "bytes": 80343
+    },
+    {
+      "name": "03-audio-library",
+      "bytes": 84383
+    },
+    {
+      "name": "04-audio-player-subtitles",
+      "bytes": 129435
+    },
+    {
+      "name": "05-audio-advanced",
+      "bytes": 135773
+    },
+    {
+      "name": "06-audio-dark",
+      "bytes": 102183
+    },
+    {
+      "name": "07-audio-english",
+      "bytes": 115577
+    },
+    {
+      "name": "08-audio-mobile",
+      "bytes": 57737
+    },
+    {
+      "name": "09-audio-mobile-player",
+      "bytes": 53396
+    }
+  ],
+  "privacy": {
+    "localAudioContainsMarkers": true,
+    "networkLeak": false,
+    "webStorageLeak": false,
+    "sessionOutboxLeak": false,
+    "apiCalls": 0,
+    "thirdParty": 0,
+    "markers": [
+      "filename",
+      "title",
+      "author",
+      "subtitle"
+    ]
+  },
+  "playback": {
+    "before": 11,
+    "after": 13,
+    "status": "playing",
+    "audit": {
+      "mounts": 1,
+      "controllers": 1,
+      "subscriptions": 1
+    }
+  },
+  "media": {
+    "30min": {
+      "durationSec": 1800,
+      "openMs": 88
+    },
+    "60min": {
+      "durationSec": 3600,
+      "openMs": 73
+    }
+  },
+  "subtitle": {
+    "srt": true,
+    "overlapDisplayOnly": true,
+    "invalidRejected": true
+  },
+  "storage": {
+    "firstAssetStorage": "opfs",
+    "progressRecordBytes": 528
+  },
+  "status": "PASS"
+}

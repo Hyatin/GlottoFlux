@@ -1,0 +1,599 @@
+{
+  "generatedAt": "2027-01-01T15:45:19.135Z",
+  "runId": "2027-01-01T15-13-02-881Z",
+  "startedAt": "2027-01-01T15:13:02.982Z",
+  "finishedAt": "2027-01-01T15:45:12.522Z",
+  "pid": 1689852,
+  "version": {
+    "commit": "0bb27b20b304b227ee521d649e56d66bf602bf48",
+    "node": "v24.24.0",
+    "chromiumExecutable": "/usr/bin/chromium",
+    "npm": "12.2.3"
+  },
+  "commit": "0bb27b20b304b227ee521d649e56d66bf602bf48",
+  "exitCode": 0,
+  "status": "completed",
+  "plannedDurationSec": 1920,
+  "actualElapsedSec": 1930,
+  "samplesPath": "/home/hyatin/GlottoFlux/docs/evidence/audio-endurance-r4/samples.jsonl",
+  "eventsPath": "/home/hyatin/GlottoFlux/docs/evidence/audio-endurance-r4/events.jsonl",
+  "sampleCount": 45,
+  "sampleIntervalTargetMs": 45000,
+  "sampleIntervalActualSec": {
+    "min": 11.17,
+    "avg": 43.72,
+    "max": 52.9
+  },
+  "sampleTags": {
+    "initial": 1,
+    "post-guard-resume": 2,
+    "periodic": 40,
+    "post-restart": 1,
+    "final": 1
+  },
+  "statusCounts": {
+    "playing": 44,
+    "paused": 1
+  },
+  "totals": {
+    "playedMediaSec": 2868.055,
+    "playedWallSec": 1888.588,
+    "rangeSwitches": 9
+  },
+  "autoTransitions": {
+    "rangeSwitches": 4,
+    "chapterCrossings": 2
+  },
+  "eventCounts": {
+    "setup_complete": 1,
+    "rate": 13,
+    "guard_pause": 2,
+    "guard_wait": 2,
+    "guard_resume": 2,
+    "auto_boundary": 6,
+    "pause_resume": 2,
+    "ownership_transfer": 2,
+    "library_refresh": 2,
+    "jump_chapter": 2,
+    "restart_begin": 1,
+    "restart_complete": 1,
+    "final_save": 1
+  },
+  "coverage": {
+    "autoBoundaryPassed": 6,
+    "autoBoundaryFailed": 0,
+    "autoRange": 4,
+    "autoChapter": 2,
+    "rateChanges": 13,
+    "pauseResume": 2,
+    "libraryRefresh": 2,
+    "ownershipTransfers": 2,
+    "ownershipOldTabStaleNotice": 2,
+    "restartCompleted": 1
+  },
+  "abnormalPauses": 0,
+  "errorsTotal": 0,
+  "resource": {
+    "guard": {
+      "limits": {
+        "memAvailableMinMb": 1024,
+        "tempMaxC": 75,
+        "diskFreeMinBytes": 5368709120,
+        "swapActivityMaxPagesPerWindow": 512,
+        "swapActivityWindowMs": 2000,
+        "chromiumRssMaxMb": 2048,
+        "nodeDriverRssMaxMb": 512,
+        "chromiumVmSwapMaxDeltaPages": 512,
+        "childProcessMax": 32,
+        "activeMediaHostMax": 1
+      },
+      "baseline": {
+        "atMs": 1798816382987,
+        "mem": {
+          "memAvailableMb": 2837.21875,
+          "swapTotalKb": 20971488,
+          "swapFreeKb": 15604448,
+          "swapTotalPages": 1310718,
+          "swapFreePages": 975278,
+          "swapUsedPages": 335440,
+          "swapTotalMb": 20479.96875,
+          "pageSizeBytes": 16384,
+          "pageSizeSource": "getconf PAGESIZE"
+        },
+        "swapActivity": {
+          "pswpinPages": 3725650,
+          "pswpoutPages": 5067836,
+          "activityPages": 8793486
+        },
+        "tempC": 50.15,
+        "diskFreeBytes": 145864966144,
+        "pageSizeBytes": 16384,
+        "pageSizeSource": "getconf PAGESIZE"
+      },
+      "triggered": null,
+      "pausedTotalMs": 12013,
+      "resumeCount": 2,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "events": [
+        {
+          "kind": "pause",
+          "at": "2027-01-01T15:13:11.057Z",
+          "elapsedSec": 8,
+          "violations": [
+            "system.swapActivity 808.0 pages/2s > 512 pages/2s (raw 808 pages in 2158ms)"
+          ],
+          "system": {
+            "atMs": 1798816391043,
+            "pageSizeBytes": 16384,
+            "pageSizeSource": "getconf PAGESIZE",
+            "memAvailableMb": 2518,
+            "tempC": 49.6,
+            "diskFreeBytes": 145822138368,
+            "diskFreeMb": 139067,
+            "swapTotalPages": 1310718,
+            "swapUsedPages": 335194,
+            "swapUsedDeltaPages": -246,
+            "swapActivityPages": 8794302,
+            "swapActivityCumulativeDeltaPages": 816,
+            "swapActivityWindowMs": 2158,
+            "swapActivityRawDeltaPages": 808,
+            "swapActivityPagesPer2s": 808,
+            "normalizedWindowMs": 2000,
+            "violation": "system.swapActivity 808.0 pages/2s > 512 pages/2s (raw 808 pages in 2158ms)",
+            "violations": [
+              "system.swapActivity 808.0 pages/2s > 512 pages/2s (raw 808 pages in 2158ms)"
+            ]
+          },
+          "process": {
+            "atMs": 1798816391043,
+            "chromiumRootPid": 1689890,
+            "chromiumRssMb": 1163.1,
+            "chromiumSwapKb": 0,
+            "chromiumSwapPages": 0,
+            "chromiumVmSwapDeltaPages": 0,
+            "chromiumCpuJiffies": 655,
+            "chromiumPids": 10,
+            "nodeRssMb": 166.9,
+            "nodeHeapUsedMb": 50.4,
+            "activeMediaHosts": 1,
+            "violation": null,
+            "violations": []
+          },
+          "topProcesses": [
+            {
+              "pid": 1107889,
+              "comm": "MainThread",
+              "rssKb": 936608,
+              "swapKb": 614208
+            },
+            {
+              "pid": 1866356,
+              "comm": "python",
+              "rssKb": 613888,
+              "swapKb": 0
+            },
+            {
+              "pid": 785786,
+              "comm": "MainThread",
+              "rssKb": 503504,
+              "swapKb": 54848
+            },
+            {
+              "pid": 664962,
+              "comm": "claude",
+              "rssKb": 302720,
+              "swapKb": 21472
+            },
+            {
+              "pid": 1108409,
+              "comm": "python",
+              "rssKb": 287328,
+              "swapKb": 0
+            },
+            {
+              "pid": 1689997,
+              "comm": "chromium",
+              "rssKb": 265280,
+              "swapKb": 0
+            },
+            {
+              "pid": 1643501,
+              "comm": "chromium",
+              "rssKb": 191584,
+              "swapKb": 48480
+            },
+            {
+              "pid": 1641257,
+              "comm": "chromium",
+              "rssKb": 178816,
+              "swapKb": 57728
+            }
+          ]
+        },
+        {
+          "kind": "wait",
+          "stable": true,
+          "waitedMs": 6006,
+          "at": "2027-01-01T15:13:18.077Z"
+        },
+        {
+          "kind": "pause",
+          "at": "2027-01-01T15:32:54.969Z",
+          "elapsedSec": 1192,
+          "violations": [
+            "system.swapActivity 4921.0 pages/2s > 512 pages/2s (raw 4921 pages in 2017ms)"
+          ],
+          "system": {
+            "atMs": 1798817574957,
+            "pageSizeBytes": 16384,
+            "pageSizeSource": "getconf PAGESIZE",
+            "memAvailableMb": 2475.9,
+            "tempC": 52.35,
+            "diskFreeBytes": 145810006016,
+            "diskFreeMb": 139055,
+            "swapTotalPages": 1310718,
+            "swapUsedPages": 333293,
+            "swapUsedDeltaPages": -2147,
+            "swapActivityPages": 8801336,
+            "swapActivityCumulativeDeltaPages": 7850,
+            "swapActivityWindowMs": 2017,
+            "swapActivityRawDeltaPages": 4921,
+            "swapActivityPagesPer2s": 4921,
+            "normalizedWindowMs": 2000,
+            "violation": "system.swapActivity 4921.0 pages/2s > 512 pages/2s (raw 4921 pages in 2017ms)",
+            "violations": [
+              "system.swapActivity 4921.0 pages/2s > 512 pages/2s (raw 4921 pages in 2017ms)"
+            ]
+          },
+          "process": {
+            "atMs": 1798817574957,
+            "chromiumRootPid": 1690232,
+            "chromiumRssMb": 1197.6,
+            "chromiumSwapKb": 0,
+            "chromiumSwapPages": 0,
+            "chromiumVmSwapDeltaPages": 0,
+            "chromiumCpuJiffies": 3617,
+            "chromiumPids": 11,
+            "nodeRssMb": 135.7,
+            "nodeHeapUsedMb": 49.8,
+            "activeMediaHosts": 1,
+            "violation": null,
+            "violations": []
+          },
+          "topProcesses": [
+            {
+              "pid": 1107889,
+              "comm": "MainThread",
+              "rssKb": 986784,
+              "swapKb": 525584
+            },
+            {
+              "pid": 1866356,
+              "comm": "python",
+              "rssKb": 613888,
+              "swapKb": 0
+            },
+            {
+              "pid": 785786,
+              "comm": "MainThread",
+              "rssKb": 530288,
+              "swapKb": 54848
+            },
+            {
+              "pid": 664962,
+              "comm": "claude",
+              "rssKb": 284064,
+              "swapKb": 21104
+            },
+            {
+              "pid": 1108409,
+              "comm": "python",
+              "rssKb": 287328,
+              "swapKb": 0
+            },
+            {
+              "pid": 1643501,
+              "comm": "chromium",
+              "rssKb": 192512,
+              "swapKb": 47984
+            },
+            {
+              "pid": 1641257,
+              "comm": "chromium",
+              "rssKb": 180080,
+              "swapKb": 56896
+            },
+            {
+              "pid": 1643624,
+              "comm": "chromium",
+              "rssKb": 212160,
+              "swapKb": 23808
+            }
+          ]
+        },
+        {
+          "kind": "wait",
+          "stable": true,
+          "waitedMs": 6007,
+          "at": "2027-01-01T15:33:01.947Z"
+        }
+      ]
+    },
+    "guardTriggered": null,
+    "chromiumRssMb": {
+      "min": 1079.5,
+      "avg": 1155.8,
+      "max": 1224.5
+    },
+    "chromiumCpuPct": {
+      "min": 5.1,
+      "avg": 5.9,
+      "max": 8
+    },
+    "chromiumPidsMax": 11,
+    "jsHeapUsedMb": {
+      "first": 9.56,
+      "min": 5.19,
+      "after1Min": 5.74,
+      "avg": 6.18,
+      "max": 9.56,
+      "last": 5.69,
+      "deltaFirstToLast": -3.87
+    },
+    "jsHeapTotalMbMax": 12.5,
+    "tempC": {
+      "min": 46.9,
+      "max": 55.6
+    },
+    "memAvailableMb": {
+      "min": 2328.5,
+      "max": 2664.5,
+      "last": 2471.3
+    },
+    "swapDeltaPages": {
+      "min": 0,
+      "max": 0,
+      "first": 0,
+      "last": 0
+    },
+    "swapUsedDeltaPages": {
+      "min": -3547,
+      "max": -12,
+      "first": -12,
+      "last": -3547
+    },
+    "diskFreeMb": {
+      "min": 139055,
+      "first": 139067,
+      "last": 139058
+    },
+    "listeners": {
+      "max": 56,
+      "first": 56,
+      "last": 45
+    },
+    "nodeRssMb": {
+      "min": 120.3,
+      "max": 176.2,
+      "last": 139.4
+    },
+    "chromiumVmSwapPages": {
+      "max": 0
+    },
+    "activeMediaHostsMax": 1,
+    "systemSwapActivityRawDeltaPagesMax": 32,
+    "systemSwapActivityPagesPer2sMax": 32,
+    "pageSizeBytes": 16384,
+    "guardEvents": 4,
+    "guardPausedTotalMs": 12013,
+    "guardResumeCount": 2,
+    "guardSystemLimits": {
+      "memAvailableMinMb": 1024,
+      "tempMaxC": 75,
+      "diskFreeMinBytes": 5368709120,
+      "swapActivityMaxPagesPerWindow": 512,
+      "swapActivityWindowMs": 2000,
+      "chromiumRssMaxMb": 2048,
+      "nodeDriverRssMaxMb": 512,
+      "chromiumVmSwapMaxDeltaPages": 512,
+      "childProcessMax": 32,
+      "activeMediaHostMax": 1
+    },
+    "guardBaseline": {
+      "atMs": 1798816382987,
+      "mem": {
+        "memAvailableMb": 2837.21875,
+        "swapTotalKb": 20971488,
+        "swapFreeKb": 15604448,
+        "swapTotalPages": 1310718,
+        "swapFreePages": 975278,
+        "swapUsedPages": 335440,
+        "swapTotalMb": 20479.96875,
+        "pageSizeBytes": 16384,
+        "pageSizeSource": "getconf PAGESIZE"
+      },
+      "swapActivity": {
+        "pswpinPages": 3725650,
+        "pswpoutPages": 5067836,
+        "activityPages": 8793486
+      },
+      "tempC": 50.15,
+      "diskFreeBytes": 145864966144,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE"
+    },
+    "activeIntervalsMax": 4,
+    "activeTimeoutsMax": 0,
+    "originUsageBytes": {
+      "first": 19281969,
+      "max": 21455037,
+      "last": 19397859
+    },
+    "profileBytes": {
+      "first": 23679045,
+      "max": 34839672,
+      "last": 31759906
+    },
+    "logicalRecordsFirst": {
+      "books": 1,
+      "assets": 4,
+      "chapters": 3,
+      "subtitles": 0,
+      "progress": 1,
+      "staging": 0,
+      "blobs": 0
+    },
+    "logicalRecordsLast": {
+      "books": 1,
+      "assets": 4,
+      "chapters": 3,
+      "subtitles": 0,
+      "progress": 1,
+      "staging": 0,
+      "blobs": 0
+    },
+    "lastPersistAtLast": "1798818311571",
+    "dbProgressUpdatedAtLast": 1798818311571
+  },
+  "restartMetrics": {
+    "atSeconds": 1828,
+    "before": {
+      "mediaMs": 182019,
+      "offsetInRangeMs": 182110,
+      "absoluteMediaMs": 182110,
+      "assetId": "aud-2ef27403-14f1-45a0-9488-dc02a125659a",
+      "rangeId": "range-2-0",
+      "rate": 2.5,
+      "revision": 1888,
+      "paused": true
+    },
+    "after": {
+      "restoredOffsetMs": 182110,
+      "restoredMediaMs": 182110,
+      "assetId": "aud-2ef27403-14f1-45a0-9488-dc02a125659a",
+      "rangeId": "range-2-0",
+      "rate": 2.5,
+      "paused": true,
+      "revision": 1888,
+      "writerFence": 5
+    },
+    "seekErrorMs": 0,
+    "offsetDeltaMs": 0,
+    "identityPreserved": true,
+    "paused": true,
+    "notes": "原声默认仅保存在本机；未识别/未对齐时只记录独立媒体进度，不伪造句级语义锚点、双语对齐或可信学习进度。 | 识别只读取你选择的范围；不会上传到 GlottoFlux 账户同步，也不会推进故事游标或学习时长。ASR 时间仅为推测媒体时间，不是可信语义对齐；所有文字保存在本机，可校订与恢复。 | 尚未选择 ASR 服务",
+    "error": ""
+  },
+  "finalSave": {
+    "label": "final",
+    "mediaBeforePauseMs": 289461,
+    "mediaMs": 289461,
+    "mediaAfterPauseMs": 0,
+    "paused": true,
+    "offsetInRangeMs": 289487,
+    "rangeStartMs": 0,
+    "rangeEndMs": 300000,
+    "absoluteMediaMs": 289487,
+    "assetId": "aud-2ef27403-14f1-45a0-9488-dc02a125659a",
+    "rangeId": "range-2-0",
+    "chapterIndex": 0,
+    "rangeIndex": 1,
+    "playbackRate": 1.25,
+    "revision": 1993,
+    "updatedAt": 1798818311571,
+    "mediaErrorMs": -26
+  },
+  "fieldCoverage": {
+    "ts": 45,
+    "wallElapsedSec": 45,
+    "effectivePlaybackSec": 45,
+    "effectivePlayingWallSec": 45,
+    "currentTimeMs": 45,
+    "chapterIndex": 45,
+    "rangeIndex": 45,
+    "rangeId": 45,
+    "rangeStartMs": 45,
+    "rangeEndMs": 45,
+    "offsetInRangeMs": 45,
+    "absoluteMediaMs": 45,
+    "assetId": 45,
+    "assetFileName": 45,
+    "assetVersion": 45,
+    "structureRevision": 45,
+    "switchCount": 45,
+    "status": 45,
+    "abnormalPauses": 45,
+    "errorsTotal": 45,
+    "listenerTotals": 45,
+    "activeHost": 45,
+    "audioCount": 45,
+    "chromiumRssMb": 45,
+    "chromiumCpuPct": 39,
+    "chromiumPids": 45,
+    "jsHeapUsedMb": 45,
+    "jsHeapTotalMb": 45,
+    "tempC": 45,
+    "memAvailableMb": 45,
+    "swapDeltaPages": 45,
+    "ownSwapDeltaPages": 45,
+    "swapActivityDeltaPages": 45,
+    "systemSwapActivityRawDeltaPages": 45,
+    "systemSwapActivityPagesPer2s": 45,
+    "nodeRssMb": 45,
+    "activeMediaHosts": 45,
+    "pageSizeBytes": 45,
+    "swapUsedDeltaPages": 45,
+    "diskFreeMb": 45,
+    "physicalStorage": 45,
+    "logicalRecords": 45,
+    "lastPersistAt": 45,
+    "dbProgressUpdatedAt": 45
+  },
+  "requiredFields": [
+    "ts",
+    "wallElapsedSec",
+    "effectivePlaybackSec",
+    "effectivePlayingWallSec",
+    "currentTimeMs",
+    "chapterIndex",
+    "rangeIndex",
+    "rangeId",
+    "rangeStartMs",
+    "rangeEndMs",
+    "offsetInRangeMs",
+    "absoluteMediaMs",
+    "assetId",
+    "assetFileName",
+    "assetVersion",
+    "structureRevision",
+    "switchCount",
+    "status",
+    "abnormalPauses",
+    "errorsTotal",
+    "listenerTotals",
+    "activeHost",
+    "audioCount",
+    "chromiumRssMb",
+    "chromiumCpuPct",
+    "chromiumPids",
+    "jsHeapUsedMb",
+    "jsHeapTotalMb",
+    "tempC",
+    "memAvailableMb",
+    "swapDeltaPages",
+    "ownSwapDeltaPages",
+    "swapActivityDeltaPages",
+    "systemSwapActivityRawDeltaPages",
+    "systemSwapActivityPagesPer2s",
+    "nodeRssMb",
+    "activeMediaHosts",
+    "pageSizeBytes",
+    "swapUsedDeltaPages",
+    "diskFreeMb",
+    "physicalStorage",
+    "logicalRecords",
+    "lastPersistAt",
+    "dbProgressUpdatedAt"
+  ]
+}

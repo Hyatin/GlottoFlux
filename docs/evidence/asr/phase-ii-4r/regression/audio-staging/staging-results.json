@@ -1,0 +1,52 @@
+{
+  "startedAt": "2027-01-01T15:10:20.375Z",
+  "browser": "156.0.8078.159",
+  "checks": [
+    {
+      "name": "AR-R01 active writing staging preserved across tabs (list/cleanup does not delete)",
+      "status": "PASS",
+      "detail": "{\"markers\":1,\"activeBytes\":12}"
+    },
+    {
+      "name": "AR-R01 expired writing staging reclaimed with media deletion",
+      "status": "PASS",
+      "detail": "marker cleared & opfs file removed"
+    },
+    {
+      "name": "AR-R01 terminal staging states cancelled/failed/abandoned cleaned",
+      "status": "PASS",
+      "detail": "3 markers & 3 media removed"
+    },
+    {
+      "name": "AR-R01 residual committed marker removes marker only, committed media retained",
+      "status": "PASS",
+      "detail": "assetSize=16"
+    },
+    {
+      "name": "AR-R01 failed deletion stays retryable with claimed fence",
+      "status": "PASS",
+      "detail": "firstClaimFence=3 retried=true"
+    },
+    {
+      "name": "AR-R01 batch import concurrent with other-tab library refresh succeeds; active staging not deleted",
+      "status": "PASS",
+      "detail": "{\"observedMarkers\":1,\"observed\":{\"key\":\"media-40c30c53-ffff-4f02-a244-abc16405e494\",\"state\":\"writing\",\"leaseFuture\":true},\"assets\":2}"
+    },
+    {
+      "name": "AR-R01 crash mid-import: active lease preserved, expired marker/media reclaimed, no partial commit",
+      "status": "PASS",
+      "detail": "key=media-53a4e93b-e8f0-461a-aaa1-ca73b6f25f7e"
+    },
+    {
+      "name": "AR-R01 replacement staging atomically committed with marker removed, old archived preserved",
+      "status": "PASS",
+      "detail": "oldKey=media-dec1a200-9 newKey=media-c1626971-4"
+    },
+    {
+      "name": "AR-R01 IDB blob fallback: batch import, active preserved, expired reclaimed, residual committed marker-only",
+      "status": "PASS",
+      "detail": "{\"assets\":2,\"diagnostic\":\"fallback:API_MISSING\"}"
+    }
+  ],
+  "status": "PASS"
+}

@@ -1,0 +1,27 @@
+{
+  "runId": "2027-01-01T15-13-02-881Z",
+  "startedAt": "2027-01-01T15:13:02.982Z",
+  "startedAtMs": 1798816382982,
+  "plannedEndMs": 1798818314995,
+  "durationSec": 1920,
+  "sampleMs": 45000,
+  "status": "completed",
+  "pid": 1689852,
+  "version": {
+    "commit": "0bb27b20b304b227ee521d649e56d66bf602bf48",
+    "node": "v24.24.0",
+    "chromiumExecutable": "/usr/bin/chromium",
+    "npm": "12.2.3"
+  },
+  "lastSampleIndex": 44,
+  "totalAccumulated": {
+    "playedMediaMs": 2868055.0580000007,
+    "playedWallMs": 1888587.9000000954,
+    "rangeSwitches": 9
+  },
+  "profilePath": "/home/hyatin/GlottoFlux/test-results/tmp/gf-endurance-profile-vjNBWj",
+  "guardTriggered": null,
+  "elapsedSec": 1929,
+  "exitCode": 0,
+  "finishedAt": "2027-01-01T15:45:12.522Z"
+}
