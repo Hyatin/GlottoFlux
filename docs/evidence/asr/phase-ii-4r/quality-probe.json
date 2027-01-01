@@ -1,0 +1,946 @@
+{
+  "startedAt": "2027-01-01T14:55:13.622Z",
+  "node": "v24.24.0",
+  "runtime": "whisper.cpp v1.5.5 / ggml-tiny.bin (existing isolated test-results runtime, no new model download)",
+  "corpusType": "locally generated original synthetic speech via espeak-ng; not real human recordings",
+  "normalization": {
+    "english": "lowercase; APOSTROPHE_KEPT; punctuation/symbols -> spaces; whitespace collapsed; WER=Levenshtein(words)/reference words",
+    "chinese": "unicode punctuation/symbols/whitespace removed; CJK characters only for CER; CER=Levenshtein(chars)/reference chars",
+    "optionalSimplifiedFold": "limited project traditional->simplified table (documented partial; not full OpenCC); raw metric and folded metric reported separately",
+    "digitFilterVariant": "optional second pass removing digits [0-9]+ from both reference/hypothesis reported separately"
+  },
+  "realHumanSamples": "NOT RUN (no licensed human reading fixtures available in this environment)",
+  "samples": [
+    {
+      "name": "en-novel-continuous",
+      "language": "en",
+      "metric": "WER",
+      "inputDurationMs": 11867,
+      "inputBytes": 379824,
+      "elapsedMs": 4853,
+      "processingMs": 4813,
+      "rtf": 0.409,
+      "peakRssMb": 308,
+      "reference": "The old lighthouse stood above the harbor. Every evening the keeper climbed the stone stairs, trimmed the lamp, and watched the fishing boats return through the cold gray mist.",
+      "transcript": "The old lighthouse stood above the harbor. Every evening the keeper climbed the stone stairs, trimmed the lamp, and watched the fishing boats return through the cold rain mist.",
+      "segments": [
+        {
+          "startMs": 0,
+          "endMs": 3120,
+          "text": "The old lighthouse stood above the harbor."
+        },
+        {
+          "startMs": 3120,
+          "endMs": 8480,
+          "text": "Every evening the keeper climbed the stone stairs, trimmed the lamp, and watched the"
+        },
+        {
+          "startMs": 8480,
+          "endMs": 11440,
+          "text": "fishing boats return through the cold rain mist."
+        }
+      ],
+      "accuracy": {
+        "metric": "WER",
+        "raw": {
+          "refUnits": 29,
+          "hypUnits": 29,
+          "edits": 1,
+          "rate": 0.0345
+        },
+        "digitsFiltered": {
+          "refUnits": 29,
+          "hypUnits": 29,
+          "edits": 1,
+          "rate": 0.0345
+        },
+        "rawRate": 0.0345,
+        "digitsFilteredRate": 0.0345
+      },
+      "timing": {
+        "timingTrust": "asr_inferred",
+        "trustedAlignment": false,
+        "timingGranularity": "segment",
+        "outOfRangeSegments": 0,
+        "maxOvershootMs": 0,
+        "firstStartMs": 0,
+        "lastEndMs": 11440
+      }
+    },
+    {
+      "name": "en-dialogue-names",
+      "language": "en",
+      "metric": "WER",
+      "inputDurationMs": 8035,
+      "inputBytes": 257210,
+      "elapsedMs": 3515,
+      "processingMs": 3499,
+      "rtf": 0.437,
+      "peakRssMb": 304.7,
+      "reference": "Where are you going? asked Mary. To the station, replied Tom. The last train leaves at nine.",
+      "transcript": "where are you going? Ask to marry. To the station, reply to Tom. The last train leave at the island.",
+      "segments": [
+        {
+          "startMs": 0,
+          "endMs": 1360,
+          "text": "where are you going?"
+        },
+        {
+          "startMs": 1360,
+          "endMs": 2720,
+          "text": "Ask to marry."
+        },
+        {
+          "startMs": 2720,
+          "endMs": 5360,
+          "text": "To the station, reply to Tom."
+        },
+        {
+          "startMs": 5360,
+          "endMs": 7520,
+          "text": "The last train leave at the island."
+        }
+      ],
+      "accuracy": {
+        "metric": "WER",
+        "raw": {
+          "refUnits": 17,
+          "hypUnits": 20,
+          "edits": 8,
+          "rate": 0.4706
+        },
+        "digitsFiltered": {
+          "refUnits": 17,
+          "hypUnits": 20,
+          "edits": 8,
+          "rate": 0.4706
+        },
+        "rawRate": 0.4706,
+        "digitsFilteredRate": 0.4706
+      },
+      "timing": {
+        "timingTrust": "asr_inferred",
+        "trustedAlignment": false,
+        "timingGranularity": "segment",
+        "outOfRangeSegments": 0,
+        "maxOvershootMs": 0,
+        "firstStartMs": 0,
+        "lastEndMs": 7520
+      }
+    },
+    {
+      "name": "en-numbers",
+      "language": "en",
+      "metric": "WER",
+      "inputDurationMs": 7458,
+      "inputBytes": 238724,
+      "elapsedMs": 3214,
+      "processingMs": 3204,
+      "rtf": 0.431,
+      "peakRssMb": 306.3,
+      "reference": "There are 12 apples, 35 oranges, and 1200 grains of rice in the basket.",
+      "transcript": "There are twelve maples, thirty five barringes, and one thousand two hundred brains of rice in the basket.",
+      "segments": [
+        {
+          "startMs": 0,
+          "endMs": 7000,
+          "text": "There are twelve maples, thirty five barringes, and one thousand two hundred brains of rice in the basket."
+        }
+      ],
+      "accuracy": {
+        "metric": "WER",
+        "raw": {
+          "refUnits": 14,
+          "hypUnits": 18,
+          "edits": 10,
+          "rate": 0.7143
+        },
+        "digitsFiltered": {
+          "refUnits": 11,
+          "hypUnits": 18,
+          "edits": 10,
+          "rate": 0.9091
+        },
+        "rawRate": 0.7143,
+        "digitsFilteredRate": 0.9091
+      },
+      "timing": {
+        "timingTrust": "asr_inferred",
+        "trustedAlignment": false,
+        "timingGranularity": "segment",
+        "outOfRangeSegments": 0,
+        "maxOvershootMs": 0,
+        "firstStartMs": 0,
+        "lastEndMs": 7000
+      }
+    },
+    {
+      "name": "en-repeated-dialogue",
+      "language": "en",
+      "metric": "WER",
+      "inputDurationMs": 6793,
+      "inputBytes": 217460,
+      "elapsedMs": 2489,
+      "processingMs": 2474,
+      "rtf": 0.366,
+      "peakRssMb": 307.5,
+      "reference": "No. No. No. Yes. Yes. Thank you. Thank you.",
+      "transcript": "No. No. No. Yes. Yes. Thank you. Thank you.",
+      "segments": [
+        {
+          "startMs": 0,
+          "endMs": 6500,
+          "text": "No. No. No. Yes. Yes. Thank you. Thank you."
+        }
+      ],
+      "accuracy": {
+        "metric": "WER",
+        "raw": {
+          "refUnits": 9,
+          "hypUnits": 9,
+          "edits": 0,
+          "rate": 0
+        },
+        "digitsFiltered": {
+          "refUnits": 9,
+          "hypUnits": 9,
+          "edits": 0,
+          "rate": 0
+        },
+        "rawRate": 0,
+        "digitsFilteredRate": 0
+      },
+      "timing": {
+        "timingTrust": "asr_inferred",
+        "trustedAlignment": false,
+        "timingGranularity": "segment",
+        "outOfRangeSegments": 0,
+        "maxOvershootMs": 0,
+        "firstStartMs": 0,
+        "lastEndMs": 6500
+      }
+    },
+    {
+      "name": "en-mixed-names-places",
+      "language": "en",
+      "metric": "WER",
+      "inputDurationMs": 6411,
+      "inputBytes": 205226,
+      "elapsedMs": 2846,
+      "processingMs": 2838,
+      "rtf": 0.444,
+      "peakRssMb": 308.3,
+      "reference": "Zhang Wei visited Beijing, Shanghai, and Guangzhou before flying to London with Maria.",
+      "transcript": "can wipe with it a bedroom, can hide, and warn you before flying to London with Maria.",
+      "segments": [
+        {
+          "startMs": 0,
+          "endMs": 6000,
+          "text": "can wipe with it a bedroom, can hide, and warn you before flying to London with Maria."
+        }
+      ],
+      "accuracy": {
+        "metric": "WER",
+        "raw": {
+          "refUnits": 13,
+          "hypUnits": 17,
+          "edits": 10,
+          "rate": 0.7692
+        },
+        "digitsFiltered": {
+          "refUnits": 13,
+          "hypUnits": 17,
+          "edits": 10,
+          "rate": 0.7692
+        },
+        "rawRate": 0.7692,
+        "digitsFilteredRate": 0.7692
+      },
+      "timing": {
+        "timingTrust": "asr_inferred",
+        "trustedAlignment": false,
+        "timingGranularity": "segment",
+        "outOfRangeSegments": 0,
+        "maxOvershootMs": 0,
+        "firstStartMs": 0,
+        "lastEndMs": 6000
+      }
+    },
+    {
+      "name": "zh-novel-continuous",
+      "language": "zh",
+      "metric": "CER",
+      "inputDurationMs": 15635,
+      "inputBytes": 500386,
+      "elapsedMs": 18750,
+      "processingMs": 18737,
+      "rtf": 1.199,
+      "peakRssMb": 315.2,
+      "reference": "清晨的薄雾慢慢散开，河边的柳树轻轻摇动。老人推开木门，沿着石板路走向集市，远处传来清晰的钟声。",
+      "transcript": "千臣的博物漫漫三開,而邊的流出千千遍動。老人最開幕門,連這座蜜爬入走相機座,以往住穿來千岐的裝分。",
+      "segments": [
+        {
+          "startMs": 0,
+          "endMs": 30000,
+          "text": "千臣的博物漫漫三開,而邊的流出千千遍動。老人最開幕門,連這座蜜爬入走相機座,以往住穿來千岐的裝分。"
+        }
+      ],
+      "accuracy": {
+        "metric": "CER",
+        "raw": {
+          "refUnits": 42,
+          "hypUnits": 44,
+          "edits": 38,
+          "rate": 0.9048
+        },
+        "simplifiedFold": {
+          "refUnits": 42,
+          "hypUnits": 44,
+          "edits": 34,
+          "rate": 0.8095
+        },
+        "digitsFiltered": {
+          "refUnits": 42,
+          "hypUnits": 44,
+          "edits": 38,
+          "rate": 0.9048
+        },
+        "simplifiedFoldDigitsFiltered": {
+          "refUnits": 42,
+          "hypUnits": 44,
+          "edits": 34,
+          "rate": 0.8095
+        },
+        "rawRate": 0.9048,
+        "simplifiedFoldRate": 0.8095
+      },
+      "timing": {
+        "timingTrust": "asr_inferred",
+        "trustedAlignment": false,
+        "timingGranularity": "segment",
+        "outOfRangeSegments": 1,
+        "maxOvershootMs": 14365,
+        "firstStartMs": 0,
+        "lastEndMs": 30000
+      }
+    },
+    {
+      "name": "zh-dialogue-repeated",
+      "language": "zh",
+      "metric": "CER",
+      "inputDurationMs": 7492,
+      "inputBytes": 239818,
+      "elapsedMs": 16322,
+      "processingMs": 16315,
+      "rtf": 2.179,
+      "peakRssMb": 312.6,
+      "reference": "你好吗？我很好。谢谢你。谢谢你。我们明天见。",
+      "transcript": "我很好,謝謝你,謝謝你,我們明天見。",
+      "segments": [
+        {
+          "startMs": 0,
+          "endMs": 7000,
+          "text": "我很好,謝謝你,謝謝你,我們明天見。"
+        }
+      ],
+      "accuracy": {
+        "metric": "CER",
+        "raw": {
+          "refUnits": 17,
+          "hypUnits": 14,
+          "edits": 9,
+          "rate": 0.5294
+        },
+        "simplifiedFold": {
+          "refUnits": 17,
+          "hypUnits": 14,
+          "edits": 7,
+          "rate": 0.4118
+        },
+        "digitsFiltered": {
+          "refUnits": 17,
+          "hypUnits": 14,
+          "edits": 9,
+          "rate": 0.5294
+        },
+        "simplifiedFoldDigitsFiltered": {
+          "refUnits": 17,
+          "hypUnits": 14,
+          "edits": 7,
+          "rate": 0.4118
+        },
+        "rawRate": 0.5294,
+        "simplifiedFoldRate": 0.4118
+      },
+      "timing": {
+        "timingTrust": "asr_inferred",
+        "trustedAlignment": false,
+        "timingGranularity": "segment",
+        "outOfRangeSegments": 0,
+        "maxOvershootMs": 0,
+        "firstStartMs": 0,
+        "lastEndMs": 7000
+      }
+    },
+    {
+      "name": "zh-en-mixed",
+      "language": "zh",
+      "metric": "CER",
+      "inputDurationMs": 6048,
+      "inputBytes": 193600,
+      "elapsedMs": 12905,
+      "processingMs": 12900,
+      "rtf": 2.134,
+      "peakRssMb": 313,
+      "reference": "我们在 Paris 见到了 Alice，她说 hello 然后走进 hotel。",
+      "transcript": "Women type of a risk here in dollar list Tap Warfer Low Khan, both all keen for tell",
+      "segments": [
+        {
+          "startMs": 0,
+          "endMs": 2560,
+          "text": "Women type of a risk here in dollar list"
+        },
+        {
+          "startMs": 2560,
+          "endMs": 5560,
+          "text": "Tap Warfer Low Khan, both all keen for tell"
+        }
+      ],
+      "accuracy": {
+        "metric": "CER",
+        "raw": {
+          "refUnits": 12,
+          "hypUnits": 0,
+          "edits": 12,
+          "rate": 1
+        },
+        "simplifiedFold": {
+          "refUnits": 12,
+          "hypUnits": 0,
+          "edits": 12,
+          "rate": 1
+        },
+        "digitsFiltered": {
+          "refUnits": 12,
+          "hypUnits": 0,
+          "edits": 12,
+          "rate": 1
+        },
+        "simplifiedFoldDigitsFiltered": {
+          "refUnits": 12,
+          "hypUnits": 0,
+          "edits": 12,
+          "rate": 1
+        },
+        "rawRate": 1,
+        "simplifiedFoldRate": 1
+      },
+      "timing": {
+        "timingTrust": "asr_inferred",
+        "trustedAlignment": false,
+        "timingGranularity": "segment",
+        "outOfRangeSegments": 0,
+        "maxOvershootMs": 0,
+        "firstStartMs": 0,
+        "lastEndMs": 5560
+      },
+      "note": "espeak cmn voice reading mixed Latin tokens; synthetic approximation only"
+    },
+    {
+      "name": "en-multi-source",
+      "language": "en",
+      "metric": "WER",
+      "inputDurationMs": 7258,
+      "inputBytes": 232292,
+      "elapsedMs": 2654,
+      "processingMs": 2641,
+      "rtf": 0.366,
+      "peakRssMb": 310.9,
+      "reference": "First short sentence for merged audio. Second independent sentence follows here.",
+      "transcript": "First short sentence for merge nodal. Second independent sentence followed here.",
+      "segments": [
+        {
+          "startMs": 0,
+          "endMs": 3720,
+          "text": "First short sentence for merge nodal."
+        },
+        {
+          "startMs": 3720,
+          "endMs": 7280,
+          "text": "Second independent sentence followed here."
+        }
+      ],
+      "accuracy": {
+        "metric": "WER",
+        "raw": {
+          "refUnits": 11,
+          "hypUnits": 11,
+          "edits": 3,
+          "rate": 0.2727
+        },
+        "digitsFiltered": {
+          "refUnits": 11,
+          "hypUnits": 11,
+          "edits": 3,
+          "rate": 0.2727
+        },
+        "rawRate": 0.2727,
+        "digitsFilteredRate": 0.2727
+      },
+      "timing": {
+        "timingTrust": "asr_inferred",
+        "trustedAlignment": false,
+        "timingGranularity": "segment",
+        "outOfRangeSegments": 1,
+        "maxOvershootMs": 22,
+        "firstStartMs": 0,
+        "lastEndMs": 7280
+      }
+    },
+    {
+      "name": "silence-3s",
+      "language": "en",
+      "metric": "NO_SPEECH",
+      "inputDurationMs": 3000,
+      "inputBytes": 96044,
+      "elapsedMs": 4,
+      "processingMs": 0,
+      "rtf": 0.001,
+      "peakRssMb": null,
+      "reference": "",
+      "transcript": "",
+      "segments": [],
+      "accuracy": {
+        "metric": "NO_SPEECH",
+        "noSpeech": true,
+        "transcriptEmpty": true,
+        "energyRms": 0
+      },
+      "timing": {
+        "timingTrust": "asr_inferred",
+        "trustedAlignment": false,
+        "timingGranularity": "segment",
+        "outOfRangeSegments": 0,
+        "maxOvershootMs": 0,
+        "firstStartMs": null,
+        "lastEndMs": null
+      }
+    },
+    {
+      "name": "noise-low-energy-2s",
+      "language": "en",
+      "metric": "NO_SPEECH",
+      "inputDurationMs": 2000,
+      "inputBytes": 64044,
+      "elapsedMs": 3,
+      "processingMs": 0,
+      "rtf": 0.002,
+      "peakRssMb": null,
+      "reference": "",
+      "transcript": "",
+      "segments": [],
+      "accuracy": {
+        "metric": "NO_SPEECH",
+        "noSpeech": true,
+        "transcriptEmpty": true,
+        "energyRms": 0.000217
+      },
+      "timing": {
+        "timingTrust": "asr_inferred",
+        "trustedAlignment": false,
+        "timingGranularity": "segment",
+        "outOfRangeSegments": 0,
+        "maxOvershootMs": 0,
+        "firstStartMs": null,
+        "lastEndMs": null
+      }
+    }
+  ],
+  "checks": [
+    {
+      "name": "quality en-novel-continuous (11867ms synthetic)",
+      "status": "PASS",
+      "detail": "elapsed=4853ms RTF=0.409 peakRSS=308MB WER=0.0345 digitsFiltered=0.0345 overshoot=0ms outOfRange=0"
+    },
+    {
+      "name": "quality en-dialogue-names (8035ms synthetic)",
+      "status": "PASS",
+      "detail": "elapsed=3515ms RTF=0.437 peakRSS=304.7MB WER=0.4706 digitsFiltered=0.4706 overshoot=0ms outOfRange=0"
+    },
+    {
+      "name": "quality en-numbers (7458ms synthetic)",
+      "status": "PASS",
+      "detail": "elapsed=3214ms RTF=0.431 peakRSS=306.3MB WER=0.7143 digitsFiltered=0.9091 overshoot=0ms outOfRange=0"
+    },
+    {
+      "name": "quality en-repeated-dialogue (6793ms synthetic)",
+      "status": "PASS",
+      "detail": "elapsed=2489ms RTF=0.366 peakRSS=307.5MB WER=0 digitsFiltered=0 overshoot=0ms outOfRange=0"
+    },
+    {
+      "name": "quality en-mixed-names-places (6411ms synthetic)",
+      "status": "PASS",
+      "detail": "elapsed=2846ms RTF=0.444 peakRSS=308.3MB WER=0.7692 digitsFiltered=0.7692 overshoot=0ms outOfRange=0"
+    },
+    {
+      "name": "quality zh-novel-continuous (15635ms synthetic)",
+      "status": "PASS",
+      "detail": "elapsed=18750ms RTF=1.199 peakRSS=315.2MB CER=0.9048 simplifiedFold=0.8095 overshoot=14365ms outOfRange=1"
+    },
+    {
+      "name": "quality zh-dialogue-repeated (7492ms synthetic)",
+      "status": "PASS",
+      "detail": "elapsed=16322ms RTF=2.179 peakRSS=312.6MB CER=0.5294 simplifiedFold=0.4118 overshoot=0ms outOfRange=0"
+    },
+    {
+      "name": "quality zh-en-mixed (6048ms synthetic)",
+      "status": "PASS",
+      "detail": "elapsed=12905ms RTF=2.134 peakRSS=313MB CER=1 simplifiedFold=1 overshoot=0ms outOfRange=0"
+    },
+    {
+      "name": "quality en-multi-source (7258ms synthetic)",
+      "status": "PASS",
+      "detail": "elapsed=2654ms RTF=0.366 peakRSS=310.9MB WER=0.2727 digitsFiltered=0.2727 overshoot=22ms outOfRange=1"
+    },
+    {
+      "name": "quality silence-3s (3000ms synthetic)",
+      "status": "PASS",
+      "detail": "elapsed=4ms RTF=0.001 peakRSS=nullMB noSpeech=true overshoot=0ms outOfRange=0"
+    },
+    {
+      "name": "quality noise-low-energy-2s (2000ms synthetic)",
+      "status": "PASS",
+      "detail": "elapsed=3ms RTF=0.002 peakRSS=nullMB noSpeech=true overshoot=0ms outOfRange=0"
+    }
+  ],
+  "status": "PASS",
+  "guards": [
+    {
+      "label": "start",
+      "atMs": 1798815313622,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 3084.1,
+      "tempC": 50.15,
+      "diskFreeBytes": 145871523840,
+      "diskFreeMb": 139114,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 336126,
+      "swapUsedDeltaPages": 0,
+      "swapActivityPages": 8788924,
+      "swapActivityCumulativeDeltaPages": 0,
+      "swapActivityWindowMs": 1,
+      "swapActivityRawDeltaPages": 0,
+      "swapActivityPagesPer2s": 0,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    {
+      "label": "en-novel-continuous",
+      "atMs": 1798815315600,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 3038.4,
+      "tempC": 50.7,
+      "diskFreeBytes": 145865269248,
+      "diskFreeMb": 139108,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 336126,
+      "swapUsedDeltaPages": 0,
+      "swapActivityPages": 8788924,
+      "swapActivityCumulativeDeltaPages": 0,
+      "swapActivityWindowMs": 1978,
+      "swapActivityRawDeltaPages": 0,
+      "swapActivityPagesPer2s": 0,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    {
+      "label": "en-dialogue-names",
+      "atMs": 1798815320458,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 3008.3,
+      "tempC": 54,
+      "diskFreeBytes": 145865461760,
+      "diskFreeMb": 139108,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 336116,
+      "swapUsedDeltaPages": -10,
+      "swapActivityPages": 8788944,
+      "swapActivityCumulativeDeltaPages": 20,
+      "swapActivityWindowMs": 4858,
+      "swapActivityRawDeltaPages": 20,
+      "swapActivityPagesPer2s": 8.23,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    {
+      "label": "en-numbers",
+      "atMs": 1798815323978,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 2990.6,
+      "tempC": 54,
+      "diskFreeBytes": 145865465856,
+      "diskFreeMb": 139108,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 336116,
+      "swapUsedDeltaPages": -10,
+      "swapActivityPages": 8788944,
+      "swapActivityCumulativeDeltaPages": 20,
+      "swapActivityWindowMs": 3520,
+      "swapActivityRawDeltaPages": 0,
+      "swapActivityPagesPer2s": 0,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    {
+      "label": "en-repeated-dialogue",
+      "atMs": 1798815327196,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 2969.6,
+      "tempC": 55.1,
+      "diskFreeBytes": 145865461760,
+      "diskFreeMb": 139108,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 336116,
+      "swapUsedDeltaPages": -10,
+      "swapActivityPages": 8788945,
+      "swapActivityCumulativeDeltaPages": 21,
+      "swapActivityWindowMs": 3218,
+      "swapActivityRawDeltaPages": 1,
+      "swapActivityPagesPer2s": 0.62,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    {
+      "label": "en-mixed-names-places",
+      "atMs": 1798815329689,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 2826.7,
+      "tempC": 55.65,
+      "diskFreeBytes": 145865465856,
+      "diskFreeMb": 139108,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 336116,
+      "swapUsedDeltaPages": -10,
+      "swapActivityPages": 8788945,
+      "swapActivityCumulativeDeltaPages": 21,
+      "swapActivityWindowMs": 2493,
+      "swapActivityRawDeltaPages": 0,
+      "swapActivityPagesPer2s": 0,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    {
+      "label": "zh-novel-continuous",
+      "atMs": 1798815332538,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 2990.2,
+      "tempC": 54,
+      "diskFreeBytes": 145865465856,
+      "diskFreeMb": 139108,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 336116,
+      "swapUsedDeltaPages": -10,
+      "swapActivityPages": 8788946,
+      "swapActivityCumulativeDeltaPages": 22,
+      "swapActivityWindowMs": 2849,
+      "swapActivityRawDeltaPages": 1,
+      "swapActivityPagesPer2s": 0.7,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    {
+      "label": "zh-dialogue-repeated",
+      "atMs": 1798815351293,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 2960.5,
+      "tempC": 54.55,
+      "diskFreeBytes": 145865465856,
+      "diskFreeMb": 139108,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 336112,
+      "swapUsedDeltaPages": -14,
+      "swapActivityPages": 8788957,
+      "swapActivityCumulativeDeltaPages": 33,
+      "swapActivityWindowMs": 18755,
+      "swapActivityRawDeltaPages": 11,
+      "swapActivityPagesPer2s": 1.17,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    {
+      "label": "zh-en-mixed",
+      "atMs": 1798815367619,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 2985.3,
+      "tempC": 55.65,
+      "diskFreeBytes": 145865465856,
+      "diskFreeMb": 139108,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 336067,
+      "swapUsedDeltaPages": -59,
+      "swapActivityPages": 8789022,
+      "swapActivityCumulativeDeltaPages": 98,
+      "swapActivityWindowMs": 16326,
+      "swapActivityRawDeltaPages": 65,
+      "swapActivityPagesPer2s": 7.96,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    {
+      "label": "en-multi-source",
+      "atMs": 1798815380529,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 2981.8,
+      "tempC": 55.65,
+      "diskFreeBytes": 145865465856,
+      "diskFreeMb": 139108,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 336063,
+      "swapUsedDeltaPages": -63,
+      "swapActivityPages": 8789032,
+      "swapActivityCumulativeDeltaPages": 108,
+      "swapActivityWindowMs": 12910,
+      "swapActivityRawDeltaPages": 10,
+      "swapActivityPagesPer2s": 1.55,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    {
+      "label": "silence-3s",
+      "atMs": 1798815383187,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 2984.9,
+      "tempC": 56.2,
+      "diskFreeBytes": 145865465856,
+      "diskFreeMb": 139108,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 336063,
+      "swapUsedDeltaPages": -63,
+      "swapActivityPages": 8789032,
+      "swapActivityCumulativeDeltaPages": 108,
+      "swapActivityWindowMs": 2658,
+      "swapActivityRawDeltaPages": 0,
+      "swapActivityPagesPer2s": 0,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    {
+      "label": "noise-low-energy-2s",
+      "atMs": 1798815383187,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 2984.9,
+      "tempC": 56.2,
+      "diskFreeBytes": 145865465856,
+      "diskFreeMb": 139108,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 336063,
+      "swapUsedDeltaPages": -63,
+      "swapActivityPages": 8789032,
+      "swapActivityCumulativeDeltaPages": 108,
+      "swapActivityWindowMs": 2658,
+      "swapActivityRawDeltaPages": 0,
+      "swapActivityPagesPer2s": 0,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    {
+      "label": "final",
+      "atMs": 1798815384002,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 2986.1,
+      "tempC": 53.45,
+      "diskFreeBytes": 145865465856,
+      "diskFreeMb": 139108,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 336063,
+      "swapUsedDeltaPages": -63,
+      "swapActivityPages": 8789032,
+      "swapActivityCumulativeDeltaPages": 108,
+      "swapActivityWindowMs": 815,
+      "swapActivityRawDeltaPages": 0,
+      "swapActivityPagesPer2s": 0,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    }
+  ],
+  "thermalAndGuard": {
+    "finalGuard": {
+      "atMs": 1798815384002,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 2986.1,
+      "tempC": 53.45,
+      "diskFreeBytes": 145865465856,
+      "diskFreeMb": 139108,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 336063,
+      "swapUsedDeltaPages": -63,
+      "swapActivityPages": 8789032,
+      "swapActivityCumulativeDeltaPages": 108,
+      "swapActivityWindowMs": 815,
+      "swapActivityRawDeltaPages": 0,
+      "swapActivityPagesPer2s": 0,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    "topProcesses": [
+      {
+        "pid": 1107889,
+        "comm": "MainThread",
+        "rssKb": 893648,
+        "swapKb": 638752
+      },
+      {
+        "pid": 1866356,
+        "comm": "python",
+        "rssKb": 613888,
+        "swapKb": 0
+      },
+      {
+        "pid": 785786,
+        "comm": "MainThread",
+        "rssKb": 429328,
+        "swapKb": 58272
+      },
+      {
+        "pid": 664962,
+        "comm": "claude",
+        "rssKb": 283728,
+        "swapKb": 22672
+      },
+      {
+        "pid": 1108409,
+        "comm": "python",
+        "rssKb": 287328,
+        "swapKb": 0
+      }
+    ]
+  }
+}

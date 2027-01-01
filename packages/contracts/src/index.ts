@@ -13,3 +13,4 @@ export * from './timeline.ts';
 export * from './service-center.ts';
 
 export * from './asr.ts';
+export * from './alignment-assist.ts';

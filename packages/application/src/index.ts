@@ -65,3 +65,5 @@ export * from './text-content.ts';
 export * from './audio-source.ts';
 
 export * from './asr.ts';
+export * from './mp3.ts';
+export * from './alignment-assist.ts';

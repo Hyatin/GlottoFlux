@@ -1,0 +1,485 @@
+{
+  "startedAt": "2027-01-01T14:58:44.046Z",
+  "exitCode": 0,
+  "fixtures": [
+    {
+      "name": "short3m.mp3",
+      "kind": "3min",
+      "seconds": 185,
+      "bytes": 2220974,
+      "generatedMs": 1,
+      "reused": true
+    },
+    {
+      "name": "long16m.mp3",
+      "kind": "gt15min",
+      "seconds": 1000,
+      "bytes": 6000500,
+      "generatedMs": 1,
+      "reused": true
+    },
+    {
+      "name": "long30m.mp3",
+      "kind": "30min",
+      "seconds": 1810,
+      "bytes": 10860529,
+      "generatedMs": 0,
+      "reused": true
+    },
+    {
+      "name": "long60m.mp3",
+      "kind": "60min_gt16MiB",
+      "seconds": 3610,
+      "bytes": 21660490,
+      "generatedMs": 1,
+      "reused": true
+    },
+    {
+      "name": "vbr30s.mp3",
+      "kind": "vbr",
+      "seconds": 35,
+      "bytes": 316562,
+      "generatedMs": 1,
+      "reused": true
+    },
+    {
+      "name": "other20s.mp3",
+      "kind": "replacement",
+      "seconds": 25,
+      "bytes": 200663,
+      "generatedMs": 0,
+      "reused": true
+    }
+  ],
+  "checks": [
+    {
+      "name": "real long MP3 fixtures generated locally (3min, >15min, 30min, 60min >16MiB, VBR, replacement, corrupt)",
+      "status": "PASS",
+      "detail": "[[\"short3m.mp3\",2220974],[\"long16m.mp3\",6000500],[\"long30m.mp3\",10860529],[\"long60m.mp3\",21660490],[\"vbr30s.mp3\",316562],[\"other20s.mp3\",200663]]"
+    },
+    {
+      "name": "replaceable bounded media extractor interface registry works (custom extractor registered/reset)",
+      "status": "PASS",
+      "detail": "wav-pcm-slice,mp3-frame-slice,bounded-compressed-fallback"
+    },
+    {
+      "name": "real short3m.mp3 middle 30s extraction bounded + independent reference match",
+      "status": "PASS",
+      "detail": "elapsed=115.9ms decoded=384627B frames=1227 cacheHit=false corr=0.9701/0.9575/0.9543 lag=0/0/0"
+    },
+    {
+      "name": "real short3m.mp3 tail 30s extraction bounded + independent reference match",
+      "status": "PASS",
+      "detail": "elapsed=87.4ms decoded=384314B frames=1226 cacheHit=true corr=0.9685/0.9844/0.9803 lag=0/0/0"
+    },
+    {
+      "name": "real long16m.mp3 middle 30s extraction bounded + independent reference match",
+      "status": "PASS",
+      "detail": "elapsed=109.2ms decoded=192313B frames=1227 cacheHit=false corr=0.9706/0.9496/0.94 lag=0/0/0"
+    },
+    {
+      "name": "real long16m.mp3 tail 30s extraction bounded + independent reference match",
+      "status": "PASS",
+      "detail": "elapsed=67.7ms decoded=192313B frames=1227 cacheHit=true corr=0.9328/0.8979/0.9334 lag=0/0/0"
+    },
+    {
+      "name": "real long30m.mp3 middle 30s extraction bounded + independent reference match",
+      "status": "PASS",
+      "detail": "elapsed=163.2ms decoded=192156B frames=1226 cacheHit=false corr=0.9536/0.9466/0.96 lag=0/0/0"
+    },
+    {
+      "name": "real long30m.mp3 tail 30s extraction bounded + independent reference match",
+      "status": "PASS",
+      "detail": "elapsed=69.7ms decoded=192157B frames=1226 cacheHit=true corr=0.9288/0.9545/0.952 lag=0/0/0"
+    },
+    {
+      "name": "real long60m.mp3 middle 30s extraction bounded + independent reference match",
+      "status": "PASS",
+      "detail": "elapsed=165.4ms decoded=192314B frames=1227 cacheHit=false corr=0.9625/0.9655/0.9565 lag=0/0/0"
+    },
+    {
+      "name": "real long60m.mp3 tail 30s extraction bounded + independent reference match",
+      "status": "PASS",
+      "detail": "elapsed=74.8ms decoded=192313B frames=1227 cacheHit=true corr=0.9395/0.9629/0.9507 lag=0/0/0"
+    },
+    {
+      "name": "VBR MP3 non-zero start extraction verified against reference decode",
+      "status": "PASS",
+      "detail": "duration=10000ms corr=0.9662 lag=0"
+    },
+    {
+      "name": "100 consecutive 30min MP3 windows extracted with cached index (no full rescan per window)",
+      "status": "PASS",
+      "detail": "ok=100 totalMs=6736 avgMs=67.4 decodedTotal=2398342B stats={\"hits\":99,\"misses\":1,\"scans\":1,\"evictions\":0,\"entries\":1,\"frames\":69292}"
+    },
+    {
+      "name": "extraction cancellation (pre-aborted/in-flight abort) stops and next window resumes successfully",
+      "status": "PASS",
+      "detail": "{\"preAbort\":\"CANCELLED\",\"inflight\":{\"ok\":false,\"error\":\"CANCELLED\"},\"next\":{\"ok\":true,\"durationMs\":2000}}"
+    },
+    {
+      "name": "corrupt MP3 rejected explicitly; asset replacement invalidates frame-index cache",
+      "status": "PASS",
+      "detail": "corrupt=CORRUPT_MP3 v1Dur=185000 v2Dur=25000 v2Hit=true"
+    }
+  ],
+  "extractions": [
+    {
+      "fixture": "short3m.mp3",
+      "kind": "short3m.mp3",
+      "position": "middle",
+      "startMs": 92500,
+      "endMs": 122500,
+      "elapsedMs": 115.9,
+      "durationMs": 30000,
+      "containerDurationMs": 185000,
+      "decodedBytes": 384627,
+      "framesDecoded": 1227,
+      "preRollMsUsed": 2036.9,
+      "cacheHit": false,
+      "pcm16Bytes": 960000,
+      "comparisons": [
+        {
+          "second": 0,
+          "corr": 0.9701,
+          "lag": 0,
+          "meanAbsErr": 297.9
+        },
+        {
+          "second": 15,
+          "corr": 0.9575,
+          "lag": 0,
+          "meanAbsErr": 328.5
+        },
+        {
+          "second": 29,
+          "corr": 0.9543,
+          "lag": 0,
+          "meanAbsErr": 326
+        }
+      ]
+    },
+    {
+      "fixture": "short3m.mp3",
+      "kind": "short3m.mp3",
+      "position": "tail",
+      "startMs": 154500,
+      "endMs": 184500,
+      "elapsedMs": 87.4,
+      "durationMs": 30000,
+      "containerDurationMs": 185000,
+      "decodedBytes": 384314,
+      "framesDecoded": 1226,
+      "preRollMsUsed": 2022.2,
+      "cacheHit": true,
+      "pcm16Bytes": 960000,
+      "comparisons": [
+        {
+          "second": 0,
+          "corr": 0.9685,
+          "lag": 0,
+          "meanAbsErr": 237.1
+        },
+        {
+          "second": 15,
+          "corr": 0.9844,
+          "lag": 0,
+          "meanAbsErr": 220
+        },
+        {
+          "second": 29,
+          "corr": 0.9803,
+          "lag": 0,
+          "meanAbsErr": 222.4
+        }
+      ]
+    },
+    {
+      "fixture": "long16m.mp3",
+      "kind": "long16m.mp3",
+      "position": "middle",
+      "startMs": 500000,
+      "endMs": 530000,
+      "elapsedMs": 109.2,
+      "durationMs": 30000,
+      "containerDurationMs": 1000000,
+      "decodedBytes": 192313,
+      "framesDecoded": 1227,
+      "preRollMsUsed": 2026.7,
+      "cacheHit": false,
+      "pcm16Bytes": 960000,
+      "comparisons": [
+        {
+          "second": 0,
+          "corr": 0.9706,
+          "lag": 0,
+          "meanAbsErr": 170.1
+        },
+        {
+          "second": 15,
+          "corr": 0.9496,
+          "lag": 0,
+          "meanAbsErr": 187.9
+        },
+        {
+          "second": 29,
+          "corr": 0.94,
+          "lag": 0,
+          "meanAbsErr": 216.8
+        }
+      ]
+    },
+    {
+      "fixture": "long16m.mp3",
+      "kind": "long16m.mp3",
+      "position": "tail",
+      "startMs": 969500,
+      "endMs": 999500,
+      "elapsedMs": 67.7,
+      "durationMs": 30000,
+      "containerDurationMs": 1000000,
+      "decodedBytes": 192313,
+      "framesDecoded": 1227,
+      "preRollMsUsed": 2027.9,
+      "cacheHit": true,
+      "pcm16Bytes": 960000,
+      "comparisons": [
+        {
+          "second": 0,
+          "corr": 0.9328,
+          "lag": 0,
+          "meanAbsErr": 435.9
+        },
+        {
+          "second": 15,
+          "corr": 0.8979,
+          "lag": 0,
+          "meanAbsErr": 479.9
+        },
+        {
+          "second": 29,
+          "corr": 0.9334,
+          "lag": 0,
+          "meanAbsErr": 446.2
+        }
+      ]
+    },
+    {
+      "fixture": "long30m.mp3",
+      "kind": "long30m.mp3",
+      "position": "middle",
+      "startMs": 905000,
+      "endMs": 935000,
+      "elapsedMs": 163.2,
+      "durationMs": 30000,
+      "containerDurationMs": 1810000,
+      "decodedBytes": 192156,
+      "framesDecoded": 1226,
+      "preRollMsUsed": 2024.2,
+      "cacheHit": false,
+      "pcm16Bytes": 960000,
+      "comparisons": [
+        {
+          "second": 0,
+          "corr": 0.9536,
+          "lag": 0,
+          "meanAbsErr": 269.8
+        },
+        {
+          "second": 15,
+          "corr": 0.9466,
+          "lag": 0,
+          "meanAbsErr": 264.9
+        },
+        {
+          "second": 29,
+          "corr": 0.96,
+          "lag": 0,
+          "meanAbsErr": 257.3
+        }
+      ]
+    },
+    {
+      "fixture": "long30m.mp3",
+      "kind": "long30m.mp3",
+      "position": "tail",
+      "startMs": 1779500,
+      "endMs": 1809500,
+      "elapsedMs": 69.7,
+      "durationMs": 30000,
+      "containerDurationMs": 1810000,
+      "decodedBytes": 192157,
+      "framesDecoded": 1226,
+      "preRollMsUsed": 2023,
+      "cacheHit": true,
+      "pcm16Bytes": 960000,
+      "comparisons": [
+        {
+          "second": 0,
+          "corr": 0.9288,
+          "lag": 0,
+          "meanAbsErr": 368.5
+        },
+        {
+          "second": 15,
+          "corr": 0.9545,
+          "lag": 0,
+          "meanAbsErr": 340.5
+        },
+        {
+          "second": 29,
+          "corr": 0.952,
+          "lag": 0,
+          "meanAbsErr": 335.4
+        }
+      ]
+    },
+    {
+      "fixture": "long60m.mp3",
+      "kind": "long60m.mp3",
+      "position": "middle",
+      "startMs": 1805000,
+      "endMs": 1835000,
+      "elapsedMs": 165.4,
+      "durationMs": 30000,
+      "containerDurationMs": 3610000,
+      "decodedBytes": 192314,
+      "framesDecoded": 1227,
+      "preRollMsUsed": 2027.5,
+      "cacheHit": false,
+      "pcm16Bytes": 960000,
+      "comparisons": [
+        {
+          "second": 0,
+          "corr": 0.9625,
+          "lag": 0,
+          "meanAbsErr": 205.7
+        },
+        {
+          "second": 15,
+          "corr": 0.9655,
+          "lag": 0,
+          "meanAbsErr": 197
+        },
+        {
+          "second": 29,
+          "corr": 0.9565,
+          "lag": 0,
+          "meanAbsErr": 221.5
+        }
+      ]
+    },
+    {
+      "fixture": "long60m.mp3",
+      "kind": "long60m.mp3",
+      "position": "tail",
+      "startMs": 3579500,
+      "endMs": 3609500,
+      "elapsedMs": 74.8,
+      "durationMs": 30000,
+      "containerDurationMs": 3610000,
+      "decodedBytes": 192313,
+      "framesDecoded": 1227,
+      "preRollMsUsed": 2029.5,
+      "cacheHit": true,
+      "pcm16Bytes": 960000,
+      "comparisons": [
+        {
+          "second": 0,
+          "corr": 0.9395,
+          "lag": 0,
+          "meanAbsErr": 350.6
+        },
+        {
+          "second": 15,
+          "corr": 0.9629,
+          "lag": 0,
+          "meanAbsErr": 328.2
+        },
+        {
+          "second": 29,
+          "corr": 0.9507,
+          "lag": 0,
+          "meanAbsErr": 330.8
+        }
+      ]
+    }
+  ],
+  "status": "PASS",
+  "resourceGuard": {
+    "limits": {
+      "memAvailableMinMb": 1024,
+      "tempMaxC": 75,
+      "diskFreeMinBytes": 5368709120,
+      "swapActivityMaxPagesPerWindow": 512,
+      "swapActivityWindowMs": 2000
+    },
+    "checks": [
+      {
+        "label": "start",
+        "violation": null,
+        "memAvailableMb": 2672.5,
+        "tempC": 51.8,
+        "diskFreeMb": 139112,
+        "swapActivityPagesPer2s": 2,
+        "swapActivityWindowMs": 1258,
+        "pageSizeBytes": 16384
+      },
+      {
+        "label": "after-fixtures",
+        "violation": null,
+        "memAvailableMb": 2672.5,
+        "tempC": 51.8,
+        "diskFreeMb": 139112,
+        "swapActivityPagesPer2s": 2,
+        "swapActivityWindowMs": 1258,
+        "pageSizeBytes": 16384
+      },
+      {
+        "label": "final",
+        "violation": null,
+        "memAvailableMb": 2427.6,
+        "tempC": 51.8,
+        "diskFreeMb": 139112,
+        "swapActivityPagesPer2s": 87.56,
+        "swapActivityWindowMs": 14962,
+        "pageSizeBytes": 16384
+      }
+    ],
+    "violations": []
+  },
+  "consecutive100": {
+    "windows": 100,
+    "totalMs": 6736,
+    "cacheStats": {
+      "hits": 99,
+      "misses": 1,
+      "scans": 1,
+      "evictions": 0,
+      "entries": 1,
+      "frames": 69292
+    },
+    "totalDecodedBytes": 2398342
+  },
+  "cancelResume": {
+    "preAbort": "CANCELLED",
+    "inflight": {
+      "ok": false,
+      "error": "CANCELLED"
+    },
+    "next": {
+      "ok": true,
+      "durationMs": 2000
+    }
+  },
+  "replacement": {
+    "v1ContainerMs": 185000,
+    "v2ContainerMs": 25000,
+    "v2CacheHit": true
+  },
+  "corrupt": {
+    "ok": false,
+    "error": "CORRUPT_MP3",
+    "elapsedMs": 1.7
+  }
+}

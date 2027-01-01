@@ -1,0 +1,533 @@
+{
+  "startedAt": "2027-01-01T15:00:15.960Z",
+  "status": "PASS",
+  "method": "lexical_local_alignment_v1",
+  "compiler": "no neural forced-alignment model; no original source text mutation",
+  "reversibleOffsetMappingCheck": {
+    "normalized": "雨在黎明前停了她轻轻地打开了门therainstopped",
+    "roundTripOk": true
+  },
+  "fixtures": [
+    {
+      "name": "zh-noisy-asr-punctuation",
+      "candidateLayer": "alignment_candidate",
+      "candidateStatus": "candidate",
+      "forcedCompletion": false,
+      "trustedAlignmentAuto": false,
+      "acceptedLayer": "user_confirmed_alignment",
+      "acceptedStatus": "accepted",
+      "acceptedByUser": true,
+      "rejectedStatus": "rejected",
+      "rejectedLayer": "alignment_candidate",
+      "originalTextUnchanged": true,
+      "segments": [
+        {
+          "transcriptText": "雨在黎明前停了 她轻轻打开了门",
+          "originalText": "雨在黎明前停了，她轻轻地打开了门",
+          "originalStart": 0,
+          "originalEnd": 16,
+          "confidence": 0.9333,
+          "kind": "one_to_one",
+          "notes": []
+        },
+        {
+          "transcriptText": "街道很安静 远处传来钟声",
+          "originalText": "街道很安静，远处传来钟声",
+          "originalStart": 17,
+          "originalEnd": 29,
+          "confidence": 1,
+          "kind": "one_to_one",
+          "notes": []
+        }
+      ],
+      "gaps": [],
+      "metrics": {
+        "method": "lexical_local_alignment_v1",
+        "rawNormalizedSimilarity": 0.9615,
+        "simplifiedNormalizedSimilarity": 0.9615,
+        "traditionalFoldChangedOriginal": 0,
+        "traditionalFoldChangedTranscript": 0,
+        "scriptDifferenceEvaluatedSeparately": true,
+        "matchedOriginalUnits": 26,
+        "totalOriginalUnits": 26,
+        "matchedTranscriptUnits": 25,
+        "totalTranscriptUnits": 25,
+        "confidence": 0.9626,
+        "numbersFiltered": false,
+        "punctuationRules": [
+          "unicode_punctuation_and_symbols_stripped",
+          "whitespace_stripped",
+          "latin_case_folded",
+          "traditional_simplified_fold_used_for_candidate_matching_and_reported_separately",
+          "digits_kept"
+        ]
+      }
+    },
+    {
+      "name": "zh-repeated-dialogue",
+      "candidateLayer": "alignment_candidate",
+      "candidateStatus": "candidate",
+      "forcedCompletion": false,
+      "trustedAlignmentAuto": false,
+      "acceptedLayer": "user_confirmed_alignment",
+      "acceptedStatus": "accepted",
+      "acceptedByUser": true,
+      "rejectedStatus": "rejected",
+      "rejectedLayer": "alignment_candidate",
+      "originalTextUnchanged": true,
+      "segments": [
+        {
+          "transcriptText": "好",
+          "originalText": "好",
+          "originalStart": 0,
+          "originalEnd": 1,
+          "confidence": 1,
+          "kind": "one_to_one",
+          "notes": []
+        },
+        {
+          "transcriptText": "好",
+          "originalText": "好",
+          "originalStart": 2,
+          "originalEnd": 3,
+          "confidence": 1,
+          "kind": "one_to_one",
+          "notes": []
+        },
+        {
+          "transcriptText": "不",
+          "originalText": "不",
+          "originalStart": 4,
+          "originalEnd": 5,
+          "confidence": 1,
+          "kind": "one_to_many",
+          "notes": []
+        },
+        {
+          "transcriptText": "不",
+          "originalText": "不",
+          "originalStart": 6,
+          "originalEnd": 7,
+          "confidence": 1,
+          "kind": "one_to_many",
+          "notes": []
+        },
+        {
+          "transcriptText": "不",
+          "originalText": "不",
+          "originalStart": 8,
+          "originalEnd": 9,
+          "confidence": 1,
+          "kind": "one_to_many",
+          "notes": []
+        }
+      ],
+      "gaps": [],
+      "metrics": {
+        "method": "lexical_local_alignment_v1",
+        "rawNormalizedSimilarity": 1,
+        "simplifiedNormalizedSimilarity": 1,
+        "traditionalFoldChangedOriginal": 0,
+        "traditionalFoldChangedTranscript": 0,
+        "scriptDifferenceEvaluatedSeparately": true,
+        "matchedOriginalUnits": 5,
+        "totalOriginalUnits": 5,
+        "matchedTranscriptUnits": 5,
+        "totalTranscriptUnits": 5,
+        "confidence": 1,
+        "numbersFiltered": false,
+        "punctuationRules": [
+          "unicode_punctuation_and_symbols_stripped",
+          "whitespace_stripped",
+          "latin_case_folded",
+          "traditional_simplified_fold_used_for_candidate_matching_and_reported_separately",
+          "digits_kept"
+        ]
+      }
+    },
+    {
+      "name": "en-case-names-places",
+      "candidateLayer": "alignment_candidate",
+      "candidateStatus": "candidate",
+      "forcedCompletion": false,
+      "trustedAlignmentAuto": false,
+      "acceptedLayer": "user_confirmed_alignment",
+      "acceptedStatus": "accepted",
+      "acceptedByUser": true,
+      "rejectedStatus": "rejected",
+      "rejectedLayer": "alignment_candidate",
+      "originalTextUnchanged": true,
+      "segments": [
+        {
+          "transcriptText": "zhang wei visited beijing and london with maria",
+          "originalText": "Zhang Wei visited Beijing and London with Maria",
+          "originalStart": 0,
+          "originalEnd": 47,
+          "confidence": 1,
+          "kind": "one_to_one",
+          "notes": []
+        }
+      ],
+      "gaps": [],
+      "metrics": {
+        "method": "lexical_local_alignment_v1",
+        "rawNormalizedSimilarity": 1,
+        "simplifiedNormalizedSimilarity": 1,
+        "traditionalFoldChangedOriginal": 0,
+        "traditionalFoldChangedTranscript": 0,
+        "scriptDifferenceEvaluatedSeparately": true,
+        "matchedOriginalUnits": 8,
+        "totalOriginalUnits": 8,
+        "matchedTranscriptUnits": 8,
+        "totalTranscriptUnits": 8,
+        "confidence": 1,
+        "numbersFiltered": false,
+        "punctuationRules": [
+          "unicode_punctuation_and_symbols_stripped",
+          "whitespace_stripped",
+          "latin_case_folded",
+          "traditional_simplified_fold_used_for_candidate_matching_and_reported_separately",
+          "digits_kept"
+        ]
+      }
+    },
+    {
+      "name": "zh-traditional-simplified",
+      "candidateLayer": "alignment_candidate",
+      "candidateStatus": "candidate",
+      "forcedCompletion": false,
+      "trustedAlignmentAuto": false,
+      "acceptedLayer": "user_confirmed_alignment",
+      "acceptedStatus": "accepted",
+      "acceptedByUser": true,
+      "rejectedStatus": "rejected",
+      "rejectedLayer": "alignment_candidate",
+      "originalTextUnchanged": true,
+      "segments": [
+        {
+          "transcriptText": "雨在黎明前停了，她轻轻地打开了门",
+          "originalText": "雨在黎明前停了，她輕輕地打開了門",
+          "originalStart": 0,
+          "originalEnd": 16,
+          "confidence": 1,
+          "kind": "one_to_one",
+          "notes": [
+            "traditional_simplified_fold_used_for_match"
+          ]
+        }
+      ],
+      "gaps": [],
+      "metrics": {
+        "method": "lexical_local_alignment_v1",
+        "rawNormalizedSimilarity": 0.7333,
+        "simplifiedNormalizedSimilarity": 1,
+        "traditionalFoldChangedOriginal": 4,
+        "traditionalFoldChangedTranscript": 0,
+        "scriptDifferenceEvaluatedSeparately": true,
+        "matchedOriginalUnits": 15,
+        "totalOriginalUnits": 15,
+        "matchedTranscriptUnits": 15,
+        "totalTranscriptUnits": 15,
+        "confidence": 1,
+        "numbersFiltered": false,
+        "punctuationRules": [
+          "unicode_punctuation_and_symbols_stripped",
+          "whitespace_stripped",
+          "latin_case_folded",
+          "traditional_simplified_fold_used_for_candidate_matching_and_reported_separately",
+          "digits_kept"
+        ]
+      }
+    },
+    {
+      "name": "zh-one-to-many",
+      "candidateLayer": "alignment_candidate",
+      "candidateStatus": "candidate",
+      "forcedCompletion": false,
+      "trustedAlignmentAuto": false,
+      "acceptedLayer": "user_confirmed_alignment",
+      "acceptedStatus": "accepted",
+      "acceptedByUser": true,
+      "rejectedStatus": "rejected",
+      "rejectedLayer": "alignment_candidate",
+      "originalTextUnchanged": true,
+      "segments": [
+        {
+          "transcriptText": "她轻轻",
+          "originalText": "她轻轻",
+          "originalStart": 0,
+          "originalEnd": 3,
+          "confidence": 1,
+          "kind": "one_to_many",
+          "notes": []
+        },
+        {
+          "transcriptText": "打开了门",
+          "originalText": "打开了门",
+          "originalStart": 3,
+          "originalEnd": 7,
+          "confidence": 1,
+          "kind": "one_to_many",
+          "notes": []
+        }
+      ],
+      "gaps": [],
+      "metrics": {
+        "method": "lexical_local_alignment_v1",
+        "rawNormalizedSimilarity": 1,
+        "simplifiedNormalizedSimilarity": 1,
+        "traditionalFoldChangedOriginal": 0,
+        "traditionalFoldChangedTranscript": 0,
+        "scriptDifferenceEvaluatedSeparately": true,
+        "matchedOriginalUnits": 7,
+        "totalOriginalUnits": 7,
+        "matchedTranscriptUnits": 7,
+        "totalTranscriptUnits": 7,
+        "confidence": 1,
+        "numbersFiltered": false,
+        "punctuationRules": [
+          "unicode_punctuation_and_symbols_stripped",
+          "whitespace_stripped",
+          "latin_case_folded",
+          "traditional_simplified_fold_used_for_candidate_matching_and_reported_separately",
+          "digits_kept"
+        ]
+      }
+    },
+    {
+      "name": "zh-many-to-one",
+      "candidateLayer": "alignment_candidate",
+      "candidateStatus": "candidate",
+      "forcedCompletion": false,
+      "trustedAlignmentAuto": false,
+      "acceptedLayer": "user_confirmed_alignment",
+      "acceptedStatus": "accepted",
+      "acceptedByUser": true,
+      "rejectedStatus": "rejected",
+      "rejectedLayer": "alignment_candidate",
+      "originalTextUnchanged": true,
+      "segments": [
+        {
+          "transcriptText": "她打开门街道很安静",
+          "originalText": "她打开门。街道很安静",
+          "originalStart": 0,
+          "originalEnd": 10,
+          "confidence": 1,
+          "kind": "many_to_one",
+          "notes": []
+        }
+      ],
+      "gaps": [],
+      "metrics": {
+        "method": "lexical_local_alignment_v1",
+        "rawNormalizedSimilarity": 1,
+        "simplifiedNormalizedSimilarity": 1,
+        "traditionalFoldChangedOriginal": 0,
+        "traditionalFoldChangedTranscript": 0,
+        "scriptDifferenceEvaluatedSeparately": true,
+        "matchedOriginalUnits": 9,
+        "totalOriginalUnits": 9,
+        "matchedTranscriptUnits": 9,
+        "totalTranscriptUnits": 9,
+        "confidence": 1,
+        "numbersFiltered": false,
+        "punctuationRules": [
+          "unicode_punctuation_and_symbols_stripped",
+          "whitespace_stripped",
+          "latin_case_folded",
+          "traditional_simplified_fold_used_for_candidate_matching_and_reported_separately",
+          "digits_kept"
+        ]
+      }
+    },
+    {
+      "name": "zh-intro-ad-narration",
+      "candidateLayer": "alignment_candidate",
+      "candidateStatus": "candidate",
+      "forcedCompletion": false,
+      "trustedAlignmentAuto": false,
+      "acceptedLayer": "user_confirmed_alignment",
+      "acceptedStatus": "accepted",
+      "acceptedByUser": true,
+      "rejectedStatus": "rejected",
+      "rejectedLayer": "alignment_candidate",
+      "originalTextUnchanged": true,
+      "segments": [
+        {
+          "transcriptText": "正文第一句",
+          "originalText": "正文第一句",
+          "originalStart": 0,
+          "originalEnd": 5,
+          "confidence": 1,
+          "kind": "one_to_one",
+          "notes": []
+        },
+        {
+          "transcriptText": "第二句",
+          "originalText": "第二句",
+          "originalStart": 6,
+          "originalEnd": 9,
+          "confidence": 1,
+          "kind": "one_to_one",
+          "notes": []
+        }
+      ],
+      "gaps": [
+        {
+          "id": "fixture-7:gap:t-1",
+          "kind": "transcript_extra",
+          "transcriptSegmentId": "s1",
+          "transcriptText": "欢迎收听本节目",
+          "reason": "no_lexical_match"
+        },
+        {
+          "id": "fixture-7:gap:t-3",
+          "kind": "transcript_extra",
+          "transcriptSegmentId": "s3",
+          "transcriptText": "旁白说明文字",
+          "reason": "no_lexical_match"
+        }
+      ],
+      "metrics": {
+        "method": "lexical_local_alignment_v1",
+        "rawNormalizedSimilarity": 0.381,
+        "simplifiedNormalizedSimilarity": 0.381,
+        "traditionalFoldChangedOriginal": 0,
+        "traditionalFoldChangedTranscript": 0,
+        "scriptDifferenceEvaluatedSeparately": true,
+        "matchedOriginalUnits": 8,
+        "totalOriginalUnits": 8,
+        "matchedTranscriptUnits": 8,
+        "totalTranscriptUnits": 21,
+        "confidence": 1,
+        "numbersFiltered": false,
+        "punctuationRules": [
+          "unicode_punctuation_and_symbols_stripped",
+          "whitespace_stripped",
+          "latin_case_folded",
+          "traditional_simplified_fold_used_for_candidate_matching_and_reported_separately",
+          "digits_kept"
+        ]
+      }
+    },
+    {
+      "name": "zh-missing-original-skip",
+      "candidateLayer": "alignment_candidate",
+      "candidateStatus": "candidate",
+      "forcedCompletion": false,
+      "trustedAlignmentAuto": false,
+      "acceptedLayer": "user_confirmed_alignment",
+      "acceptedStatus": "accepted",
+      "acceptedByUser": true,
+      "rejectedStatus": "rejected",
+      "rejectedLayer": "alignment_candidate",
+      "originalTextUnchanged": true,
+      "segments": [
+        {
+          "transcriptText": "第一句",
+          "originalText": "第一句",
+          "originalStart": 0,
+          "originalEnd": 3,
+          "confidence": 1,
+          "kind": "one_to_one",
+          "notes": []
+        },
+        {
+          "transcriptText": "第三句",
+          "originalText": "第三句",
+          "originalStart": 12,
+          "originalEnd": 15,
+          "confidence": 1,
+          "kind": "one_to_one",
+          "notes": []
+        }
+      ],
+      "gaps": [
+        {
+          "id": "fixture-8:gap:o-1",
+          "kind": "original_missing",
+          "originalStart": 4,
+          "originalEnd": 11,
+          "originalText": "第二句被跳过了",
+          "reason": "between_matched_segments"
+        }
+      ],
+      "metrics": {
+        "method": "lexical_local_alignment_v1",
+        "rawNormalizedSimilarity": 0.4615,
+        "simplifiedNormalizedSimilarity": 0.4615,
+        "traditionalFoldChangedOriginal": 0,
+        "traditionalFoldChangedTranscript": 0,
+        "scriptDifferenceEvaluatedSeparately": true,
+        "matchedOriginalUnits": 6,
+        "totalOriginalUnits": 13,
+        "matchedTranscriptUnits": 6,
+        "totalTranscriptUnits": 6,
+        "confidence": 1,
+        "numbersFiltered": false,
+        "punctuationRules": [
+          "unicode_punctuation_and_symbols_stripped",
+          "whitespace_stripped",
+          "latin_case_folded",
+          "traditional_simplified_fold_used_for_candidate_matching_and_reported_separately",
+          "digits_kept"
+        ]
+      }
+    },
+    {
+      "name": "zh-original-addition",
+      "candidateLayer": "alignment_candidate",
+      "candidateStatus": "candidate",
+      "forcedCompletion": false,
+      "trustedAlignmentAuto": false,
+      "acceptedLayer": "user_confirmed_alignment",
+      "acceptedStatus": "accepted",
+      "acceptedByUser": true,
+      "rejectedStatus": "rejected",
+      "rejectedLayer": "alignment_candidate",
+      "originalTextUnchanged": true,
+      "segments": [
+        {
+          "transcriptText": "正文第一句",
+          "originalText": "正文第一句",
+          "originalStart": 5,
+          "originalEnd": 10,
+          "confidence": 1,
+          "kind": "one_to_one",
+          "notes": []
+        }
+      ],
+      "gaps": [
+        {
+          "id": "fixture-9:gap:o-1",
+          "kind": "original_addition",
+          "originalStart": 0,
+          "originalEnd": 4,
+          "originalText": "序言标题",
+          "reason": "outside_matched_range"
+        }
+      ],
+      "metrics": {
+        "method": "lexical_local_alignment_v1",
+        "rawNormalizedSimilarity": 0.5556,
+        "simplifiedNormalizedSimilarity": 0.5556,
+        "traditionalFoldChangedOriginal": 0,
+        "traditionalFoldChangedTranscript": 0,
+        "scriptDifferenceEvaluatedSeparately": true,
+        "matchedOriginalUnits": 5,
+        "totalOriginalUnits": 9,
+        "matchedTranscriptUnits": 5,
+        "totalTranscriptUnits": 5,
+        "confidence": 1,
+        "numbersFiltered": false,
+        "punctuationRules": [
+          "unicode_punctuation_and_symbols_stripped",
+          "whitespace_stripped",
+          "latin_case_folded",
+          "traditional_simplified_fold_used_for_candidate_matching_and_reported_separately",
+          "digits_kept"
+        ]
+      }
+    }
+  ]
+}

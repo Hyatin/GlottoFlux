@@ -36,7 +36,12 @@
     "test:resource-guard": "node scripts/resource-guard-regression.mjs",
     "test:asr": "node scripts/asr-accept.mjs",
     "test:asr-probe": "node scripts/asr-real-probe.mjs",
-    "test:asr-perf": "node --experimental-transform-types scripts/asr-task-perf.mjs"
+    "test:asr-perf": "node --experimental-transform-types scripts/asr-task-perf.mjs",
+    "test:asr-extract": "node scripts/asr-extract-accept.mjs",
+    "test:asr-store": "node scripts/asr-store-accept.mjs",
+    "test:asr-r": "node scripts/asr-r-accept.mjs",
+    "test:asr-guard": "node scripts/asr-task-perf-guard-regression.mjs",
+    "test:asr-quality": "node --experimental-transform-types scripts/asr-quality-probe.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.58.2",
