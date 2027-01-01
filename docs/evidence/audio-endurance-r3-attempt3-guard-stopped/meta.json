@@ -1,0 +1,35 @@
+{
+  "runId": "2027-01-01T13-29-33-527Z",
+  "startedAt": "2027-01-01T13:29:33.628Z",
+  "startedAtMs": 1798810173628,
+  "plannedEndMs": 1798812099635,
+  "durationSec": 1920,
+  "sampleMs": 45000,
+  "status": "guard_stopped",
+  "pid": 1608571,
+  "version": {
+    "commit": "06d1fdcdd4217c6c8e4cc3b023eab745479142b3",
+    "node": "v24.24.0",
+    "chromiumExecutable": "/usr/bin/chromium",
+    "npm": "12.2.3"
+  },
+  "lastSampleIndex": 2,
+  "totalAccumulated": {
+    "playedMediaMs": 577.0659999999999,
+    "playedWallMs": 1002.0999999046326,
+    "rangeSwitches": 0
+  },
+  "profilePath": "/home/hyatin/GlottoFlux/test-results/tmp/gf-endurance-profile-2Diiiv",
+  "guardTriggered": {
+    "at": "2027-01-01T13:32:57.125Z",
+    "elapsedSec": 203,
+    "reason": "system.swapActivity 529.5 pages/2s > 512 pages/2s (raw 852 pages in 3218ms)",
+    "waitStable": false
+  },
+  "elapsedSec": 204,
+  "exitCode": 2,
+  "finishedAt": "2027-01-01T13:32:57.698Z",
+  "samplesPath": "/home/hyatin/GlottoFlux/docs/evidence/audio-endurance-r3/samples.jsonl",
+  "eventsPath": "/home/hyatin/GlottoFlux/docs/evidence/audio-endurance-r3/events.jsonl",
+  "actualElapsedSec": 204
+}

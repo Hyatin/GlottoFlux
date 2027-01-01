@@ -1,0 +1,4 @@
+{"ts":"2027-01-01T13:19:47.509Z","elapsedSec":9,"type":"setup_complete","bookId":"audiobook-346e6a64-9d98-486c-b505-e6617c54481c","fixtures":4,"chapterCount":3,"sampleMs":45000,"durationSec":1920,"plannedEndMs":"2027-01-01T13:51:38.534Z"}
+{"ts":"2027-01-01T13:19:47.934Z","elapsedSec":9,"type":"rate","rate":1.25}
+{"ts":"2027-01-01T13:20:57.324Z","elapsedSec":79,"type":"signal_stop","signal":"SIGTERM"}
+{"ts":"2027-01-01T13:20:57.778Z","elapsedSec":79,"type":"final_save","label":"final","offsetInRangeMs":null,"rangeStartMs":null,"rangeEndMs":null,"absoluteMediaMs":null,"assetId":null,"rangeId":null,"chapterIndex":null,"rangeIndex":null,"playbackRate":null,"revision":null,"updatedAt":null,"mediaErrorMs":null}
