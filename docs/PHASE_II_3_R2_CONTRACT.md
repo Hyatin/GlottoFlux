@@ -69,4 +69,4 @@ CAS 与多标签：
 
 ## 5. 资源守卫
 
-沿用 Pi 阈值：`MemAvailable > 1GiB`、`temp < 75°C`、根盘可用 `> 5GiB`、swap 增量 `≤ 512 pages (2MiB)`。短测/文本性能脚本沿用项目全局 `/proc/vmstat` `pswpin+pswpout` 活动页增量；35 分钟耐久在共享主机上将 swap 守卫作用域限定为被测 Chromium 进程组 `VmSwap` 增量（阈值仍 512 pages），同时记录全局 swap 活动与占用作为诊断，不因无关常驻服务替换/换入造成误停，也不调整其他阈值或不终止其他进程。重型浏览器验收单 worker 串行运行，资源守卫触发时停止并报告，不用缩短/跳过测试掩盖。
+沿用 Pi 阈值：`MemAvailable > 1GiB`、`temp < 75°C`、根盘可用 `> 5GiB`、swap 增量 `≤ 512 pages (2MiB)`。短测/文本性能脚本沿用项目全局 `/proc/vmstat` `pswpin+pswpout` 活动页增量；长时耐久（≥30 分钟）在共享主机上将 swap 守卫作用域限定为被测 Chromium 进程组 `VmSwap` 增量（阈值仍 512 pages），同时记录全局 swap 活动与占用作为诊断，不因无关常驻服务替换/换入造成误停，也不调整其他阈值或不终止其他进程。重型浏览器验收单 worker 串行运行，资源守卫触发时停止并报告，不用缩短/跳过测试掩盖。

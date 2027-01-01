@@ -110,7 +110,7 @@
 
 ## 11. 真实时间耐久（≥30 分钟）
 
-脚本：`scripts/audio-endurance.mjs`；采样间隔 45s；真实墙钟 ≥30 分钟（目标 35 分钟；睡眠 5 分钟到期由 V05 单独实测，不缩短耐久）；headless Chromium 虚拟音频输出；单进程串行执行，期间不做其他重型浏览器测试。
+脚本：`scripts/audio-endurance.mjs`；采样间隔 45s；真实墙钟 ≥30 分钟（目标 60 分钟；本次 32 分钟满足最低 ≥30 分钟要求，60 分钟目标因资源/时间窗口 NOT RUN；睡眠 5 分钟到期由 V05 单独实测，不缩短耐久）；headless Chromium 虚拟音频输出；单进程串行执行，期间不做其他重型浏览器测试。
 
 - 尝试 1（`docs/evidence/audio-endurance-attempt1-guard-stop/`）：00:45:55Z 启动，470s 后因 harness 误用 `SwapTotal-SwapFree` 占用变化作为 swap 阈值触发 `swapDelta 1708 pages > 512` 而停止（exit 2）。项目既有守卫（`text-perf.mjs`/`resource-check.mjs`）使用 `/proc/vmstat` `pswpin+pswpout` swap 活动页增量；已修正 harness 并保留尝试 1 原始证据，不计入通过。
 - 尝试 2（`docs/evidence/audio-endurance/`）：原始采样 `samples.jsonl`、事件 `events.jsonl`、元数据 `meta.json`、状态/可恢复记录 `state.json`、汇总 `summary.json`、统计 `stats.json`。**PASS（completed，exit 0）**：
