@@ -242,6 +242,31 @@ try {
   assert.deepEqual(storyAfterPlay, storyBefore, 'ASR/segment playback must not advance story cursor');
   pass('II-4.4 clicking transcript segment plays original media range and does not advance story progress', `anchor=${firstAnchor.startMs}-${firstAnchor.endMs} observed=${playMid}`);
 
+  // Transcript workspace playback controls: click text to play, pause, repeat current sentence, prev/next sentence.
+  assert(enTranscript.segments.length >= 2, 'need at least two segments for prev/next control check');
+  const secondSeg = enTranscript.segments[1];
+  const secondAnchor = secondSeg.media[0];
+  const row2 = page.locator(`[data-segment-id="${secondSeg.id}"]`);
+  const waitPlaying = async () => { try { await page.waitForFunction(() => { const a = document.querySelector('.awPlayer audio'); return a && !a.paused && a.readyState >= 2; }, null, { timeout: 8000 }); } catch (e) { console.error('AUDIO_STATE', JSON.stringify(await page.evaluate(() => { const a = document.querySelector('.awPlayer audio'); return a ? { paused: a.paused, readyState: a.readyState, hasSrc: a.hasAttribute('src'), currentTime: Math.round(a.currentTime * 1000), error: a.error && a.error.code, errText: [...document.querySelectorAll('.awError')].map((x) => x.textContent) } : null; }))); throw e; } };
+  const waitPaused = async () => page.waitForFunction(() => { const a = document.querySelector('.awPlayer audio'); return !a || a.paused || !a.src; }, null, { timeout: 8000 });
+  await row.getByLabel('Play transcript text').click(); await waitPlaying();
+  const textPlayMs = await page.evaluate(() => Math.round(document.querySelector('.awPlayer audio').currentTime * 1000));
+  assert(textPlayMs >= Math.max(0, firstAnchor.startMs - 150) && textPlayMs <= firstAnchor.endMs + 400, `click text play ${textPlayMs}`);
+  await row.getByLabel('Pause segment playback').click(); await waitPaused();
+  await row.getByLabel('Repeat segment').click(); await waitPlaying();
+  const repeatMs = await page.evaluate(() => Math.round(document.querySelector('.awPlayer audio').currentTime * 1000));
+  assert(repeatMs >= Math.max(0, firstAnchor.startMs - 150) && repeatMs <= firstAnchor.endMs + 400, `repeat play ${repeatMs}`);
+  await row.getByLabel('Pause segment playback').click(); await waitPaused();
+  assert(await row.getByLabel('Previous segment').isDisabled());
+  await row.getByLabel('Next segment').click(); await waitPlaying();
+  const nextMs = await page.evaluate(() => Math.round(document.querySelector('.awPlayer audio').currentTime * 1000));
+  assert(nextMs >= Math.max(0, secondAnchor.startMs - 200) && nextMs <= secondAnchor.endMs + 500, `next segment play ${nextMs} outside ${secondAnchor.startMs}-${secondAnchor.endMs}`);
+  await row2.getByLabel('Previous segment').click(); await waitPlaying();
+  const prevMs = await page.evaluate(() => Math.round(document.querySelector('.awPlayer audio').currentTime * 1000));
+  assert(prevMs >= Math.max(0, firstAnchor.startMs - 200) && prevMs <= firstAnchor.endMs + 500, `prev segment play ${prevMs}`);
+  await row2.getByLabel('Pause segment playback').click(); await waitPaused();
+  pass('II-4.4 transcript workspace supports click-text playback, pause, repeat current sentence and prev/next navigation', `text=${textPlayMs} repeat=${repeatMs} next=${nextMs} prev=${prevMs}`);
+
   // Editing, review, timing adjustment, split/merge, undo and restore-original.
   await row.getByLabel('Edit segment').click();
   await page.getByLabel('Edit segment text').fill('Edited transcript protected');
@@ -357,7 +382,7 @@ try {
   await page.getByLabel('ASR language').selectOption('zh-Hans');
   await page.getByLabel('Start transcription').click();
   await waitAsr(page, enBookId, (t) => t.state === 'processing' || t.chunks.some((c) => c.state === 'processing'), 5000);
-  await page.getByRole('button', { name: /暂停|Pause/ }).click();
+  await page.getByLabel('Pause ASR task').click();
   await waitAsr(page, enBookId, (t) => t.state === 'paused', 8000);
   await page.waitForFunction(() => Boolean(document.querySelector('[aria-label="Resume ASR task"]')), null, { timeout: 5000 });
   await page.getByLabel('Resume ASR task').click();
@@ -372,7 +397,7 @@ try {
   await page.getByLabel('ASR language').selectOption('en');
   await page.getByLabel('Start transcription').click();
   await waitAsr(page, enBookId, (t) => t.state === 'processing' || t.chunks.some((c) => c.state === 'processing'), 5000);
-  await page.getByRole('button', { name: /取消|Cancel/ }).click();
+  await page.getByLabel('Cancel ASR task').click();
   await waitAsr(page, enBookId, (t) => t.state === 'cancelled', 8000);
   const cancelTask = (await asrDb(page)).tasks.filter((t) => t.bookId === enBookId).sort((a, b) => b.updatedAt - a.updatedAt)[0];
   assert(cancelTask.state === 'cancelled' && cancelTask.chunks.some((c) => c.state === 'cancelled'));

@@ -1,5 +1,5 @@
 {
-  "startedAt": "2027-01-01T12:56:00.429Z",
+  "startedAt": "2027-01-01T13:26:13.695Z",
   "browser": "156.0.8078.159",
   "helper": "http://127.0.0.1:18765 (whisper.cpp v1.5.5 / ggml-tiny.bin)",
   "checks": [
@@ -21,12 +21,17 @@
     {
       "name": "II-4.4 clicking transcript segment plays original media range and does not advance story progress",
       "status": "PASS",
-      "detail": "anchor=0-4480 observed=13"
+      "detail": "anchor=0-4480 observed=15"
+    },
+    {
+      "name": "II-4.4 transcript workspace supports click-text playback, pause, repeat current sentence and prev/next navigation",
+      "status": "PASS",
+      "detail": "text=5 repeat=14 next=4494 prev=1"
     },
     {
       "name": "II-4.3 transcript edit/confirm/needs-review persists with user_correction provenance",
       "status": "PASS",
-      "detail": "editedId=b273cbd60f07:seg-1"
+      "detail": "editedId=eadbda47dfa9:seg-1"
     },
     {
       "name": "II-4.3 split shares anchor without fake timing; merge creates many-to-many union provenance",
@@ -81,7 +86,7 @@
     {
       "name": "User isolation: guest ASR state stays in guest partition and is hidden/unchanged across account login/logout",
       "status": "PASS",
-      "detail": "accountId=047f3e47… guestTranscripts=2"
+      "detail": "accountId=d52b7fce… guestTranscripts=2"
     },
     {
       "name": "Privacy: server SQLite contains no private audio filename/title/transcript markers",
@@ -101,12 +106,12 @@
       "hasPrivateMarker": false
     },
     {
-      "url": "http://127.0.0.1:4320/assets/index-DXCl2NLA.js",
+      "url": "http://127.0.0.1:4320/assets/index-BrQX7mqu.js",
       "method": "GET",
       "hasPrivateMarker": false
     },
     {
-      "url": "http://127.0.0.1:4320/assets/player-Cx08I8Lw.js",
+      "url": "http://127.0.0.1:4320/assets/player-D_F-sbEE.js",
       "method": "GET",
       "hasPrivateMarker": false
     },
@@ -116,7 +121,7 @@
       "hasPrivateMarker": false
     },
     {
-      "url": "http://127.0.0.1:4320/assets/player-CHr3r-C7.css",
+      "url": "http://127.0.0.1:4320/assets/player-Cutd7Wa7.css",
       "method": "GET",
       "hasPrivateMarker": false
     },
@@ -131,12 +136,12 @@
       "hasPrivateMarker": false
     },
     {
-      "url": "blob:http://127.0.0.1:4320/78330a2e-1796-48db-ad98-9e86c47dddbe",
+      "url": "blob:http://127.0.0.1:4320/8f287390-6466-4740-8c07-86cf46cc06a9",
       "method": "GET",
       "hasPrivateMarker": false
     },
     {
-      "url": "blob:http://127.0.0.1:4320/e8199613-17a8-4014-a045-a24b3e7d4098",
+      "url": "blob:http://127.0.0.1:4320/c2e3ea43-5246-42c9-8475-ab1e5089eb83",
       "method": "GET",
       "hasPrivateMarker": false
     },
@@ -146,7 +151,37 @@
       "hasPrivateMarker": false
     },
     {
-      "url": "blob:http://127.0.0.1:4320/e8199613-17a8-4014-a045-a24b3e7d4098",
+      "url": "blob:http://127.0.0.1:4320/c2e3ea43-5246-42c9-8475-ab1e5089eb83",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4320/36f0efa3-cad6-4ecb-8690-f98419385546",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4320/36f0efa3-cad6-4ecb-8690-f98419385546",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4320/a556b6e7-ad93-4b04-88c8-e9e7ad8a6e72",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4320/a556b6e7-ad93-4b04-88c8-e9e7ad8a6e72",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4320/9e022156-674e-400e-9350-a685ce316d40",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4320/9e022156-674e-400e-9350-a685ce316d40",
       "method": "GET",
       "hasPrivateMarker": false
     },
@@ -161,12 +196,12 @@
       "hasPrivateMarker": false
     },
     {
-      "url": "http://127.0.0.1:4320/assets/index-DXCl2NLA.js",
+      "url": "http://127.0.0.1:4320/assets/index-BrQX7mqu.js",
       "method": "GET",
       "hasPrivateMarker": false
     },
     {
-      "url": "http://127.0.0.1:4320/assets/player-Cx08I8Lw.js",
+      "url": "http://127.0.0.1:4320/assets/player-D_F-sbEE.js",
       "method": "GET",
       "hasPrivateMarker": false
     },
@@ -176,7 +211,7 @@
       "hasPrivateMarker": false
     },
     {
-      "url": "http://127.0.0.1:4320/assets/player-CHr3r-C7.css",
+      "url": "http://127.0.0.1:4320/assets/player-Cutd7Wa7.css",
       "method": "GET",
       "hasPrivateMarker": false
     },
@@ -191,12 +226,7 @@
       "hasPrivateMarker": false
     },
     {
-      "url": "blob:http://127.0.0.1:4320/eac12ecd-8979-4610-902a-ce3772f15241",
-      "method": "GET",
-      "hasPrivateMarker": false
-    },
-    {
-      "url": "blob:http://127.0.0.1:4320/eac12ecd-8979-4610-902a-ce3772f15241",
+      "url": "blob:http://127.0.0.1:4320/8cc012d0-9443-4d89-a478-85fe065dd701",
       "method": "GET",
       "hasPrivateMarker": false
     },
@@ -211,12 +241,12 @@
       "hasPrivateMarker": false
     },
     {
-      "url": "http://127.0.0.1:4320/assets/index-DXCl2NLA.js",
+      "url": "http://127.0.0.1:4320/assets/index-BrQX7mqu.js",
       "method": "GET",
       "hasPrivateMarker": false
     },
     {
-      "url": "http://127.0.0.1:4320/assets/player-Cx08I8Lw.js",
+      "url": "http://127.0.0.1:4320/assets/player-D_F-sbEE.js",
       "method": "GET",
       "hasPrivateMarker": false
     },
@@ -226,7 +256,7 @@
       "hasPrivateMarker": false
     },
     {
-      "url": "http://127.0.0.1:4320/assets/player-CHr3r-C7.css",
+      "url": "http://127.0.0.1:4320/assets/player-Cutd7Wa7.css",
       "method": "GET",
       "hasPrivateMarker": false
     },
@@ -241,108 +271,18 @@
       "hasPrivateMarker": false
     },
     {
-      "url": "blob:http://127.0.0.1:4320/521697b8-d3b3-49d7-ae06-b53a18cac82c",
+      "url": "blob:http://127.0.0.1:4320/669f2aae-5c8b-4adb-9833-f3d0d36eb89a",
       "method": "GET",
       "hasPrivateMarker": false
     },
     {
-      "url": "blob:http://127.0.0.1:4320/521697b8-d3b3-49d7-ae06-b53a18cac82c",
+      "url": "blob:http://127.0.0.1:4320/53b71ea4-bd66-43d5-a728-c53c5f065344",
       "method": "GET",
       "hasPrivateMarker": false
     },
     {
-      "url": "blob:http://127.0.0.1:4320/87ad8d1a-490d-45f2-8dbf-c4ee391c8d6c",
+      "url": "blob:http://127.0.0.1:4320/b22bf6b1-317d-4468-a0d1-9abf47548feb",
       "method": "GET",
-      "hasPrivateMarker": false
-    },
-    {
-      "url": "blob:http://127.0.0.1:4320/cb6f95f9-5758-42fd-8f58-a76b70e98a1a",
-      "method": "GET",
-      "hasPrivateMarker": false
-    },
-    {
-      "url": "http://127.0.0.1:18765/transcribe",
-      "method": "POST",
-      "hasPrivateMarker": false
-    },
-    {
-      "url": "http://127.0.0.1:4320/?book=F-B",
-      "method": "GET",
-      "hasPrivateMarker": false
-    },
-    {
-      "url": "http://127.0.0.1:4320/theme.js",
-      "method": "GET",
-      "hasPrivateMarker": false
-    },
-    {
-      "url": "http://127.0.0.1:4320/assets/index-DXCl2NLA.js",
-      "method": "GET",
-      "hasPrivateMarker": false
-    },
-    {
-      "url": "http://127.0.0.1:4320/assets/player-Cx08I8Lw.js",
-      "method": "GET",
-      "hasPrivateMarker": false
-    },
-    {
-      "url": "http://127.0.0.1:4320/assets/client-Cg5G6Asl.js",
-      "method": "GET",
-      "hasPrivateMarker": false
-    },
-    {
-      "url": "http://127.0.0.1:4320/assets/player-CHr3r-C7.css",
-      "method": "GET",
-      "hasPrivateMarker": false
-    },
-    {
-      "url": "http://127.0.0.1:4320/flux.svg",
-      "method": "GET",
-      "hasPrivateMarker": false
-    },
-    {
-      "url": "http://127.0.0.1:4320/F-B/book.json",
-      "method": "GET",
-      "hasPrivateMarker": false
-    },
-    {
-      "url": "blob:http://127.0.0.1:4320/ab63db7c-3efe-4d4c-8525-ecdbee650439",
-      "method": "GET",
-      "hasPrivateMarker": false
-    },
-    {
-      "url": "http://127.0.0.1:18765/transcribe",
-      "method": "POST",
-      "hasPrivateMarker": false
-    },
-    {
-      "url": "blob:http://127.0.0.1:4320/3ab992c2-5b29-4bb7-81e7-84c1fccef072",
-      "method": "GET",
-      "hasPrivateMarker": false
-    },
-    {
-      "url": "blob:http://127.0.0.1:4320/3ab992c2-5b29-4bb7-81e7-84c1fccef072",
-      "method": "GET",
-      "hasPrivateMarker": false
-    },
-    {
-      "url": "http://127.0.0.1:18765/transcribe",
-      "method": "POST",
-      "hasPrivateMarker": false
-    },
-    {
-      "url": "http://127.0.0.1:18765/transcribe",
-      "method": "POST",
-      "hasPrivateMarker": false
-    },
-    {
-      "url": "http://127.0.0.1:18765/transcribe",
-      "method": "POST",
-      "hasPrivateMarker": false
-    },
-    {
-      "url": "http://127.0.0.1:18765/transcribe",
-      "method": "POST",
       "hasPrivateMarker": false
     },
     {
@@ -361,12 +301,12 @@
       "hasPrivateMarker": false
     },
     {
-      "url": "http://127.0.0.1:4320/assets/index-DXCl2NLA.js",
+      "url": "http://127.0.0.1:4320/assets/index-BrQX7mqu.js",
       "method": "GET",
       "hasPrivateMarker": false
     },
     {
-      "url": "http://127.0.0.1:4320/assets/player-Cx08I8Lw.js",
+      "url": "http://127.0.0.1:4320/assets/player-D_F-sbEE.js",
       "method": "GET",
       "hasPrivateMarker": false
     },
@@ -376,7 +316,87 @@
       "hasPrivateMarker": false
     },
     {
-      "url": "http://127.0.0.1:4320/assets/player-CHr3r-C7.css",
+      "url": "http://127.0.0.1:4320/assets/player-Cutd7Wa7.css",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/flux.svg",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/F-B/book.json",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4320/dd5f4071-d4b8-43dd-a14f-3bd9ff8d2b6c",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:18765/transcribe",
+      "method": "POST",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4320/4f31fa17-29dc-475e-80fd-55d0948db9a0",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:18765/transcribe",
+      "method": "POST",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:18765/transcribe",
+      "method": "POST",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:18765/transcribe",
+      "method": "POST",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:18765/transcribe",
+      "method": "POST",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:18765/transcribe",
+      "method": "POST",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/?book=F-B",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/theme.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/index-BrQX7mqu.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/player-D_F-sbEE.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/client-Cg5G6Asl.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/player-Cutd7Wa7.css",
       "method": "GET",
       "hasPrivateMarker": false
     },
@@ -406,12 +426,12 @@
       "hasPrivateMarker": false
     },
     {
-      "url": "http://127.0.0.1:4320/assets/index-DXCl2NLA.js",
+      "url": "http://127.0.0.1:4320/assets/index-BrQX7mqu.js",
       "method": "GET",
       "hasPrivateMarker": false
     },
     {
-      "url": "http://127.0.0.1:4320/assets/player-Cx08I8Lw.js",
+      "url": "http://127.0.0.1:4320/assets/player-D_F-sbEE.js",
       "method": "GET",
       "hasPrivateMarker": false
     },
@@ -421,7 +441,7 @@
       "hasPrivateMarker": false
     },
     {
-      "url": "http://127.0.0.1:4320/assets/player-CHr3r-C7.css",
+      "url": "http://127.0.0.1:4320/assets/player-Cutd7Wa7.css",
       "method": "GET",
       "hasPrivateMarker": false
     },
@@ -436,12 +456,12 @@
       "hasPrivateMarker": false
     },
     {
-      "url": "http://127.0.0.1:4320/assets/index-DXCl2NLA.js",
+      "url": "http://127.0.0.1:4320/assets/index-BrQX7mqu.js",
       "method": "GET",
       "hasPrivateMarker": false
     },
     {
-      "url": "http://127.0.0.1:4320/assets/player-Cx08I8Lw.js",
+      "url": "http://127.0.0.1:4320/assets/player-D_F-sbEE.js",
       "method": "GET",
       "hasPrivateMarker": false
     },
@@ -451,7 +471,7 @@
       "hasPrivateMarker": false
     },
     {
-      "url": "http://127.0.0.1:4320/assets/player-CHr3r-C7.css",
+      "url": "http://127.0.0.1:4320/assets/player-Cutd7Wa7.css",
       "method": "GET",
       "hasPrivateMarker": false
     },
@@ -481,12 +501,12 @@
       "hasPrivateMarker": false
     },
     {
-      "url": "http://127.0.0.1:4320/assets/index-DXCl2NLA.js",
+      "url": "http://127.0.0.1:4320/assets/index-BrQX7mqu.js",
       "method": "GET",
       "hasPrivateMarker": false
     },
     {
-      "url": "http://127.0.0.1:4320/assets/player-Cx08I8Lw.js",
+      "url": "http://127.0.0.1:4320/assets/player-D_F-sbEE.js",
       "method": "GET",
       "hasPrivateMarker": false
     },
@@ -496,7 +516,7 @@
       "hasPrivateMarker": false
     },
     {
-      "url": "http://127.0.0.1:4320/assets/player-CHr3r-C7.css",
+      "url": "http://127.0.0.1:4320/assets/player-Cutd7Wa7.css",
       "method": "GET",
       "hasPrivateMarker": false
     },
@@ -541,12 +561,12 @@
       "hasPrivateMarker": false
     },
     {
-      "url": "http://127.0.0.1:4320/assets/index-DXCl2NLA.js",
+      "url": "http://127.0.0.1:4320/assets/index-BrQX7mqu.js",
       "method": "GET",
       "hasPrivateMarker": false
     },
     {
-      "url": "http://127.0.0.1:4320/assets/player-Cx08I8Lw.js",
+      "url": "http://127.0.0.1:4320/assets/player-D_F-sbEE.js",
       "method": "GET",
       "hasPrivateMarker": false
     },
@@ -556,7 +576,7 @@
       "hasPrivateMarker": false
     },
     {
-      "url": "http://127.0.0.1:4320/assets/player-CHr3r-C7.css",
+      "url": "http://127.0.0.1:4320/assets/player-Cutd7Wa7.css",
       "method": "GET",
       "hasPrivateMarker": false
     },
@@ -571,12 +591,12 @@
       "hasPrivateMarker": false
     },
     {
-      "url": "http://127.0.0.1:4320/assets/index-DXCl2NLA.js",
+      "url": "http://127.0.0.1:4320/assets/index-BrQX7mqu.js",
       "method": "GET",
       "hasPrivateMarker": false
     },
     {
-      "url": "http://127.0.0.1:4320/assets/player-Cx08I8Lw.js",
+      "url": "http://127.0.0.1:4320/assets/player-D_F-sbEE.js",
       "method": "GET",
       "hasPrivateMarker": false
     },
@@ -586,7 +606,7 @@
       "hasPrivateMarker": false
     },
     {
-      "url": "http://127.0.0.1:4320/assets/player-CHr3r-C7.css",
+      "url": "http://127.0.0.1:4320/assets/player-Cutd7Wa7.css",
       "method": "GET",
       "hasPrivateMarker": false
     },

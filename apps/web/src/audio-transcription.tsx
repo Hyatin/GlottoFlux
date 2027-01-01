@@ -50,6 +50,7 @@ export type AudioTranscriptionPanelProps = Readonly<{
   currentChapterIndex: number;
   currentRangeIndex: number;
   onPlayRange: (assetId: string, startMs: number, endMs: number) => void | Promise<void>;
+  onPauseRange?: () => void | Promise<void>;
 }>;
 
 const STATE_LABELS: Record<AsrTaskState, [string, string]> = {
@@ -82,7 +83,7 @@ function msText(ms: number): string {
 }
 
 export function AudioTranscriptionPanel(props: AudioTranscriptionPanelProps) {
-  const { t, owner, bookId, chapters, assets, currentChapterIndex, currentRangeIndex, onPlayRange } = props;
+  const { t, owner, bookId, chapters, assets, currentChapterIndex, currentRangeIndex, onPlayRange, onPauseRange } = props;
   void props.bookTitle;
   const [serviceState, setServiceState] = useState<ServiceCenterState>();
   const [selectedServiceId, setSelectedServiceId] = useState('');
@@ -435,6 +436,20 @@ export function AudioTranscriptionPanel(props: AudioTranscriptionPanelProps) {
     return scope ? compareTranscriptCandidate(transcript, candidate.segments, scope) : undefined;
   }, [transcript, candidate, candidateTask]);
 
+  function playSegment(seg: TranscriptDocument['segments'][number]) {
+    const anchor = transcriptSegmentTarget(seg);
+    if (anchor?.assetId) void onPlayRange(anchor.assetId, anchor.startMs, anchor.endMs);
+  }
+  function adjacentPlayable(fromIndex: number, dir: 1 | -1) {
+    for (let i = fromIndex + dir; i >= 0 && i < segments.length; i += dir) {
+      const candidate = segments[i];
+      if (!candidate) continue;
+      const target = transcriptSegmentTarget(candidate);
+      if (target?.assetId) return candidate;
+    }
+    return undefined;
+  }
+
   const flowText = selectedProfile
     ? `${t('处理位置：', 'Processing: ')}${env ? t(ENV_LABELS[env]![0], ENV_LABELS[env]![1]) : env} · ${t('模型：', 'Model: ')}${selectedProfile.selectedModelId ?? selectedProfile.models[0]?.id ?? '—'} · ${t('识别语言：', 'Language: ')}${language === 'auto' ? t('自动', 'Auto') : language} · ${t('预计用量：', 'Estimated usage: ')}${estimatedPlan ? `${estimatedPlan.chunks} ${t('个窗口', 'window(s)')} / ${msText(estimatedPlan.audioMs)} / ${t('复用缓存', 'cache hits')} ${cacheHits}` : '—'} · ${t('费用：', 'Cost: ')}${costEstimate ? (costEstimate.known ? (costEstimate.display === 'free' ? t('免费', 'Free') : costEstimate.display === 'free_quota' ? t('免费额度（不自动付费）', 'Free quota (no auto-pay)') : `${costEstimate.amountMinor} minor`) : costBlocked ? t('费用未知/收费（当前阻止）', 'Unknown/paid (blocked)') : t('未知', 'Unknown')) : '—'}`
     : t('尚未选择 ASR 服务', 'No ASR service selected');
@@ -539,8 +554,8 @@ export function AudioTranscriptionPanel(props: AudioTranscriptionPanelProps) {
             {t('重新识别模式（需“选中范围”，新旧对比后由我决定是否替换）', 'Re-recognition mode (requires selected range; compare before replacing)')}
           </label>
         )}
-        {running && <button onClick={() => void pauseCurrent()}>{t('暂停', 'Pause')}</button>}
-        {running && <button onClick={() => void cancelCurrent()}>{t('取消', 'Cancel')}</button>}
+        {running && <button aria-label="Pause ASR task" onClick={() => void pauseCurrent()}>{t('暂停', 'Pause')}</button>}
+        {running && <button aria-label="Cancel ASR task" onClick={() => void cancelCurrent()}>{t('取消', 'Cancel')}</button>}
         {!running && currentTask && !['complete', 'cancelled'].includes(currentTask.state) && (
           <button aria-label="Resume ASR task" onClick={() => void resumeCurrent()}>{t('继续上次任务', 'Continue last task')}</button>
         )}
@@ -616,15 +631,24 @@ export function AudioTranscriptionPanel(props: AudioTranscriptionPanelProps) {
           </div>
           <p className="awNote">{t('ASR 推测时间/字幕原始时间不会自动变成可信语义对齐或学习进度；拆分不平均分配时间，合并可产生多对多媒体锚点。', 'ASR/subtitle timing is never trusted semantic alignment or learning progress; split does not average time; merge creates many-to-many media anchors.')}</p>
           <ul className="awTrList">
-            {pageItems.map((seg) => {
+            {pageItems.map((seg, pageIdx) => {
               const anchor = transcriptSegmentTarget(seg);
               const draft = timeDraft[seg.id];
+              const globalIdx = page * pageSize + pageIdx;
+              const prevSeg = adjacentPlayable(globalIdx, -1);
+              const nextSeg = adjacentPlayable(globalIdx, 1);
               return (
                 <li key={seg.id} data-segment-id={seg.id} data-timing-trust={seg.timingTrust} data-review-status={seg.reviewStatus}>
                   <div className="awTrSegMeta">
                     <small>{anchor ? `${msText(anchor.startMs)}–${msText(anchor.endMs)}` : t('无媒体锚点', 'no media anchor')} · {t('时间来源', 'timing')}: {seg.timingTrust} · {seg.timingGranularity} · {t('复核', 'review')}: {seg.reviewStatus}{seg.userConfirmed ? ' · ✓user' : ''}{seg.manualEdit ? ' · ✎edit' : ''}</small>
                     {anchor && anchor.assetId && (
-                      <button aria-label="Play segment" onClick={() => void onPlayRange(anchor.assetId, anchor.startMs, anchor.endMs)}>{t('听原声', 'Play audio')}</button>
+                      <span className="awTrPlayback">
+                        <button aria-label="Play segment" onClick={() => playSegment(seg)}>{t('听原声', 'Play audio')}</button>
+                        {onPauseRange && <button aria-label="Pause segment playback" onClick={() => void onPauseRange()}>{t('暂停', 'Pause')}</button>}
+                        <button aria-label="Repeat segment" onClick={() => playSegment(seg)}>{t('重复本句', 'Repeat')}</button>
+                        <button aria-label="Previous segment" disabled={!prevSeg} onClick={() => { if (prevSeg) playSegment(prevSeg); }}>{t('上一句', 'Prev')}</button>
+                        <button aria-label="Next segment" disabled={!nextSeg} onClick={() => { if (nextSeg) playSegment(nextSeg); }}>{t('下一句', 'Next')}</button>
+                      </span>
                     )}
                   </div>
                   {editingId === seg.id ? (
@@ -633,6 +657,8 @@ export function AudioTranscriptionPanel(props: AudioTranscriptionPanelProps) {
                       <button aria-label="Save segment text" onClick={() => void editSegment(seg.id)}>{t('保存修改', 'Save edit')}</button>
                       <button onClick={() => setEditingId(undefined)}>{t('取消', 'Cancel')}</button>
                     </div>
+                  ) : anchor?.assetId ? (
+                    <button type="button" className="awTrText awTrTextButton" aria-label="Play transcript text" onClick={() => playSegment(seg)}>{seg.text}</button>
                   ) : (
                     <p className="awTrText">{seg.text}</p>
                   )}

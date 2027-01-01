@@ -1,6 +1,6 @@
 # Phase II-4 隐私专项证据
 
-- 浏览器验收：`scripts/asr-accept.mjs` PASS（`docs/evidence/asr/results.json`，17 项检查）。
+- 浏览器验收：`scripts/asr-accept.mjs` PASS（`docs/evidence/asr/results.json`，18 项检查）。
 - 隔离存储：ASR 任务与转写保存在 `GlottoFlux.asr.<owner>`（游客 `GlottoFlux.asr.guest`，账户独立 UUID 分区）；音频仍为原有不可变 `AudioAsset`；不写入 `GlottoFlux.sessions`/`GlottoFlux.private.*`/Outbox/服务配置数据库。
 - 账户 API/同步：游客识别过程零 `/api/` 请求；网络请求仅构建静态源 `127.0.0.1:4320`、本机 ASR 助手 `127.0.0.1:18765` 与 blob/data（浏览器本地对象 URL）；无任何第三方主机。
 - 私人标记扫描：使用文件名/书目标题标记 `PRIV_ASR_MARKER_9c1f` / `PRIV_ASR_TITLE_9c1f`（转写正文为真实本地识别结果）：

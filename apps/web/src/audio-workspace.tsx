@@ -437,6 +437,7 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
     return persistChainRef.current;
   }
   function stopAudioForSwitch() {
+    clipEndRef.current = null;
     audioGenRef.current++;
     runtimeRef.current.generation = audioGenRef.current;
     runtimeRef.current.playing = false;
@@ -731,7 +732,7 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
       if (ri >= 0) {
         const r = c.ranges[ri]!;
         const targetOffset = Math.max(0, Math.min(r.endMs - r.startMs, ms - r.startMs));
-        if (ci === rt.chapterIndex && ri === rt.rangeIndex && rt.audio) {
+        if (ci === rt.chapterIndex && ri === rt.rangeIndex && rt.audio && rt.audio.hasAttribute('src')) {
           rt.offsetInRangeMs = targetOffset;
           rt.audio.currentTime = (r.startMs + targetOffset) / 1000;
           setCurrentMs(r.startMs + targetOffset);
@@ -1335,6 +1336,7 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
           currentChapterIndex={chapterIndex}
           currentRangeIndex={rangeIndex}
           onPlayRange={(assetId, startMs, endMs) => playTranscriptRange(assetId, startMs, endMs)}
+          onPauseRange={() => pausePlaybackLocal()}
         />
         {advanced && (
           <div className="awAdvanced">
