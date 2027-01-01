@@ -1,0 +1,1 @@
+{"beforeStagingMarkers":1,"afterLibraryOpen":0,"activeMarkerDeleted":1}

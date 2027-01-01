@@ -1,0 +1,11 @@
+{"ts":"2027-01-01T00:46:01.151Z","elapsedSec":6,"type":"setup_complete","bookId":"audiobook-5bb46644-49ee-4495-acc3-e9178222d558","fixtures":4,"chapterCount":3,"sampleMs":45000,"durationSec":2100,"plannedEndMs":"2027-01-01T01:20:55.252Z"}
+{"ts":"2027-01-01T00:46:01.562Z","elapsedSec":6,"type":"rate","rate":1.25}
+{"ts":"2027-01-01T00:47:18.788Z","elapsedSec":84,"type":"auto_boundary","mode":"range","passed":true,"beforeRangeIndex":0,"afterRangeIndex":1,"afterChapterIndex":0,"switches":1,"assetId":"aud-d236136e-ae4e-4649-bb0d-a4f6f9f4f6ba","rangeId":"range-1-0"}
+{"ts":"2027-01-01T00:48:31.811Z","elapsedSec":157,"type":"rate","rate":2}
+{"ts":"2027-01-01T00:49:49.779Z","elapsedSec":235,"type":"auto_boundary","mode":"chapter","passed":true,"beforeRangeIndex":1,"afterRangeIndex":0,"afterChapterIndex":1,"switches":2,"assetId":"aud-54f7e314-f893-45eb-a82a-1642afc535ad","rangeId":"range-3-0"}
+{"ts":"2027-01-01T00:51:03.969Z","elapsedSec":309,"type":"pause_resume","mediaBeforeMs":145573,"pausedMediaMs":0,"persistedOffsetMs":145615,"resumed":true}
+{"ts":"2027-01-01T00:52:17.067Z","elapsedSec":382,"type":"rate","rate":0.5}
+{"ts":"2027-01-01T00:53:33.264Z","elapsedSec":458,"type":"library_refresh","restoredOffsetMs":28846,"mediaMs":28846,"pausedBeforeResume":true,"rangeId":"range-4-0","assetId":"aud-b5eb1c80-a74a-4e67-9aa9-2eb426c05be8"}
+{"ts":"2027-01-01T00:53:44.031Z","elapsedSec":469,"type":"ownership_transfer","reason":"scheduled-1","newPageId":2,"fenceBefore":1,"fenceAfter":2,"oldTabStopped":true,"oldTabStaleNotice":true,"oldTabMediaBeforeMs":32155,"oldTabMediaAfterMs":0,"newTabMediaMs":14216,"assetId":"aud-d236136e-ae4e-4649-bb0d-a4f6f9f4f6ba","rangeId":"range-1-0"}
+{"ts":"2027-01-01T00:53:44.042Z","elapsedSec":469,"type":"guard_stopped","at":"2027-01-01T00:53:44.042Z","reason":"swapDelta 1708 pages > 512"}
+{"ts":"2027-01-01T00:53:44.892Z","elapsedSec":470,"type":"final_save","label":"final","mediaBeforePauseMs":14229,"mediaMs":14229,"mediaAfterPauseMs":0,"paused":true,"offsetInRangeMs":14264,"rangeStartMs":0,"rangeEndMs":300000,"absoluteMediaMs":14264,"assetId":"aud-d236136e-ae4e-4649-bb0d-a4f6f9f4f6ba","rangeId":"range-1-0","chapterIndex":0,"rangeIndex":0,"playbackRate":1,"revision":487,"updatedAt":1798764824079,"mediaErrorMs":-35}

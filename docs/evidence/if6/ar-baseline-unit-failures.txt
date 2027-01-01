@@ -1,0 +1,45 @@
+npm notice run glottoflux@0.0.0 npx
+npm notice run 'vitest' run tests/review-fixes-8.test.ts --maxWorkers=1
+
+ RUN  v4.1.12 /home/hyatin/GlottoFlux
+
+ ❯ tests/review-fixes-8.test.ts (2 tests | 2 failed) 13ms
+     × restores progress to the merged chapter containing original asset, not positional C 9ms
+     × does not fabricate verified same-content evidence from user assertion or ignore known digest mismatch 2ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/review-fixes-8.test.ts > AR-R02 progress identity after chapter merge > restores progress to the merged chapter containing original asset, not positional C
+AssertionError: expected undefined to be type of 'function'
+
+Expected: "function"
+Received: "undefined"
+
+ ❯ tests/review-fixes-8.test.ts:12:16
+     10|       ) => { chapterIndex: number; rangeIndex: number; assetId?: strin…
+     11|     }).restoreMediaProgress;
+     12|     expect(fn).toBeTypeOf('function');
+       |                ^
+     13|     if (!fn) return;
+     14|     const chapters = [
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/review-fixes-8.test.ts > AR-R03 large-file replacement identity semantics > does not fabricate verified same-content evidence from user assertion or ignore known digest mismatch
+AssertionError: expected 'FULL_CONTENT_IDENTITY_MATCH' not to be 'FULL_CONTENT_IDENTITY_MATCH' // Object.is equality
+ ❯ tests/review-fixes-8.test.ts:47:32
+     45|     const unknown = audio.classifyAudioReplacement({ ...base, userConf…
+     46|     expect(unknown.identityEvidence).not.toBe('verified_same_content');
+     47|     expect(unknown.reason).not.toBe('FULL_CONTENT_IDENTITY_MATCH');
+       |                                ^
+     48|     expect(unknown.mode).not.toBe('relink_same_asset');
+     49|     const mismatch = audio.classifyAudioReplacement({ ...base, oldCont…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  01:10:46
+   Duration  9.33s (transform 2.16s, setup 0ms, import 3.13s, tests 13ms, environment 0ms)
+

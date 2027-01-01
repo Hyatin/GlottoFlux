@@ -1,0 +1,30 @@
+{
+  "runId": "2027-01-01T00-45-55-123Z",
+  "startedAt": "2027-01-01T00:45:55.252Z",
+  "startedAtMs": 1798764355252,
+  "plannedEndMs": 1798766455252,
+  "durationSec": 2100,
+  "sampleMs": 45000,
+  "status": "guard_stopped",
+  "pid": 1145365,
+  "version": {
+    "commit": "f05c80387bb4a72057568af72fe2d790c9c4af98",
+    "node": "v24.24.0",
+    "chromiumExecutable": "/usr/bin/chromium",
+    "npm": "12.2.3"
+  },
+  "lastSampleIndex": 11,
+  "totalAccumulated": {
+    "playedMediaMs": 671456.0720000002,
+    "playedWallMs": 457407.40000009537,
+    "rangeSwitches": 3
+  },
+  "guardTriggered": {
+    "at": "2027-01-01T00:53:44.042Z",
+    "elapsedSec": 469,
+    "reason": "swapDelta 1708 pages > 512"
+  },
+  "elapsedSec": 470,
+  "exitCode": 2,
+  "finishedAt": "2027-01-01T00:53:45.022Z"
+}

@@ -68,3 +68,4 @@ BASELINE 为建立开发基线而选定的可逆工程决策，并非逐项所�
 - [030 原声音频来源与本地流式媒体](0030-original-audio-source.md) · II-3 不可变音频资产、范围引用、OPFS/IDB 流式存储、字幕展示/可信切片分离、文本关联与未来 AI 链路边界
 
 - [031 音频资产生命周期与播放运行时](0031-audio-asset-lifecycle.md) · II-3-R 不可变资产版本/安全替换、独立媒体 key/staging、范围边界 runtime、规范进度与字幕可信度分离
+- [032 资产身份、恢复与存储完整性](0032-asset-identity-recovery-integrity.md) · II-3-R2 staging 所有权状态机、稳定媒体进度身份与 CAS、流式全量替换身份与恢复测量

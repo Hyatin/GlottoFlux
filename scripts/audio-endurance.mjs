@@ -47,7 +47,9 @@ async function saveState(patch = {}) {
 }
 
 const work = await mkdtemp(resolve(tmpdir(), 'gf-endurance-'));
-const profile = resume && process.env.GF_ENDURANCE_PROFILE && existsSync(process.env.GF_ENDURANCE_PROFILE) ? process.env.GF_ENDURANCE_PROFILE : await mkdtemp(resolve(tmpdir(), 'gf-endurance-profile-'));
+const profile = resume && state.profilePath && existsSync(state.profilePath) ? state.profilePath : (resume && process.env.GF_ENDURANCE_PROFILE && existsSync(process.env.GF_ENDURANCE_PROFILE) ? process.env.GF_ENDURANCE_PROFILE : await mkdtemp(resolve(tmpdir(), 'gf-endurance-profile-')));
+state.profilePath = profile;
+await writeFile(metaPath, JSON.stringify({ ...state, samplesPath, eventsPath, status: 'running', exitCode: null }, null, 2));
 const server = createServer(async (req, res) => {
   const p = new URL(req.url ?? '/', url).pathname, path = p === '/' ? '/index.html' : p;
   if (!/^\/[a-zA-Z0-9_./-]+\.(html|js|css|json|flac|svg|woff2?)$/.test(path)) return res.writeHead(404).end();
@@ -138,9 +140,13 @@ async function dirBytes(dir) {
   await walk(dir);
   return total;
 }
+function readSwapActivityPages() {
+  try { const t = readFileSync('/proc/vmstat', 'utf8'); const a = Number((/pswpin (\d+)/.exec(t) ?? [])[1] ?? 0); const b = Number((/pswpout (\d+)/.exec(t) ?? [])[1] ?? 0); return a + b; } catch { return null; }
+}
 const baselineMem = readMemInfo();
+const baselineSwapActivity = readSwapActivityPages();
 const baselineDisk = diskFreeBytes();
-const guard = { limits: { memAvailableMinMb: 1024, tempMaxC: 75, diskFreeMinBytes: 5 * 1024 * 1024 * 1024, swapDeltaMaxPages: 512 }, baseline: { ...baselineMem, diskFreeBytes: baselineDisk }, triggered: null };
+const guard = { limits: { memAvailableMinMb: 1024, tempMaxC: 75, diskFreeMinBytes: 5 * 1024 * 1024 * 1024, swapDeltaMaxPages: 512 }, baseline: { ...baselineMem, swapActivityPages: baselineSwapActivity, diskFreeBytes: baselineDisk }, triggered: null };
 
 // Page instrumentation: listener/timer counts + playback accumulator
 function statsInit() {
@@ -349,13 +355,16 @@ function resourceSample() {
     if (dt > 0) cpuPct = ((tree.cpuJiffies - lastSampleMetrics.lastCpuJiffies) / tickHz / dt) * 100;
   }
   lastSampleMetrics = { ...lastSampleMetrics, chromiumRssKb: tree.rssKb, chromiumCpuJiffies: tree.cpuJiffies, chromiumCpuPct: cpuPct, chromiumPids: tree.pids, lastCpuAt: now, lastCpuJiffies: tree.cpuJiffies, chromiumRootPid: root };
-  const swapDeltaPages = mem.swapUsedPages - baselineMem.swapUsedPages;
+  const swapActivityNow = readSwapActivityPages();
+  const swapActivityDeltaPages = swapActivityNow === null || baselineSwapActivity === null ? 0 : Math.max(0, swapActivityNow - baselineSwapActivity);
+  const swapUsedDeltaPages = mem.swapUsedPages - baselineMem.swapUsedPages;
   let guardViolation = null;
   if (mem.memAvailableMb < guard.limits.memAvailableMinMb) guardViolation = `MemAvailable ${mem.memAvailableMb.toFixed(0)}MB < ${guard.limits.memAvailableMinMb}MB`;
   if (tempC !== null && tempC >= guard.limits.tempMaxC) guardViolation = `temp ${tempC.toFixed(1)}C >= ${guard.limits.tempMaxC}C`;
   if (diskFreeB !== null && diskFreeB < guard.limits.diskFreeMinBytes) guardViolation = `diskFree ${(diskFreeB / 1048576).toFixed(0)}MB < 5GiB`;
-  if (swapDeltaPages > guard.limits.swapDeltaMaxPages) guardViolation = `swapDelta ${swapDeltaPages.toFixed(0)} pages > ${guard.limits.swapDeltaMaxPages}`;
-  return { mem, tempC, diskFreeBytes: diskFreeB, swapDeltaPages, guardViolation, chromiumRssKb: tree.rssKb, chromiumCpuPct: cpuPct, chromiumPids: tree.pids, chromiumRootPid: root };
+  const swapDeltaPages = swapActivityDeltaPages;
+  if (swapDeltaPages > guard.limits.swapDeltaMaxPages) guardViolation = `swapActivityDelta ${swapDeltaPages.toFixed(0)} pages > ${guard.limits.swapDeltaMaxPages}`;
+  return { mem, tempC, diskFreeBytes: diskFreeB, swapDeltaPages, swapActivityDeltaPages, swapUsedDeltaPages, guardViolation, chromiumRssKb: tree.rssKb, chromiumCpuPct: cpuPct, chromiumPids: tree.pids, chromiumRootPid: root };
 }
 
 async function launchBrowser() {
@@ -621,7 +630,7 @@ async function sample(tag = 'periodic') {
     chromiumPids: res.chromiumPids, chromiumRootPid: res.chromiumRootPid ?? null,
     jsHeapUsedMb: cdp ? Number(cdp.jsHeapUsedMB.toFixed(2)) : null, jsHeapTotalMb: cdp ? Number(cdp.jsHeapTotalMB.toFixed(2)) : null,
     jsNodes: cdp?.nodes ?? null, jsDocuments: cdp?.documents ?? null,
-    tempC: res.tempC, memAvailableMb: Number(res.mem.memAvailableMb.toFixed(1)), swapUsedPages: res.mem.swapUsedPages, swapDeltaPages: res.swapDeltaPages,
+    tempC: res.tempC, memAvailableMb: Number(res.mem.memAvailableMb.toFixed(1)), swapUsedPages: res.mem.swapUsedPages, swapDeltaPages: res.swapDeltaPages, swapActivityDeltaPages: res.swapActivityDeltaPages, swapUsedDeltaPages: res.swapUsedDeltaPages,
     diskFreeMb: res.diskFreeBytes === null ? null : Number((res.diskFreeBytes / 1048576).toFixed(0)),
     physicalStorage: { originUsageBytes: dbg?.estimate?.usage ?? null, originQuotaBytes: dbg?.estimate?.quota ?? null, profileBytes: physicalProfileBytes },
     logicalRecords: dbg?.counts ?? null, bookStructure: dbg?.books?.[0] ?? null,
@@ -810,8 +819,8 @@ try {
     browser: 'chromium ' + (await (async () => { try { return execFileSync(process.env.GF_BROWSER_EXECUTABLE ?? '/usr/bin/chromium', ['--version'], { encoding: 'utf8' }).trim(); } catch { return 'unknown'; } })()),
     totals: { playedMediaSec: Number((totals.playedMediaMs / 1000).toFixed(3)), playedWallSec: Number((totals.playedWallMs / 1000).toFixed(3)), rangeSwitches: totals.rangeSwitches },
     autoTransitions: { ...autoTransitions }, ownershipTransfers, restartMetrics, finalSave,
-    abnormalPauses, errorsTotal, guardTriggered, guard, eventsFile: eventsPath, resumableStatePath: statePath,
-    lastResource: (() => { const r = resourceSample(); return { tempC: r.tempC, memAvailableMb: Number(r.mem.memAvailableMb.toFixed(1)), swapDeltaPages: r.swapDeltaPages, diskFreeMb: r.diskFreeBytes === null ? null : Number((r.diskFreeBytes / 1048576).toFixed(0)), chromiumRssMb: Number((r.chromiumRssKb / 1024).toFixed(1)), chromiumCpuPct: r.chromiumCpuPct, rootPid: r.chromiumRootPid }; })(),
+    abnormalPauses, errorsTotal, guardTriggered, guard, eventsFile: eventsPath, resumableStatePath: statePath, profilePath: profile, profileRetained: state.status === 'interrupted',
+    lastResource: (() => { const r = resourceSample(); return { tempC: r.tempC, memAvailableMb: Number(r.mem.memAvailableMb.toFixed(1)), swapDeltaPages: r.swapDeltaPages, swapActivityDeltaPages: r.swapActivityDeltaPages, swapUsedDeltaPages: r.swapUsedDeltaPages, diskFreeMb: r.diskFreeBytes === null ? null : Number((r.diskFreeBytes / 1048576).toFixed(0)), chromiumRssMb: Number((r.chromiumRssKb / 1024).toFixed(1)), chromiumCpuPct: r.chromiumCpuPct, rootPid: r.chromiumRootPid }; })(),
   };
   await writeFile(summaryPath, JSON.stringify(summary, null, 2));
   await writeFile(metaPath, JSON.stringify({ ...state, status: summary.status, exitCode, finishedAt, samplesPath, eventsPath, actualElapsedSec: summary.actualElapsedSec, pid: process.pid }, null, 2));
@@ -829,6 +838,6 @@ try {
   await context?.close().catch(() => {});
   await new Promise((r) => server.close(r));
   await rm(work, { recursive: true, force: true }).catch(() => {});
-  if (!resume) await rm(profile, { recursive: true, force: true }).catch(() => {});
+  if (state.status === 'completed' || state.status === 'guard_stopped' || state.status === 'failed') await rm(profile, { recursive: true, force: true }).catch(() => {});
 }
 process.exitCode = exitCode;
