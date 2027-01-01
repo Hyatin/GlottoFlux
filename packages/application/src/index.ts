@@ -68,3 +68,5 @@ export * from './asr.ts';
 export * from './mp3.ts';
 export * from './alignment-assist.ts';
 export * from './translation.ts';
+export * from './alignment-versions.ts';
+export { extractChapterMarker, normalizeNumberTokens, parseNumericToken, romanToInt, chineseNumberToInt, textShapeFeatures } from './alignment-features.ts';
