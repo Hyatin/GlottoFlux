@@ -72,3 +72,6 @@ BASELINE 为建立开发基线而选定的可逆工程决策，并非逐项所�
 - [033 原声音频识别与转写校订](0033-original-audio-asr-transcription.md) · II-4.0–4.4 四类执行环境、有界分块任务、ASR 适配器与真实本地识别、转写校订与多对多锚点、人工/ASR 时间信任分离
 - [034 有界媒体提取与 ASR 事务存储](0034-bounded-media-extraction-and-asr-transaction.md) · II-4-R/II-4B 逻辑顺序/保守去重/范围守恒/强制重识别、MP3 帧切片懒加载、v2 原子事务存储与原文辅助对齐候选
 - [035 双语翻译领域与本地优先工作区](0035-translation-workspace-and-providers.md) · II-5.0–5.4 翻译分层/有界任务/术语表上下文/原子译文存储/回环协议适配器；本轮真实外发授权为零，真实本地翻译 BLOCKED
+- [036 渐进式内容生产与 TTS 架构](0036-progressive-production-tts.md) · II-6.0 四条内容入口、渐进展制优先级、资产角色/失效规则、所有权与未来社区边界（设计冻结，不实施批量 TTS）
+- [037 翻译生命周期、所有权与授权](0037-translation-lifecycle-ownership-authorization.md) · II-5-R TR-R01–R07 生命周期注册、租约/围栏、切服重规划、范围授权、规范化存储与持久预算
+- [038 本地跨语言版本对齐](0038-cross-language-alignment.md) · II-5A 已有双语/多语版本 L0–L3 本地对齐、可审校修订与可信度边界

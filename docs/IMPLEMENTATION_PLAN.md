@@ -61,3 +61,8 @@ I-C-A 必须在 I-C 签收前完成规范、认证与数据库、本地隔离、
 ## Phase II-2 · 文本导入与本地内容工作区（2026-12-31）
 
 按[ADR-029](adr/0029-local-text-workspace.md)与[规范](PHASE_II_2_SPECIFICATION.md)完成 II-2.0–II-2.5 可执行范围：纯文本领域（编码/EPUB安全/章节/清理/本地切句/双语结构对齐/内容哈希）、本地分块 IndexedDB 原子导入与备份版本、Web Worker 解析、窗口化阅读与人工修订/对齐、`#texts` 本地书库界面及隐私/性能/真实 Chromium 验收。未实施完整音频导入、社区分享、真实 ASR/TTS/翻译、AI自动对齐或离线应用壳；未进入 II-3、Phase III；未调用真实外部/付费 AI 服务。证据见[PHASE_II_2](evidence/PHASE_II_2.md)，所有者人工手册见[OWNER_VALIDATION_II_2](OWNER_VALIDATION_II_2.md)。
+
+## Phase II-5-R / II-5A / II-6.0 状态
+- II-5-R：完成（TR-R01–TR-R07 修复、回归与证据；见 `docs/evidence/phase-ii-5/PHASE_II_5_R_FIX_REPORT.md`）。
+- II-5A：完成（已有双语/多语言版本本地对齐引擎、存储、审校工作区、合成夹具与私人匿名验收；见 ADR-038 与 `ALIGNMENT_*` 证据）。
+- II-6.0：仅完成架构设计/ADR-036/数据契约与后续计划（`docs/PHASE_II_6_0_SPECIFICATION.md`），不实施批量 TTS；II-6 实际开发与后续阶段需单独授权。

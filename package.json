@@ -46,7 +46,10 @@
     "test:translation": "node scripts/translation-accept.mjs",
     "test:translation-sources": "node scripts/translation-sources-accept.mjs",
     "test:translation-perf": "node --expose-gc --experimental-transform-types scripts/translation-perf.mjs",
-    "test:ui-size": "node scripts/ui-size-perf.mjs"
+    "test:ui-size": "node scripts/ui-size-perf.mjs",
+    "test:translation-reliability": "node scripts/translation-reliability-accept.mjs",
+    "test:alignment": "node scripts/alignment-accept.mjs",
+    "test:private-epub": "node --experimental-transform-types scripts/private-epub-analysis.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.58.2",

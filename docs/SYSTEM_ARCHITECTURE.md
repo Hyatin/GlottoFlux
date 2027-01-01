@@ -195,3 +195,9 @@ flowchart LR
 ```
 
 字幕信任分离：parsed → timeValid → displayable → userConfirmed → trustedSlices；`trustedAlignment=false`、`eligibleForSemanticProgress=false` 始终成立；换源/分章后 needsReview 重算。
+
+## Phase II-5-R / II-5A / II-6.0 架构增量
+- 私人数据生命周期：`apps/web/src/private-lifecycle.ts` 统一注册/清理/中止/登出/重试；账户删除与源书删除边界见 ADR-037。
+- 翻译执行：规范化 v2 存储 + 租约/围栏 + 实时范围授权 + 持久预算/结构化操作身份 + 切服重新规划；播放核心仍不依赖翻译/对齐/生产模块（对齐工作区与翻译工作区懒加载）。
+- 对齐：L0–L3 本地确定性引擎（语言无关结构特征 + 带状 DP）与可审校 Revision 工作区；L4/L5 仅接口、默认禁用；见 ADR-038。
+- II-6.0：四条内容入口汇入统一语义窗口/资产账本；渐进优先级、失效规则、客户端所有权与未来社区边界（设计冻结，不实施批量 TTS）。

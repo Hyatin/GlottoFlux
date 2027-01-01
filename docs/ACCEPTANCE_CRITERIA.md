@@ -308,3 +308,9 @@ Phase I-F · [宿主与路由图](PHASE_I_F_SPECIFICATION.md) · [F01–F34](evi
 |II3V|场景 A–G 与上一轮缺失验收按 PHASE_II_3_V 逐项标记 PASS/PARTIAL/BLOCKED/NOT RUN，不伪造|
 
 见 [PHASE_II_3_R](evidence/PHASE_II_3_R.md)、[PHASE_II_3_V](evidence/PHASE_II_3_V.md)。
+
+## Phase II-5-R / II-5A / II-6.0 验收矩阵补充
+- TR-R01 生命周期/账户删除/迟到响应隔离、TR-R02 双标签租约与不重复发送、TR-R03 切服重规划、TR-R04 授权实时校验、TR-R05 规范化存储/复杂度、TR-R06 持久预算/操作身份、TR-R07 统一计量：实现与证据见 `docs/evidence/phase-ii-5/PHASE_II_5_R_FIX_REPORT.md`。
+- II-5A：合成双语夹具固定真值准确率（`ALIGNMENT_SYNTHETIC_ACCURACY.md`）、对齐工作区真实 Chromium（`ALIGNMENT_WORKSPACE_REPORT.md`）、真实私人 EPUB 仅匿名结构/资源报告（`PRIVATE_EPUB_ANONYMOUS_ACCEPTANCE.md`）与人工验收手册（`MANUAL_ALIGNMENT_GUIDE.md`）。
+- II-6.0：仅设计/契约/ADR-036 审计，无实际 TTS 供应商调用/批量 TTS 验收。
+- 真实本地翻译运行时/模型仍 BLOCKED；真实外部供应商授权仍为 0。

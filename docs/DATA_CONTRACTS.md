@@ -227,3 +227,10 @@ ADR-014 增补 ADR-012。账户内保留原始操作三元键。Session v2、同
 | `positions` | `bookId` | `{bookId, chapterIndex, charOffset, updatedAt}`（实测约 112–113 bytes） | 独立于收听/学习进度；阅读翻页只写此 store |
 
 导入使用单 IDB readwrite 事务跨四 store 原子提交；失败/配额异常整体回滚。备份格式 `TextBackup {schemaVersion:1, exportedAt, book, chapters, originals, position?}` 仅本地 JSON 下载/导入；重新导入可为已有书新版本关联（旧版保留独立记录）。`eraseTextData(owner)` 删除该 owner 数据库（账户删除调用）。
+
+## Phase II-5-R / II-5A / II-6.0 数据契约补充
+- 翻译任务所有权/运行状态：`TranslationTask.executionOwner/executionFence/leaseExpiresAt/heartbeatAt/operationIssuer/operationScope/nextOperationSequence/batchSummary/authorization/replanRevision`；`TranslationBatch.executionOwner/executionFence/dispatchState/operation`；`TranslationAuthorizationBinding`（owner/workspace/task/purpose/service/adapter/endpoint/model/selection/book/sourceRevision/fields/context/glossary/cost/budget/version/expiresAt/revoked）。
+- 翻译规范化 IndexedDB v2（`GlottoFlux.translation.<owner>`）：`taskHeaders`、`batches`、`batchItems`、`documents`、`segments`、`undo`、`glossaries`、`candidates`、`cache`、`meta`、`authorizations`；旧 `tasks` 保留用于迁移保护；`eraseTranslationData` 设 tombstone 阻止迟到写入重建。
+- 预算持久契约：`gf-translation-budget:<owner>` 保存 `BudgetLedger` 有界快照（limits/dayKey/monthKey/watermarks/uncertain reservations）；`gf-translation-budget-limits:<owner>` 保存限额；`withOwnerBudgetLock` 跨标签互斥。
+- 跨语言对齐：`AlignmentWork/AlignmentEdition/SemanticAnchor/AlignmentGroup/AlignmentRevision/ChapterAlignment/AlignmentTask/AlignmentEvidence/AlignmentReviewState`；对齐修订只存锚点（chapter/paragraph/sentence/offset/textHash/ordinal）与版本/状态/证据，不复制原文；IndexedDB `GlottoFlux.alignment.<owner>` 存 works/editions/heads/revisions/tasks/meta，修订有 CAS `revision` 与紧凑 undo。
+- Phase II-6.0 仅契约：`ContentEntryPath/ProductionPriority/ContentAssetRole/ProductionAssetRef/ProductionInvalidationCause/ProductionInvalidationRules/ProgressiveWindow/ProductionJob/TtsProviderBoundary/ProgressiveSynthesisProvider/ProgressiveAuthorizationBoundary`。
