@@ -273,7 +273,16 @@ export const SERVICE_EXPORT_WHITELIST: readonly string[] = EXPORT_FIELDS;
 // ---------------------------------------------------------------------------
 export type ServiceCapabilityRequest = Readonly<
   | { capability: 'translation'; text: string; sourceLanguage: string; targetLanguage: string }
-  | { capability: 'asr'; audioRef: Id; language?: string }
+  | {
+      capability: 'asr';
+      audioRef: Id;
+      language?: string;
+      audioBase64?: string;
+      mimeType?: string;
+      audioDurationMs?: number;
+      audioRange?: Readonly<{ startMs: number; endMs: number }>;
+      modelId?: Id;
+    }
   | { capability: 'synthesis'; text: string; language: string; voiceRef?: Id }
   | { capability: 'segmentation'; text: string; language: string }
   | { capability: 'alignment'; sourceRef: Id; transcript?: string; language?: string }
@@ -293,7 +302,19 @@ export type ServiceCostReceipt = Readonly<{
 
 export type ServiceCapabilityResult = Readonly<
   | { capability: 'translation'; text: string; testOnly?: boolean }
-  | { capability: 'asr'; transcript: string; segments: readonly TimedTextSegment[]; testOnly?: boolean }
+  | {
+      capability: 'asr';
+      transcript: string;
+      segments: readonly TimedTextSegment[];
+      testOnly?: boolean;
+      language?: string;
+      durationMs?: number;
+      engine?: Id;
+      modelName?: Id;
+      segmentTiming?: 'segment' | 'word' | 'none';
+      noSpeech?: boolean;
+      energyRms?: number;
+    }
   | {
       capability: 'synthesis';
       audioRef: Id;
@@ -328,6 +349,8 @@ export type AdapterHttpRequest = Readonly<{
   method: 'GET' | 'POST';
   headers: Readonly<Record<string, string>>;
   body?: string;
+  /** Optional binary payload for multipart/binary protocols; decoded by the transport. */
+  bodyBase64?: string;
   signal?: AbortSignal;
 }>;
 export type AdapterHttpResponse = Readonly<{

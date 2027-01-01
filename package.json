@@ -31,7 +31,12 @@
     "test:audio-r2": "node scripts/audio-r2-accept.mjs",
     "test:audio-recovery": "node scripts/audio-recovery-accept.mjs",
     "test:audio-staging": "node scripts/audio-staging-accept.mjs",
-    "test:endurance": "node scripts/audio-endurance.mjs"
+    "test:endurance": "node scripts/audio-endurance.mjs",
+    "test:audio-r3": "node scripts/audio-r3-accept.mjs",
+    "test:resource-guard": "node scripts/resource-guard-regression.mjs",
+    "test:asr": "node scripts/asr-accept.mjs",
+    "test:asr-probe": "node scripts/asr-real-probe.mjs",
+    "test:asr-perf": "node --experimental-transform-types scripts/asr-task-perf.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.58.2",

@@ -77,6 +77,9 @@ export type ServiceExecuteRequest = Readonly<{
   rate?: number;
   audioRef?: Id;
   audioRange?: Readonly<{ startMs: number; endMs: number }>;
+  audioBase64?: string;
+  audioMimeType?: string;
+  audioDurationMs?: number;
   sourceRef?: Id;
   inputVersion?: string;
   transcript?: string;
@@ -269,7 +272,16 @@ function serviceRequest(req: ServiceExecuteRequest): Result<ServiceCapabilityReq
       if (!req.audioRef) return { ok: false, error: { code: 'REQUEST_INVALID' } };
       return {
         ok: true,
-        value: { capability: 'asr', audioRef: req.audioRef, ...(req.language ? { language: req.language } : {}) },
+        value: {
+          capability: 'asr',
+          audioRef: req.audioRef,
+          ...(req.language ? { language: req.language } : {}),
+          ...(req.audioBase64 !== undefined ? { audioBase64: req.audioBase64 } : {}),
+          ...(req.audioMimeType ? { mimeType: req.audioMimeType } : {}),
+          ...(req.audioDurationMs !== undefined ? { audioDurationMs: req.audioDurationMs } : {}),
+          ...(req.audioRange ? { audioRange: req.audioRange } : {}),
+          ...(req.parameters?.modelId && typeof req.parameters.modelId === 'string' ? { modelId: req.parameters.modelId } : {}),
+        },
       };
     case 'synthesis':
       if (typeof req.text !== 'string' || !req.language) return { ok: false, error: { code: 'REQUEST_INVALID' } };
@@ -323,6 +335,10 @@ function validateResult(capability: Capability, result: ServiceCapabilityResult)
   if (result.capability !== capability) return false;
   if (result.costReceipt !== undefined && !validateReceipt(result.costReceipt)) return false;
   if (result.capability === 'translation') return typeof result.text === 'string' && result.text.length > 0;
+  if (result.capability === 'asr') {
+    if (typeof result.transcript !== 'string' || !Array.isArray(result.segments)) return false;
+    return result.segments.every((s) => typeof s.text === 'string' && Number.isFinite(s.startMs) && Number.isFinite(s.endMs) && s.startMs >= 0 && s.endMs >= s.startMs);
+  }
   if (result.capability === 'synthesis')
     return typeof result.mimeType === 'string' && typeof result.bytes === 'number' && typeof result.audioRef === 'string';
   return true;
@@ -397,6 +413,8 @@ function requestFingerprint(
       rate: req.rate ?? null,
       audioRef: req.audioRef ?? null,
       audioRange: req.audioRange ?? null,
+      audioMimeType: req.audioMimeType ?? null,
+      audioDurationMs: req.audioDurationMs ?? null,
       sourceRef: req.sourceRef ?? null,
       inputVersion: req.inputVersion ?? null,
       transcript: req.transcript ?? null,
@@ -624,6 +642,7 @@ export function createServiceExecutor(options: ServiceExecutorOptions): ServiceE
         ...(req.text !== undefined ? { characters: req.text.length } : {}),
         ...(req.audioRef ? { bytes: 0 } : {}),
         ...(req.audioRange ? { audioMs: Math.max(0, req.audioRange.endMs - req.audioRange.startMs) } : {}),
+        ...(req.audioDurationMs !== undefined ? { audioMs: Math.max(0, req.audioDurationMs) } : {}),
         requests: 1,
       };
       const estimated = adapter.estimateCost(profile, estimateInput);
@@ -756,9 +775,7 @@ export function createServiceExecutor(options: ServiceExecutorOptions): ServiceE
         },
         automaticRetryAllowed,
         ...(credential !== undefined ? { credential } : {}),
-        ...(options.transport && (isLocalConnection(profile.connection) === false || (profile.connection === 'local' && profile.providerId === 'local-model'))
-          ? { transport: options.transport }
-          : {}),
+        ...(options.transport ? { transport: options.transport } : {}),
         ...(options.browser ? { browser: options.browser } : {}),
       };
 

@@ -1,0 +1,1543 @@
+{
+  "startedAt": "2027-01-01T12:51:57.947Z",
+  "node": "v24.24.0",
+  "platform": "linux",
+  "arch": "arm64",
+  "runtime": {
+    "engine": "whisper.cpp",
+    "version": "v1.5.5",
+    "commitTag": "v1.5.5",
+    "sourceUrl": "https://github.com/ggml-org/whisper.cpp/archive/refs/tags/v1.5.5.tar.gz",
+    "sourceSha256": "27fa5c472657af2a6cee63de349a34b23d0f3781fa9b8ef301a940cf64964a79",
+    "license": "MIT",
+    "threads": 3,
+    "binaryBytes": 1260800,
+    "binarySha256": "ffe001822122ac72e5390c87bb2ab874225563c6b08bf94d7ae06a39283b0e14"
+  },
+  "model": {
+    "name": "ggml-tiny.bin",
+    "modelId": "whisper-tiny",
+    "sizeBytes": 77691713,
+    "sha256": "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21",
+    "sourceUrl": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin",
+    "license": "MIT (ggml-org/whisper.cpp)",
+    "downloadLimitBytes": 314572800
+  },
+  "samples": [
+    {
+      "name": "en-short-10s",
+      "status": "OK",
+      "language": "en",
+      "inputDurationMs": 18225,
+      "elapsedMs": 5193,
+      "rtf": 0.285,
+      "threads": 3,
+      "peakRssMb": 243.5,
+      "peakSwapMb": 0,
+      "tempBeforeC": 50.15,
+      "tempAfterC": 55.1,
+      "memAvailableMbAfter": 3338.5,
+      "reference": "The quiet river moves past the old stone bridge while morning light reaches the empty street and a distant bell rings across the town. The quiet river moves past the old stone bridge while morning light reaches the empty street and a distant bell rings across the town.",
+      "transcript": "The quiet river moves past the old stone bridge while morning light reaches the empty street, and the distant bell rings across the town. The quiet river moves past the old stone bridge while morning light reaches the empty street, and the distant bell rings across the town.",
+      "segments": [
+        {
+          "startMs": 0,
+          "endMs": 5960,
+          "text": "The quiet river moves past the old stone bridge while morning light reaches the empty street,"
+        },
+        {
+          "startMs": 5960,
+          "endMs": 8960,
+          "text": "and the distant bell rings across the town."
+        },
+        {
+          "startMs": 8960,
+          "endMs": 15160,
+          "text": "The quiet river moves past the old stone bridge while morning light reaches the empty street,"
+        },
+        {
+          "startMs": 15160,
+          "endMs": 17760,
+          "text": "and the distant bell rings across the town."
+        }
+      ],
+      "accuracy": {
+        "metric": "WER",
+        "refUnits": 48,
+        "hypUnits": 48,
+        "edits": 2,
+        "rate": 0.0417
+      },
+      "timing": {
+        "segments": 4,
+        "firstStartMs": 0,
+        "lastEndMs": 17760,
+        "withinDuration": true,
+        "outOfRangeSegments": 0,
+        "coverageMs": 17760,
+        "timingGranularity": "segment"
+      },
+      "jsonLanguage": "en"
+    },
+    {
+      "name": "zh-short-10s",
+      "status": "OK",
+      "language": "zh",
+      "inputDurationMs": 12256,
+      "elapsedMs": 17893,
+      "rtf": 1.46,
+      "threads": 3,
+      "peakRssMb": 243.9,
+      "peakSwapMb": 0,
+      "tempBeforeC": 55.65,
+      "tempAfterC": 56.75,
+      "memAvailableMbAfter": 2960.3,
+      "reference": "安静的河水经过古老的石桥，清晨的光照在空荡的街道上，远处的钟声穿过小镇。",
+      "transcript": "「天的合遺均」 過路的肥企鴿 天成的王朝才空當的劍道山 遠處的中生 轉過小城。",
+      "segments": [
+        {
+          "startMs": 0,
+          "endMs": 12000,
+          "text": "「天的合遺均」 過路的肥企鴿 天成的王朝才空當的劍道山 遠處的中生 轉過小城。"
+        }
+      ],
+      "accuracy": {
+        "metric": "CER",
+        "refUnits": 33,
+        "hypUnits": 32,
+        "edits": 26,
+        "rate": 0.7879
+      },
+      "timing": {
+        "segments": 1,
+        "firstStartMs": 0,
+        "lastEndMs": 12000,
+        "withinDuration": true,
+        "outOfRangeSegments": 0,
+        "coverageMs": 12000,
+        "timingGranularity": "segment"
+      },
+      "jsonLanguage": "zh"
+    },
+    {
+      "name": "en-continuous-30s",
+      "status": "OK",
+      "language": "en",
+      "inputDurationMs": 36429,
+      "elapsedMs": 10898,
+      "rtf": 0.299,
+      "threads": 3,
+      "peakRssMb": 281.1,
+      "peakSwapMb": 0,
+      "tempBeforeC": 56.75,
+      "tempAfterC": 57.3,
+      "memAvailableMbAfter": 3279.3,
+      "reference": "The quiet river moves past the old stone bridge while morning light reaches the empty street and a distant bell rings across the town. The quiet river moves past the old stone bridge while morning light reaches the empty street and a distant bell rings across the town. The quiet river moves past the old stone bridge while morning light reaches the empty street and a distant bell rings across the town. The quiet river moves past the old stone bridge while morning light reaches the empty street and a distant bell rings across the town.",
+      "transcript": "The quiet river moves past the old storm bridge while morning light reaches the empty street, and the distant bell rings across the town. The quiet river moves past the old storm bridge while morning light reaches the empty street, and the distant bell rings across the town. The quiet river moves past the old storm bridge while morning light reaches the empty street, and the distant bell rings across the town. The quiet river moves past the old storm bridge while morning light reaches the empty street, and the distant bell rings across the town.",
+      "segments": [
+        {
+          "startMs": 0,
+          "endMs": 6080,
+          "text": "The quiet river moves past the old storm bridge while morning light reaches the empty street,"
+        },
+        {
+          "startMs": 6080,
+          "endMs": 9040,
+          "text": "and the distant bell rings across the town."
+        },
+        {
+          "startMs": 9040,
+          "endMs": 15120,
+          "text": "The quiet river moves past the old storm bridge while morning light reaches the empty street,"
+        },
+        {
+          "startMs": 15120,
+          "endMs": 18160,
+          "text": "and the distant bell rings across the town."
+        },
+        {
+          "startMs": 18160,
+          "endMs": 24240,
+          "text": "The quiet river moves past the old storm bridge while morning light reaches the empty street,"
+        },
+        {
+          "startMs": 24240,
+          "endMs": 27280,
+          "text": "and the distant bell rings across the town."
+        },
+        {
+          "startMs": 27280,
+          "endMs": 33280,
+          "text": "The quiet river moves past the old storm bridge while morning light reaches the empty street,"
+        },
+        {
+          "startMs": 33280,
+          "endMs": 37120,
+          "text": "and the distant bell rings across the town."
+        }
+      ],
+      "accuracy": {
+        "metric": "WER",
+        "refUnits": 96,
+        "hypUnits": 96,
+        "edits": 8,
+        "rate": 0.0833
+      },
+      "timing": {
+        "segments": 8,
+        "firstStartMs": 0,
+        "lastEndMs": 37120,
+        "withinDuration": true,
+        "outOfRangeSegments": 0,
+        "coverageMs": 37120,
+        "timingGranularity": "segment"
+      },
+      "jsonLanguage": "en"
+    },
+    {
+      "name": "zh-continuous-30s",
+      "status": "OK",
+      "language": "zh",
+      "inputDurationMs": 36789,
+      "elapsedMs": 30438,
+      "rtf": 0.827,
+      "threads": 3,
+      "peakRssMb": 285.5,
+      "peakSwapMb": 0,
+      "tempBeforeC": 55.1,
+      "tempAfterC": 57.3,
+      "memAvailableMbAfter": 2650.1,
+      "reference": "安静的河水经过古老的石桥，清晨的光照在空荡的街道上，远处的钟声穿过小镇。 安静的河水经过古老的石桥，清晨的光照在空荡的街道上，远处的钟声穿过小镇。 安静的河水经过古老的石桥，清晨的光照在空荡的街道上，远处的钟声穿过小镇。",
+      "transcript": "「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城 「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城 「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城",
+      "segments": [
+        {
+          "startMs": 0,
+          "endMs": 12000,
+          "text": "「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城"
+        },
+        {
+          "startMs": 12000,
+          "endMs": 24000,
+          "text": "「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城"
+        },
+        {
+          "startMs": 24000,
+          "endMs": 40000,
+          "text": "「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城"
+        }
+      ],
+      "accuracy": {
+        "metric": "CER",
+        "refUnits": 99,
+        "hypUnits": 99,
+        "edits": 82,
+        "rate": 0.8283
+      },
+      "timing": {
+        "segments": 3,
+        "firstStartMs": 0,
+        "lastEndMs": 40000,
+        "withinDuration": false,
+        "outOfRangeSegments": 1,
+        "coverageMs": 40000,
+        "timingGranularity": "segment"
+      },
+      "jsonLanguage": "zh"
+    },
+    {
+      "name": "en-continuous-60s",
+      "status": "OK",
+      "language": "en",
+      "inputDurationMs": 63760,
+      "elapsedMs": 19513,
+      "rtf": 0.306,
+      "threads": 3,
+      "peakRssMb": 320.2,
+      "peakSwapMb": 0,
+      "tempBeforeC": 56.75,
+      "tempAfterC": 57.3,
+      "memAvailableMbAfter": 2434.5,
+      "reference": "The quiet river moves past the old stone bridge while morning light reaches the empty street and a distant bell rings across the town. The quiet river moves past the old stone bridge while morning light reaches the empty street and a distant bell rings across the town. The quiet river moves past the old stone bridge while morning light reaches the empty street and a distant bell rings across the town. The quiet river moves past the old stone bridge while morning light reaches the empty street and a distant bell rings across the town. The quiet river moves past the old stone bridge while morning light reaches the empty street and a distant bell rings across the town. The quiet river moves past the old stone bridge while morning light reaches the empty street and a distant bell rings across the town. The quiet river moves past the old stone bridge while morning light reaches the empty street and a distant bell rings across the town.",
+      "transcript": "The quiet river moves past the old storm bridge while morning light reaches the empty street, and the distant bell rings across the town. The quiet river moves past the old storm bridge while morning light reaches the empty street, and the distant bell rings across the town. The quiet river moves past the old storm bridge while morning light reaches the empty street, and the distant bell rings across the town. The quiet river moves past the old storm bridge while morning light reaches the empty street, and the distant bell rings across the town. The quiet river moves past the old storm bridge while morning light reaches the empty street, and the distant bell rings across the town. The quiet river moves past the old storm bridge while morning light reaches the empty street, and the distant bell rings across the town. The quiet river moves past the old storm bridge while morning light reaches the empty street, and the distant bell rings across the town.",
+      "segments": [
+        {
+          "startMs": 0,
+          "endMs": 6080,
+          "text": "The quiet river moves past the old storm bridge while morning light reaches the empty street,"
+        },
+        {
+          "startMs": 6080,
+          "endMs": 9040,
+          "text": "and the distant bell rings across the town."
+        },
+        {
+          "startMs": 9040,
+          "endMs": 15120,
+          "text": "The quiet river moves past the old storm bridge while morning light reaches the empty street,"
+        },
+        {
+          "startMs": 15120,
+          "endMs": 18160,
+          "text": "and the distant bell rings across the town."
+        },
+        {
+          "startMs": 18160,
+          "endMs": 24240,
+          "text": "The quiet river moves past the old storm bridge while morning light reaches the empty street,"
+        },
+        {
+          "startMs": 24240,
+          "endMs": 27280,
+          "text": "and the distant bell rings across the town."
+        },
+        {
+          "startMs": 27280,
+          "endMs": 33280,
+          "text": "The quiet river moves past the old storm bridge while morning light reaches the empty street,"
+        },
+        {
+          "startMs": 33280,
+          "endMs": 36320,
+          "text": "and the distant bell rings across the town."
+        },
+        {
+          "startMs": 36320,
+          "endMs": 42400,
+          "text": "The quiet river moves past the old storm bridge while morning light reaches the empty street,"
+        },
+        {
+          "startMs": 42400,
+          "endMs": 45440,
+          "text": "and the distant bell rings across the town."
+        },
+        {
+          "startMs": 45440,
+          "endMs": 51520,
+          "text": "The quiet river moves past the old storm bridge while morning light reaches the empty street,"
+        },
+        {
+          "startMs": 51520,
+          "endMs": 54560,
+          "text": "and the distant bell rings across the town."
+        },
+        {
+          "startMs": 54560,
+          "endMs": 60640,
+          "text": "The quiet river moves past the old storm bridge while morning light reaches the empty street,"
+        },
+        {
+          "startMs": 60640,
+          "endMs": 65600,
+          "text": "and the distant bell rings across the town."
+        }
+      ],
+      "accuracy": {
+        "metric": "WER",
+        "refUnits": 168,
+        "hypUnits": 168,
+        "edits": 14,
+        "rate": 0.0833
+      },
+      "timing": {
+        "segments": 14,
+        "firstStartMs": 0,
+        "lastEndMs": 65600,
+        "withinDuration": false,
+        "outOfRangeSegments": 1,
+        "coverageMs": 65600,
+        "timingGranularity": "segment"
+      },
+      "jsonLanguage": "en"
+    },
+    {
+      "name": "zh-continuous-60s",
+      "status": "OK",
+      "language": "zh",
+      "inputDurationMs": 61312,
+      "elapsedMs": 44888,
+      "rtf": 0.732,
+      "threads": 3,
+      "peakRssMb": 308,
+      "peakSwapMb": 0,
+      "tempBeforeC": 55.65,
+      "tempAfterC": 56.75,
+      "memAvailableMbAfter": 2481,
+      "reference": "安静的河水经过古老的石桥，清晨的光照在空荡的街道上，远处的钟声穿过小镇。 安静的河水经过古老的石桥，清晨的光照在空荡的街道上，远处的钟声穿过小镇。 安静的河水经过古老的石桥，清晨的光照在空荡的街道上，远处的钟声穿过小镇。 安静的河水经过古老的石桥，清晨的光照在空荡的街道上，远处的钟声穿过小镇。 安静的河水经过古老的石桥，清晨的光照在空荡的街道上，远处的钟声穿过小镇。",
+      "transcript": "「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城 「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城 「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城 「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城",
+      "segments": [
+        {
+          "startMs": 0,
+          "endMs": 12000,
+          "text": "「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城"
+        },
+        {
+          "startMs": 12000,
+          "endMs": 28000,
+          "text": "「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城"
+        },
+        {
+          "startMs": 28000,
+          "endMs": 41000,
+          "text": "「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城"
+        },
+        {
+          "startMs": 41000,
+          "endMs": 62000,
+          "text": "「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城"
+        }
+      ],
+      "accuracy": {
+        "metric": "CER",
+        "refUnits": 165,
+        "hypUnits": 132,
+        "edits": 141,
+        "rate": 0.8545
+      },
+      "timing": {
+        "segments": 4,
+        "firstStartMs": 0,
+        "lastEndMs": 62000,
+        "withinDuration": true,
+        "outOfRangeSegments": 0,
+        "coverageMs": 62000,
+        "timingGranularity": "segment"
+      },
+      "jsonLanguage": "zh"
+    },
+    {
+      "name": "en-silence-gap",
+      "status": "OK",
+      "language": "en",
+      "inputDurationMs": 11392,
+      "elapsedMs": 2922,
+      "rtf": 0.256,
+      "threads": 3,
+      "peakRssMb": 242.3,
+      "peakSwapMb": 0,
+      "tempBeforeC": 57.3,
+      "tempAfterC": 57.3,
+      "memAvailableMbAfter": 2438.1,
+      "reference": "The rain stopped before dawn and she opened the door quietly. Outside the street was calm and empty while a distant bell rang.",
+      "transcript": "The rain topped before dawn, and she opened the Norqu quietly. Outside the street was calm, and empty while a distant bell rang.",
+      "segments": [
+        {
+          "startMs": 0,
+          "endMs": 6520,
+          "text": "The rain topped before dawn, and she opened the Norqu quietly."
+        },
+        {
+          "startMs": 6520,
+          "endMs": 10880,
+          "text": "Outside the street was calm, and empty while a distant bell rang."
+        }
+      ],
+      "accuracy": {
+        "metric": "WER",
+        "refUnits": 23,
+        "hypUnits": 23,
+        "edits": 2,
+        "rate": 0.087
+      },
+      "timing": {
+        "segments": 2,
+        "firstStartMs": 0,
+        "lastEndMs": 10880,
+        "withinDuration": true,
+        "outOfRangeSegments": 0,
+        "coverageMs": 10880,
+        "timingGranularity": "segment",
+        "groundTruthSpeechIntervalsMs": [
+          [
+            0,
+            4378
+          ],
+          [
+            6378,
+            11392
+          ]
+        ]
+      },
+      "jsonLanguage": "en"
+    },
+    {
+      "name": "en-multi-segment",
+      "status": "OK",
+      "language": "en",
+      "inputDurationMs": 12231,
+      "elapsedMs": 6541,
+      "rtf": 0.535,
+      "threads": 3,
+      "peakRssMb": 242.4,
+      "peakSwapMb": 0,
+      "tempBeforeC": 57.3,
+      "tempAfterC": 57.85,
+      "memAvailableMbAfter": 2449.7,
+      "reference": "First short clip for merged audio verification. Second independent segment follows here. Third and final segment completes the merged file.",
+      "transcript": "First short clip for merge dog-in-all verification. Second independent segment follow-care. Third and final segment complete submerged file.",
+      "segments": [
+        {
+          "startMs": 0,
+          "endMs": 4000,
+          "text": "First short clip for merge dog-in-all verification."
+        },
+        {
+          "startMs": 4000,
+          "endMs": 8000,
+          "text": "Second independent segment follow-care."
+        },
+        {
+          "startMs": 8000,
+          "endMs": 12000,
+          "text": "Third and final segment complete submerged file."
+        }
+      ],
+      "accuracy": {
+        "metric": "WER",
+        "refUnits": 20,
+        "hypUnits": 21,
+        "edits": 9,
+        "rate": 0.45
+      },
+      "timing": {
+        "segments": 3,
+        "firstStartMs": 0,
+        "lastEndMs": 12000,
+        "withinDuration": true,
+        "outOfRangeSegments": 0,
+        "coverageMs": 12000,
+        "timingGranularity": "segment",
+        "groundTruthSpeechIntervalsMs": [
+          [
+            0,
+            3918
+          ],
+          [
+            4418,
+            7845
+          ],
+          [
+            8345,
+            12232
+          ]
+        ]
+      },
+      "jsonLanguage": "en"
+    },
+    {
+      "name": "en-continuous-180s",
+      "status": "OK",
+      "language": "en",
+      "inputDurationMs": 182204,
+      "elapsedMs": 49303,
+      "rtf": 0.271,
+      "threads": 3,
+      "peakRssMb": 348.6,
+      "peakSwapMb": 0,
+      "tempBeforeC": 54.55,
+      "tempAfterC": 56.2,
+      "memAvailableMbAfter": 2426.2,
+      "reference": "The quiet river moves past the old stone bridge while morning light reaches the empty street and a distant bell rings across the town. The quiet river moves past the old stone bridge while morning light reaches the empty street and a distant bell rings across the town. The quiet river moves past the old stone bridge while morning light reaches the empty street and a distant bell rings across the town. The quiet river moves past the old stone bridge while morning light reaches the empty street and a distant bell rings across the town. The quiet river moves past the old stone bridge while morning light reaches the empty street and a distant bell rings across the town. The quiet river moves past the old stone bridge while morning light reaches the empty street and a distant bell rings across the town. The quiet river moves past the old stone bridge while morning light reaches the empty street and a distant bell rings across the town. The quiet river moves past the old stone bridge while morning light reaches the empty street and a distant bell rings across the town. The quiet river moves past the old stone bridge while morning light reaches the empty street and a distant bell rings across the town. The quiet river moves past the old stone bridge while morning light reaches the empty street and a distant bell rings across the town. The quiet river moves past the old stone bridge while morning light reaches the empty street and a distant bell rings across the town. The quiet river moves past the old stone bridge while morning light reaches the empty street and a distant bell rings across the town. The quiet river moves past the old stone bridge while morning light reaches the empty street and a distant bell rings across the town. The quiet river moves past the old stone bridge while morning light reaches the empty street and a distant bell rings across the town. The quiet river moves past the old stone bridge while morning light reaches the empty street and a distant bell rings across the town. The quiet river moves past the old stone bridge while morning light reaches the empty street and a distant bell rings across the town. The quiet river moves past the old stone bridge while morning light reaches the empty street and a distant bell rings across the town. The quiet river moves past the old stone bridge while morning light reaches the empty street and a distant bell rings across the town. The quiet river moves past the old stone bridge while morning light reaches the empty street and a distant bell rings across the town. The quiet river moves past the old stone bridge while morning light reaches the empty street and a distant bell rings across the town.",
+      "transcript": "The quiet river moves past the old storm bridge while morning light reaches the empty street, and the distant bell rings across the town. The quiet river moves past the old storm bridge while morning light reaches the empty street, and the distant bell rings across the town. The quiet river moves past the old storm bridge while morning light reaches the empty street, and the distant bell rings across the town. The quiet river moves past the old storm bridge while morning light reaches the empty street, and the distant bell rings across the town. The quiet river moves past the old storm bridge while morning light reaches the empty street, and the distant bell rings across the town. The quiet river moves past the old storm bridge while morning light reaches the empty street, and the distant bell rings across the town. The quiet river moves past the old storm bridge while morning light reaches the empty street, and the distant bell rings across the town. The quiet river moves past the old storm bridge while morning light reaches the empty street, and the distant bell rings across the town. The quiet river moves past the old storm bridge while morning light reaches the empty street, and the distant bell rings across the town. The quiet river moves past the old storm bridge while morning light reaches the empty street, and the distant bell rings across the town. The quiet river moves past the old storm bridge while morning light reaches the empty street, and the distant bell rings across the town. The quiet river moves past the old storm bridge while morning light reaches the empty street, and the distant bell rings across the town. The quiet river moves past the old storm bridge while morning light reaches the empty street, and the distant bell rings across the town. The quiet river moves past the old storm bridge while morning light reaches the empty street, and the distant bell rings across the town. The quiet river moves past the old storm bridge while morning light reaches the empty street, and the distant bell rings across the town. The quiet river moves past the old storm bridge while morning light reaches the empty street, and the distant bell rings across the town. The quiet river moves past the old storm bridge while morning light reaches the empty street, and the distant bell rings across the town. The quiet river moves past the old storm bridge while morning light reaches the empty street, and the distant bell rings across the town. The quiet river moves past the old storm bridge while morning light reaches the empty street, and the distant bell rings across the town. The quiet river moves past the old storm bridge while morning light reaches the empty street, and the distant bell rings across the town.",
+      "segments": [
+        {
+          "startMs": 0,
+          "endMs": 6080,
+          "text": "The quiet river moves past the old storm bridge while morning light reaches the empty street,"
+        },
+        {
+          "startMs": 6080,
+          "endMs": 9040,
+          "text": "and the distant bell rings across the town."
+        },
+        {
+          "startMs": 9040,
+          "endMs": 15120,
+          "text": "The quiet river moves past the old storm bridge while morning light reaches the empty street,"
+        },
+        {
+          "startMs": 15120,
+          "endMs": 18160,
+          "text": "and the distant bell rings across the town."
+        },
+        {
+          "startMs": 18160,
+          "endMs": 24240,
+          "text": "The quiet river moves past the old storm bridge while morning light reaches the empty street,"
+        },
+        {
+          "startMs": 24240,
+          "endMs": 27280,
+          "text": "and the distant bell rings across the town."
+        },
+        {
+          "startMs": 27280,
+          "endMs": 33280,
+          "text": "The quiet river moves past the old storm bridge while morning light reaches the empty street,"
+        },
+        {
+          "startMs": 33280,
+          "endMs": 36320,
+          "text": "and the distant bell rings across the town."
+        },
+        {
+          "startMs": 36320,
+          "endMs": 42400,
+          "text": "The quiet river moves past the old storm bridge while morning light reaches the empty street,"
+        },
+        {
+          "startMs": 42400,
+          "endMs": 45440,
+          "text": "and the distant bell rings across the town."
+        },
+        {
+          "startMs": 45440,
+          "endMs": 51520,
+          "text": "The quiet river moves past the old storm bridge while morning light reaches the empty street,"
+        },
+        {
+          "startMs": 51520,
+          "endMs": 54560,
+          "text": "and the distant bell rings across the town."
+        },
+        {
+          "startMs": 54560,
+          "endMs": 60640,
+          "text": "The quiet river moves past the old storm bridge while morning light reaches the empty street,"
+        },
+        {
+          "startMs": 60640,
+          "endMs": 63680,
+          "text": "and the distant bell rings across the town."
+        },
+        {
+          "startMs": 63680,
+          "endMs": 69680,
+          "text": "The quiet river moves past the old storm bridge while morning light reaches the empty street,"
+        },
+        {
+          "startMs": 69680,
+          "endMs": 72800,
+          "text": "and the distant bell rings across the town."
+        },
+        {
+          "startMs": 72800,
+          "endMs": 78880,
+          "text": "The quiet river moves past the old storm bridge while morning light reaches the empty street,"
+        },
+        {
+          "startMs": 78880,
+          "endMs": 81920,
+          "text": "and the distant bell rings across the town."
+        },
+        {
+          "startMs": 81920,
+          "endMs": 87920,
+          "text": "The quiet river moves past the old storm bridge while morning light reaches the empty street,"
+        },
+        {
+          "startMs": 87920,
+          "endMs": 90960,
+          "text": "and the distant bell rings across the town."
+        },
+        {
+          "startMs": 90960,
+          "endMs": 97040,
+          "text": "The quiet river moves past the old storm bridge while morning light reaches the empty street,"
+        },
+        {
+          "startMs": 97040,
+          "endMs": 100080,
+          "text": "and the distant bell rings across the town."
+        },
+        {
+          "startMs": 100080,
+          "endMs": 106160,
+          "text": "The quiet river moves past the old storm bridge while morning light reaches the empty street,"
+        },
+        {
+          "startMs": 106160,
+          "endMs": 109200,
+          "text": "and the distant bell rings across the town."
+        },
+        {
+          "startMs": 109200,
+          "endMs": 115280,
+          "text": "The quiet river moves past the old storm bridge while morning light reaches the empty street,"
+        },
+        {
+          "startMs": 115280,
+          "endMs": 118320,
+          "text": "and the distant bell rings across the town."
+        },
+        {
+          "startMs": 118320,
+          "endMs": 124400,
+          "text": "The quiet river moves past the old storm bridge while morning light reaches the empty street,"
+        },
+        {
+          "startMs": 124400,
+          "endMs": 127440,
+          "text": "and the distant bell rings across the town."
+        },
+        {
+          "startMs": 127440,
+          "endMs": 133520,
+          "text": "The quiet river moves past the old storm bridge while morning light reaches the empty street,"
+        },
+        {
+          "startMs": 133520,
+          "endMs": 136560,
+          "text": "and the distant bell rings across the town."
+        },
+        {
+          "startMs": 136560,
+          "endMs": 142640,
+          "text": "The quiet river moves past the old storm bridge while morning light reaches the empty street,"
+        },
+        {
+          "startMs": 142640,
+          "endMs": 145680,
+          "text": "and the distant bell rings across the town."
+        },
+        {
+          "startMs": 145680,
+          "endMs": 151760,
+          "text": "The quiet river moves past the old storm bridge while morning light reaches the empty street,"
+        },
+        {
+          "startMs": 151760,
+          "endMs": 154800,
+          "text": "and the distant bell rings across the town."
+        },
+        {
+          "startMs": 154800,
+          "endMs": 160880,
+          "text": "The quiet river moves past the old storm bridge while morning light reaches the empty street,"
+        },
+        {
+          "startMs": 160880,
+          "endMs": 163920,
+          "text": "and the distant bell rings across the town."
+        },
+        {
+          "startMs": 163920,
+          "endMs": 169920,
+          "text": "The quiet river moves past the old storm bridge while morning light reaches the empty street,"
+        },
+        {
+          "startMs": 169920,
+          "endMs": 172960,
+          "text": "and the distant bell rings across the town."
+        },
+        {
+          "startMs": 172960,
+          "endMs": 179040,
+          "text": "The quiet river moves past the old storm bridge while morning light reaches the empty street,"
+        },
+        {
+          "startMs": 179040,
+          "endMs": 182720,
+          "text": "and the distant bell rings across the town."
+        }
+      ],
+      "accuracy": {
+        "metric": "WER",
+        "refUnits": 480,
+        "hypUnits": 480,
+        "edits": 40,
+        "rate": 0.0833
+      },
+      "timing": {
+        "segments": 40,
+        "firstStartMs": 0,
+        "lastEndMs": 182720,
+        "withinDuration": true,
+        "outOfRangeSegments": 0,
+        "coverageMs": 182720,
+        "timingGranularity": "segment"
+      },
+      "jsonLanguage": "en"
+    },
+    {
+      "name": "zh-continuous-300s",
+      "status": "OK",
+      "language": "zh",
+      "inputDurationMs": 306553,
+      "elapsedMs": 115577,
+      "rtf": 0.377,
+      "threads": 3,
+      "peakRssMb": 361.5,
+      "peakSwapMb": 0,
+      "tempBeforeC": 55.1,
+      "tempAfterC": 56.2,
+      "memAvailableMbAfter": 3313.8,
+      "reference": "安静的河水经过古老的石桥，清晨的光照在空荡的街道上，远处的钟声穿过小镇。 安静的河水经过古老的石桥，清晨的光照在空荡的街道上，远处的钟声穿过小镇。 安静的河水经过古老的石桥，清晨的光照在空荡的街道上，远处的钟声穿过小镇。 安静的河水经过古老的石桥，清晨的光照在空荡的街道上，远处的钟声穿过小镇。 安静的河水经过古老的石桥，清晨的光照在空荡的街道上，远处的钟声穿过小镇。 安静的河水经过古老的石桥，清晨的光照在空荡的街道上，远处的钟声穿过小镇。 安静的河水经过古老的石桥，清晨的光照在空荡的街道上，远处的钟声穿过小镇。 安静的河水经过古老的石桥，清晨的光照在空荡的街道上，远处的钟声穿过小镇。 安静的河水经过古老的石桥，清晨的光照在空荡的街道上，远处的钟声穿过小镇。 安静的河水经过古老的石桥，清晨的光照在空荡的街道上，远处的钟声穿过小镇。 安静的河水经过古老的石桥，清晨的光照在空荡的街道上，远处的钟声穿过小镇。 安静的河水经过古老的石桥，清晨的光照在空荡的街道上，远处的钟声穿过小镇。 安静的河水经过古老的石桥，清晨的光照在空荡的街道上，远处的钟声穿过小镇。 安静的河水经过古老的石桥，清晨的光照在空荡的街道上，远处的钟声穿过小镇。 安静的河水经过古老的石桥，清晨的光照在空荡的街道上，远处的钟声穿过小镇。 安静的河水经过古老的石桥，清晨的光照在空荡的街道上，远处的钟声穿过小镇。 安静的河水经过古老的石桥，清晨的光照在空荡的街道上，远处的钟声穿过小镇。 安静的河水经过古老的石桥，清晨的光照在空荡的街道上，远处的钟声穿过小镇。 安静的河水经过古老的石桥，清晨的光照在空荡的街道上，远处的钟声穿过小镇。 安静的河水经过古老的石桥，清晨的光照在空荡的街道上，远处的钟声穿过小镇。 安静的河水经过古老的石桥，清晨的光照在空荡的街道上，远处的钟声穿过小镇。 安静的河水经过古老的石桥，清晨的光照在空荡的街道上，远处的钟声穿过小镇。 安静的河水经过古老的石桥，清晨的光照在空荡的街道上，远处的钟声穿过小镇。 安静的河水经过古老的石桥，清晨的光照在空荡的街道上，远处的钟声穿过小镇。 安静的河水经过古老的石桥，清晨的光照在空荡的街道上，远处的钟声穿过小镇。",
+      "transcript": "「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城 「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城 「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城 「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城 「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城 「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城 「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城 「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城 「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城 「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城 「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城 「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城 「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城 「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城 「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城 「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城 「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城 「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城 「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城",
+      "segments": [
+        {
+          "startMs": 0,
+          "endMs": 12000,
+          "text": "「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城"
+        },
+        {
+          "startMs": 12000,
+          "endMs": 28000,
+          "text": "「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城"
+        },
+        {
+          "startMs": 28000,
+          "endMs": 41000,
+          "text": "「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城"
+        },
+        {
+          "startMs": 41000,
+          "endMs": 62000,
+          "text": "「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城"
+        },
+        {
+          "startMs": 62000,
+          "endMs": 74000,
+          "text": "「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城"
+        },
+        {
+          "startMs": 74000,
+          "endMs": 99000,
+          "text": "「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城"
+        },
+        {
+          "startMs": 99000,
+          "endMs": 111000,
+          "text": "「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城"
+        },
+        {
+          "startMs": 111000,
+          "endMs": 136000,
+          "text": "「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城"
+        },
+        {
+          "startMs": 136000,
+          "endMs": 148000,
+          "text": "「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城"
+        },
+        {
+          "startMs": 148000,
+          "endMs": 173000,
+          "text": "「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城"
+        },
+        {
+          "startMs": 173000,
+          "endMs": 185000,
+          "text": "「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城"
+        },
+        {
+          "startMs": 185000,
+          "endMs": 210000,
+          "text": "「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城"
+        },
+        {
+          "startMs": 210000,
+          "endMs": 221000,
+          "text": "「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城"
+        },
+        {
+          "startMs": 221000,
+          "endMs": 246000,
+          "text": "「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城"
+        },
+        {
+          "startMs": 246000,
+          "endMs": 258000,
+          "text": "「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城"
+        },
+        {
+          "startMs": 258000,
+          "endMs": 270000,
+          "text": "「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城"
+        },
+        {
+          "startMs": 270000,
+          "endMs": 282000,
+          "text": "「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城"
+        },
+        {
+          "startMs": 282000,
+          "endMs": 294000,
+          "text": "「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城"
+        },
+        {
+          "startMs": 294000,
+          "endMs": 306000,
+          "text": "「乾的合遺均」 國路的復旗奧 千春的王朝才空當的劍奧山 原住的中生穿過邪奧城"
+        }
+      ],
+      "accuracy": {
+        "metric": "CER",
+        "refUnits": 825,
+        "hypUnits": 627,
+        "edits": 706,
+        "rate": 0.8558
+      },
+      "timing": {
+        "segments": 19,
+        "firstStartMs": 0,
+        "lastEndMs": 306000,
+        "withinDuration": true,
+        "outOfRangeSegments": 0,
+        "coverageMs": 306000,
+        "timingGranularity": "segment"
+      },
+      "jsonLanguage": "zh"
+    }
+  ],
+  "failureModes": [
+    {
+      "name": "pure-silence",
+      "status": "HANDLED_NO_SPEECH",
+      "httpStatus": 200,
+      "elapsedMs": 66,
+      "response": {
+        "ok": true,
+        "engine": "whisper.cpp",
+        "engineVersion": "whisper.cpp-v1.5.5",
+        "modelName": "whisper-tiny",
+        "language": "en",
+        "transcript": "",
+        "segments": [],
+        "noSpeech": true,
+        "silent": true,
+        "energyRms": 0,
+        "durationMs": 3000,
+        "processingMs": 0
+      }
+    },
+    {
+      "name": "no-speech-low-energy",
+      "status": "HANDLED_NO_SPEECH",
+      "httpStatus": 200,
+      "elapsedMs": 14,
+      "response": {
+        "ok": true,
+        "engine": "whisper.cpp",
+        "engineVersion": "whisper.cpp-v1.5.5",
+        "modelName": "whisper-tiny",
+        "language": "en",
+        "transcript": "",
+        "segments": [],
+        "noSpeech": true,
+        "silent": true,
+        "energyRms": 0.000217,
+        "durationMs": 2000,
+        "processingMs": 0
+      }
+    },
+    {
+      "name": "corrupt-audio",
+      "status": "REJECTED_EXPLICITLY",
+      "httpStatus": 422,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_AUDIO_INPUT"
+        }
+      }
+    },
+    {
+      "name": "task-cancel",
+      "status": "ABORTED_CLIENT_AND_RECOVERED",
+      "cancelOutcome": "AbortError",
+      "nextStatus": 200,
+      "nextElapsedMs": 11
+    }
+  ],
+  "guards": [
+    {
+      "label": "en-short-10s",
+      "atMs": 1798807398628,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 3473.4,
+      "tempC": 50.15,
+      "diskFreeBytes": 145986211840,
+      "diskFreeMb": 139223,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 374400,
+      "swapUsedDeltaPages": -46,
+      "swapActivityPages": 4369526,
+      "swapActivityCumulativeDeltaPages": 67,
+      "swapActivityWindowMs": 6042,
+      "swapActivityRawDeltaPages": 67,
+      "swapActivityPagesPer2s": 22.18,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    {
+      "label": "en-short-10s:after",
+      "atMs": 1798807403822,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 3338.5,
+      "tempC": 55.1,
+      "diskFreeBytes": 145986379776,
+      "diskFreeMb": 139223,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 374377,
+      "swapUsedDeltaPages": -69,
+      "swapActivityPages": 4369586,
+      "swapActivityCumulativeDeltaPages": 127,
+      "swapActivityWindowMs": 5194,
+      "swapActivityRawDeltaPages": 60,
+      "swapActivityPagesPer2s": 23.1,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    {
+      "label": "zh-short-10s",
+      "atMs": 1798807403822,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 3338.5,
+      "tempC": 55.1,
+      "diskFreeBytes": 145986379776,
+      "diskFreeMb": 139223,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 374377,
+      "swapUsedDeltaPages": -69,
+      "swapActivityPages": 4369586,
+      "swapActivityCumulativeDeltaPages": 127,
+      "swapActivityWindowMs": 5194,
+      "swapActivityRawDeltaPages": 60,
+      "swapActivityPagesPer2s": 23.1,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    {
+      "label": "zh-short-10s:after",
+      "atMs": 1798807421829,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 2960.3,
+      "tempC": 56.75,
+      "diskFreeBytes": 145986322432,
+      "diskFreeMb": 139223,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 372598,
+      "swapUsedDeltaPages": -1848,
+      "swapActivityPages": 4371344,
+      "swapActivityCumulativeDeltaPages": 1885,
+      "swapActivityWindowMs": 18007,
+      "swapActivityRawDeltaPages": 1758,
+      "swapActivityPagesPer2s": 195.26,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    {
+      "label": "en-continuous-30s",
+      "atMs": 1798807421829,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 2960.3,
+      "tempC": 56.75,
+      "diskFreeBytes": 145986322432,
+      "diskFreeMb": 139223,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 372598,
+      "swapUsedDeltaPages": -1848,
+      "swapActivityPages": 4371344,
+      "swapActivityCumulativeDeltaPages": 1885,
+      "swapActivityWindowMs": 18007,
+      "swapActivityRawDeltaPages": 1758,
+      "swapActivityPagesPer2s": 195.26,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    {
+      "label": "en-continuous-30s:after",
+      "atMs": 1798807432923,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 3279.3,
+      "tempC": 57.3,
+      "diskFreeBytes": 145986015232,
+      "diskFreeMb": 139223,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 372569,
+      "swapUsedDeltaPages": -1877,
+      "swapActivityPages": 4371416,
+      "swapActivityCumulativeDeltaPages": 1957,
+      "swapActivityWindowMs": 11094,
+      "swapActivityRawDeltaPages": 72,
+      "swapActivityPagesPer2s": 12.98,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    {
+      "label": "zh-continuous-30s",
+      "atMs": 1798807432923,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 3279.3,
+      "tempC": 57.3,
+      "diskFreeBytes": 145986015232,
+      "diskFreeMb": 139223,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 372569,
+      "swapUsedDeltaPages": -1877,
+      "swapActivityPages": 4371416,
+      "swapActivityCumulativeDeltaPages": 1957,
+      "swapActivityWindowMs": 11094,
+      "swapActivityRawDeltaPages": 72,
+      "swapActivityPagesPer2s": 12.98,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    {
+      "label": "zh-continuous-30s:after",
+      "atMs": 1798807463466,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 2650.1,
+      "tempC": 57.3,
+      "diskFreeBytes": 145986052096,
+      "diskFreeMb": 139223,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 371920,
+      "swapUsedDeltaPages": -2526,
+      "swapActivityPages": 4372153,
+      "swapActivityCumulativeDeltaPages": 2694,
+      "swapActivityWindowMs": 30543,
+      "swapActivityRawDeltaPages": 737,
+      "swapActivityPagesPer2s": 48.26,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    {
+      "label": "en-continuous-60s",
+      "atMs": 1798807463466,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 2650.1,
+      "tempC": 57.3,
+      "diskFreeBytes": 145986052096,
+      "diskFreeMb": 139223,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 371920,
+      "swapUsedDeltaPages": -2526,
+      "swapActivityPages": 4372153,
+      "swapActivityCumulativeDeltaPages": 2694,
+      "swapActivityWindowMs": 30543,
+      "swapActivityRawDeltaPages": 737,
+      "swapActivityPagesPer2s": 48.26,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    {
+      "label": "en-continuous-60s:after",
+      "atMs": 1798807483101,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 2434.5,
+      "tempC": 57.3,
+      "diskFreeBytes": 145986015232,
+      "diskFreeMb": 139223,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 371776,
+      "swapUsedDeltaPages": -2670,
+      "swapActivityPages": 4372418,
+      "swapActivityCumulativeDeltaPages": 2959,
+      "swapActivityWindowMs": 19635,
+      "swapActivityRawDeltaPages": 265,
+      "swapActivityPagesPer2s": 26.99,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    {
+      "label": "zh-continuous-60s",
+      "atMs": 1798807483101,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 2434.5,
+      "tempC": 57.3,
+      "diskFreeBytes": 145986015232,
+      "diskFreeMb": 139223,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 371776,
+      "swapUsedDeltaPages": -2670,
+      "swapActivityPages": 4372418,
+      "swapActivityCumulativeDeltaPages": 2959,
+      "swapActivityWindowMs": 19635,
+      "swapActivityRawDeltaPages": 265,
+      "swapActivityPagesPer2s": 26.99,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    {
+      "label": "zh-continuous-60s:after",
+      "atMs": 1798807528148,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 2481,
+      "tempC": 56.75,
+      "diskFreeBytes": 145985011712,
+      "diskFreeMb": 139222,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 371554,
+      "swapUsedDeltaPages": -2892,
+      "swapActivityPages": 4375754,
+      "swapActivityCumulativeDeltaPages": 6295,
+      "swapActivityWindowMs": 45047,
+      "swapActivityRawDeltaPages": 3336,
+      "swapActivityPagesPer2s": 148.11,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    {
+      "label": "en-silence-gap",
+      "atMs": 1798807528148,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 2481,
+      "tempC": 56.75,
+      "diskFreeBytes": 145985011712,
+      "diskFreeMb": 139222,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 371554,
+      "swapUsedDeltaPages": -2892,
+      "swapActivityPages": 4375754,
+      "swapActivityCumulativeDeltaPages": 6295,
+      "swapActivityWindowMs": 45047,
+      "swapActivityRawDeltaPages": 3336,
+      "swapActivityPagesPer2s": 148.11,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    {
+      "label": "en-silence-gap:after",
+      "atMs": 1798807531196,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 2438.1,
+      "tempC": 57.3,
+      "diskFreeBytes": 145985007616,
+      "diskFreeMb": 139222,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 371518,
+      "swapUsedDeltaPages": -2928,
+      "swapActivityPages": 4376428,
+      "swapActivityCumulativeDeltaPages": 6969,
+      "swapActivityWindowMs": 3048,
+      "swapActivityRawDeltaPages": 674,
+      "swapActivityPagesPer2s": 442.26,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    {
+      "label": "en-multi-segment",
+      "atMs": 1798807531196,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 2438.1,
+      "tempC": 57.3,
+      "diskFreeBytes": 145985007616,
+      "diskFreeMb": 139222,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 371518,
+      "swapUsedDeltaPages": -2928,
+      "swapActivityPages": 4376428,
+      "swapActivityCumulativeDeltaPages": 6969,
+      "swapActivityWindowMs": 3048,
+      "swapActivityRawDeltaPages": 674,
+      "swapActivityPagesPer2s": 442.26,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    {
+      "label": "en-multi-segment:after",
+      "atMs": 1798807537860,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 2449.7,
+      "tempC": 57.85,
+      "diskFreeBytes": 145985003520,
+      "diskFreeMb": 139222,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 371513,
+      "swapUsedDeltaPages": -2933,
+      "swapActivityPages": 4376439,
+      "swapActivityCumulativeDeltaPages": 6980,
+      "swapActivityWindowMs": 6664,
+      "swapActivityRawDeltaPages": 11,
+      "swapActivityPagesPer2s": 3.3,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    {
+      "label": "before-long-samples",
+      "atMs": 1798807537860,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 2449.7,
+      "tempC": 57.85,
+      "diskFreeBytes": 145985003520,
+      "diskFreeMb": 139222,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 371513,
+      "swapUsedDeltaPages": -2933,
+      "swapActivityPages": 4376439,
+      "swapActivityCumulativeDeltaPages": 6980,
+      "swapActivityWindowMs": 6664,
+      "swapActivityRawDeltaPages": 11,
+      "swapActivityPagesPer2s": 3.3,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    {
+      "label": "en-continuous-180s",
+      "atMs": 1798807539294,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 2449.1,
+      "tempC": 54.55,
+      "diskFreeBytes": 145971023872,
+      "diskFreeMb": 139209,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 371511,
+      "swapUsedDeltaPages": -2935,
+      "swapActivityPages": 4376445,
+      "swapActivityCumulativeDeltaPages": 6986,
+      "swapActivityWindowMs": 1434,
+      "swapActivityRawDeltaPages": 6,
+      "swapActivityPagesPer2s": 6,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    {
+      "label": "en-continuous-180s:after",
+      "atMs": 1798807588597,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 2426.2,
+      "tempC": 56.2,
+      "diskFreeBytes": 145966632960,
+      "diskFreeMb": 139205,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 371167,
+      "swapUsedDeltaPages": -3279,
+      "swapActivityPages": 4377139,
+      "swapActivityCumulativeDeltaPages": 7680,
+      "swapActivityWindowMs": 49303,
+      "swapActivityRawDeltaPages": 694,
+      "swapActivityPagesPer2s": 28.15,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    {
+      "label": "before-300s",
+      "atMs": 1798807588597,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 2426.2,
+      "tempC": 56.2,
+      "diskFreeBytes": 145966632960,
+      "diskFreeMb": 139205,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 371167,
+      "swapUsedDeltaPages": -3279,
+      "swapActivityPages": 4377139,
+      "swapActivityCumulativeDeltaPages": 7680,
+      "swapActivityWindowMs": 49303,
+      "swapActivityRawDeltaPages": 694,
+      "swapActivityPagesPer2s": 28.15,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    {
+      "label": "zh-continuous-300s",
+      "atMs": 1798807590343,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 2390.5,
+      "tempC": 55.1,
+      "diskFreeBytes": 145943302144,
+      "diskFreeMb": 139182,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 371162,
+      "swapUsedDeltaPages": -3284,
+      "swapActivityPages": 4377150,
+      "swapActivityCumulativeDeltaPages": 7691,
+      "swapActivityWindowMs": 1746,
+      "swapActivityRawDeltaPages": 11,
+      "swapActivityPagesPer2s": 11,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    {
+      "label": "zh-continuous-300s:after",
+      "atMs": 1798807705921,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 3313.8,
+      "tempC": 56.2,
+      "diskFreeBytes": 145942818816,
+      "diskFreeMb": 139182,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 369828,
+      "swapUsedDeltaPages": -4618,
+      "swapActivityPages": 4378400,
+      "swapActivityCumulativeDeltaPages": 8941,
+      "swapActivityWindowMs": 115578,
+      "swapActivityRawDeltaPages": 1250,
+      "swapActivityPagesPer2s": 21.63,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    }
+  ],
+  "checks": [
+    {
+      "name": "Model size within 300MiB limit and metadata/sha256 recorded (model kept only in isolated ignored test-results)",
+      "status": "PASS",
+      "detail": "74.09MiB model sha256=be07e048e1e599ad… binary=1260800B"
+    },
+    {
+      "name": "Real local ASR en-short-10s (18.2s audio)",
+      "status": "PASS",
+      "detail": "elapsed=5193ms RTF=0.285 peakRSS=243.5MB WER=0.0417 segments=4"
+    },
+    {
+      "name": "Real local ASR zh-short-10s (12.3s audio)",
+      "status": "PASS",
+      "detail": "elapsed=17893ms RTF=1.46 peakRSS=243.9MB CER=0.7879 segments=1"
+    },
+    {
+      "name": "Real local ASR en-continuous-30s (36.4s audio)",
+      "status": "PASS",
+      "detail": "elapsed=10898ms RTF=0.299 peakRSS=281.1MB WER=0.0833 segments=8"
+    },
+    {
+      "name": "Real local ASR zh-continuous-30s (36.8s audio)",
+      "status": "PASS",
+      "detail": "elapsed=30438ms RTF=0.827 peakRSS=285.5MB CER=0.8283 segments=3"
+    },
+    {
+      "name": "Real local ASR en-continuous-60s (63.8s audio)",
+      "status": "PASS",
+      "detail": "elapsed=19513ms RTF=0.306 peakRSS=320.2MB WER=0.0833 segments=14"
+    },
+    {
+      "name": "Real local ASR zh-continuous-60s (61.3s audio)",
+      "status": "PASS",
+      "detail": "elapsed=44888ms RTF=0.732 peakRSS=308MB CER=0.8545 segments=4"
+    },
+    {
+      "name": "Real local ASR en-silence-gap (11.4s audio)",
+      "status": "PASS",
+      "detail": "elapsed=2922ms RTF=0.256 peakRSS=242.3MB WER=0.087 segments=2"
+    },
+    {
+      "name": "Real local ASR en-multi-segment (12.2s audio)",
+      "status": "PASS",
+      "detail": "elapsed=6541ms RTF=0.535 peakRSS=242.4MB WER=0.45 segments=3"
+    },
+    {
+      "name": "Real local ASR en-continuous-180s (182.2s audio)",
+      "status": "PASS",
+      "detail": "elapsed=49303ms RTF=0.271 peakRSS=348.6MB WER=0.0833 segments=40"
+    },
+    {
+      "name": "Real local ASR zh-continuous-300s (306.6s audio)",
+      "status": "PASS",
+      "detail": "elapsed=115577ms RTF=0.377 peakRSS=361.5MB CER=0.8558 segments=19"
+    },
+    {
+      "name": "Resume mode: reusing completed real-sample measurements from same-run partial report",
+      "status": "PASS",
+      "detail": "10 samples"
+    },
+    {
+      "name": "Failure modes: pure silence, no-speech noise, corrupt audio and cancel during real local recognition handled explicitly",
+      "status": "PASS",
+      "detail": "silence=true corrupt=422 cancel=AbortError"
+    }
+  ],
+  "status": "PASS",
+  "resumedFrom": {
+    "previousStatus": "PASS",
+    "previousStartedAt": "2027-01-01T12:50:41.745Z",
+    "note": "Real sample measurements reused from the same-run partial probe (all 10 samples completed OK); failure-mode checks rerun after fixing a missing assert import in the probe script."
+  },
+  "thermalAndGuard": {
+    "finalGuard": {
+      "atMs": 1798807919265,
+      "pageSizeBytes": 16384,
+      "pageSizeSource": "getconf PAGESIZE",
+      "memAvailableMb": 3809.6,
+      "tempC": 56.2,
+      "diskFreeBytes": 145995505664,
+      "diskFreeMb": 139232,
+      "swapTotalPages": 1310718,
+      "swapUsedPages": 268030,
+      "swapUsedDeltaPages": 0,
+      "swapActivityPages": 4379280,
+      "swapActivityCumulativeDeltaPages": 0,
+      "swapActivityWindowMs": 1319,
+      "swapActivityRawDeltaPages": 0,
+      "swapActivityPagesPer2s": 0,
+      "normalizedWindowMs": 2000,
+      "violation": null,
+      "violations": []
+    },
+    "topProcesses": [
+      {
+        "pid": 1107889,
+        "comm": "MainThread",
+        "rssKb": 542576,
+        "swapKb": 894224
+      },
+      {
+        "pid": 1866356,
+        "comm": "python",
+        "rssKb": 614672,
+        "swapKb": 0
+      },
+      {
+        "pid": 785786,
+        "comm": "MainThread",
+        "rssKb": 316352,
+        "swapKb": 40144
+      },
+      {
+        "pid": 664962,
+        "comm": "claude",
+        "rssKb": 299616,
+        "swapKb": 18256
+      },
+      {
+        "pid": 1108409,
+        "comm": "python",
+        "rssKb": 288512,
+        "swapKb": 0
+      }
+    ]
+  }
+}

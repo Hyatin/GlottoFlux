@@ -69,6 +69,11 @@ const ERROR_SPECS: Readonly<Record<string, ErrorSpec>> = {
   TIMEOUT: { category: 'timeout', retryable: true, suggestion: 'increase_timeout_or_retry' },
   NETWORK_ERROR: { category: 'network', retryable: true, suggestion: 'check_network' },
   EMPTY_TRANSLATION: { category: 'provider', retryable: false, suggestion: 'check_provider_response' },
+  EMPTY_TRANSCRIPTION: { category: 'provider', retryable: false, suggestion: 'check_provider_response' },
+  INVALID_AUDIO_INPUT: { category: 'config', retryable: false, suggestion: 'check_audio_input' },
+  INVALID_ASR_RESPONSE: { category: 'provider', retryable: false, suggestion: 'check_provider_response' },
+  ASR_ONLY_LOCAL: { category: 'local_only', retryable: false, suggestion: 'use_local_service' },
+  EXTERNAL_ASR_NOT_AUTHORIZED: { category: 'authorization', retryable: false, suggestion: 'use_local_service' },
   INVALID_JSON: { category: 'provider', retryable: false, suggestion: 'check_provider_response' },
   INVALID_PROTOCOL: { category: 'provider', retryable: false, suggestion: 'check_endpoint_and_model' },
   INVALID_CONTENT_TYPE: { category: 'provider', retryable: false, suggestion: 'check_endpoint_and_model' },
@@ -566,6 +571,78 @@ function testToneWavBase64(durationMs = 300): string {
   return globalThis.btoa(binary);
 }
 
+function bytesToBase64(bytes: Uint8Array): string {
+  if (typeof Buffer !== 'undefined') return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]!);
+  return globalThis.btoa(bin);
+}
+function base64ToBytes(b64: string): Uint8Array {
+  if (typeof Buffer !== 'undefined') return new Uint8Array(Buffer.from(b64, 'base64'));
+  const bin = globalThis.atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+function sanitizeAsrSegments(raw: unknown): { ok: true; segments: readonly { startMs: number; endMs: number; text: string }[] } | { ok: false } {
+  if (raw === undefined) return { ok: true, segments: [] };
+  if (!Array.isArray(raw)) return { ok: false };
+  const out: { startMs: number; endMs: number; text: string }[] = [];
+  for (const item of raw) {
+    if (!isRecord(item)) return { ok: false };
+    let startMs: number;
+    let endMs: number;
+    // OpenAI verbose_json uses seconds; our local helper uses milliseconds.
+    if (typeof item.startMs === 'number' && typeof item.endMs === 'number') {
+      startMs = Math.round(item.startMs);
+      endMs = Math.round(item.endMs);
+    } else if (typeof item.start === 'number' && typeof item.end === 'number') {
+      startMs = Math.round(item.start * 1000);
+      endMs = Math.round(item.end * 1000);
+    } else return { ok: false };
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || startMs < 0 || endMs < startMs) return { ok: false };
+    const text = typeof item.text === 'string' ? item.text.trim() : '';
+    if (!text) continue;
+    out.push({ startMs, endMs, text });
+  }
+  out.sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs);
+  return { ok: true, segments: out };
+}
+function buildMultipartFormData(
+  fields: readonly Readonly<{ name: string; value: string }>[],
+  file: Readonly<{ field: string; filename: string; mimeType: string; bytes: Uint8Array }>,
+): { contentType: string; bodyBase64: string } {
+  const boundary = '----glottoflux-asr-' + Math.random().toString(16).slice(2) + Date.now().toString(16);
+  const chunks: Uint8Array[] = [];
+  const enc = new TextEncoder();
+  for (const f of fields) {
+    chunks.push(enc.encode(`--${boundary}\r\nContent-Disposition: form-data; name="${f.name}"\r\n\r\n${f.value}\r\n`));
+  }
+  const safeName = file.filename.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 80) || 'audio.wav';
+  chunks.push(enc.encode(`--${boundary}\r\nContent-Disposition: form-data; name="${file.field}"; filename="${safeName}"\r\nContent-Type: ${file.mimeType}\r\n\r\n`));
+  chunks.push(file.bytes);
+  chunks.push(enc.encode(`\r\n--${boundary}--\r\n`));
+  const total = chunks.reduce((n, c) => n + c.length, 0);
+  const merged = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) { merged.set(c, off); off += c.length; }
+  return { contentType: `multipart/form-data; boundary=${boundary}`, bodyBase64: bytesToBase64(merged) };
+}
+function extensionForMime(mime: string): string {
+  if (/mpeg|mp3/i.test(mime)) return 'mp3';
+  if (/flac/i.test(mime)) return 'flac';
+  if (/ogg/i.test(mime)) return 'ogg';
+  if (/mp4|m4a/i.test(mime)) return 'm4a';
+  if (/webm/i.test(mime)) return 'webm';
+  return 'wav';
+}
+function loopbackEndpoint(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'http:' && (u.hostname === '127.0.0.1' || u.hostname === 'localhost' || u.hostname === '[::1]');
+  } catch { return false; }
+}
+
 /** Deterministic local adapter for development and automated verification only. */
 export function createLocalTestAdapter(): ServiceAdapter {
   const cancel = new CancelRegistry();
@@ -1016,6 +1093,57 @@ function createChatLikeAdapter(options: ChatLikeOptions): ServiceAdapter {
       const signal = cancel.register(ctx.taskId, ctx.signal);
       try {
         if (signal.aborted) return cancelledResult();
+        if (request.capability === 'asr') {
+          if (options.endpointKind !== 'openai') return fromServiceError(makeError('UNSUPPORTED_CAPABILITY'));
+          // Phase II-4 has zero real external ASR provider permission; only isolated loopback mock endpoints are allowed.
+          if (!loopbackEndpoint(baseUrl)) return fromServiceError(makeError('EXTERNAL_ASR_NOT_AUTHORIZED'));
+          if (typeof request.audioBase64 !== 'string' || !request.audioBase64 || !request.mimeType)
+            return fromServiceError(makeError('INVALID_AUDIO_INPUT'));
+          const mime = request.mimeType;
+          const form = buildMultipartFormData(
+            [
+              { name: 'model', value: model.id },
+              { name: 'response_format', value: 'verbose_json' },
+              ...(request.language ? [{ name: 'language', value: request.language }] : []),
+            ],
+            { field: 'file', filename: `${request.audioRef.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 60) || 'chunk'}.${extensionForMime(mime)}`, mimeType: mime, bytes: base64ToBytes(request.audioBase64) },
+          );
+          const reply = await callWithRetries(
+            ctx.transport,
+            () => ({
+              url: `${baseUrl}/audio/transcriptions`,
+              method: 'POST',
+              headers: {
+                'Content-Type': form.contentType,
+                Accept: 'application/json',
+                ...(ctx.credential ? { Authorization: `Bearer ${ctx.credential}` } : {}),
+                ...(ctx.taskId ? { 'Idempotency-Key': ctx.taskId } : {}),
+              },
+              bodyBase64: form.bodyBase64,
+            }),
+            p, ctx, signal, { remote, requireCredential: options.credentialRequired },
+          );
+          if (!reply.ok) return fromServiceError(reply.error);
+          const parsedAsr = parseJsonProtocol(reply.value);
+          if (!parsedAsr.ok) return fromServiceError(parsedAsr.error);
+          if (providerErrorInBody(parsedAsr.value)) return fromServiceError(makeError('PROVIDER_ERROR'));
+          if (!isRecord(parsedAsr.value) || typeof parsedAsr.value.text !== 'string')
+            return fromServiceError(makeError('INVALID_ASR_RESPONSE'));
+          const transcript = parsedAsr.value.text.trim();
+          if (!transcript) return fromServiceError(makeError('EMPTY_TRANSCRIPTION'));
+          const segs = sanitizeAsrSegments(parsedAsr.value.segments);
+          if (!segs.ok) return fromServiceError(makeError('INVALID_ASR_RESPONSE'));
+          return {
+            ok: true,
+            value: {
+              capability: 'asr', transcript, segments: segs.segments,
+              ...(typeof parsedAsr.value.language === 'string' ? { language: parsedAsr.value.language } : {}),
+              ...(typeof parsedAsr.value.duration === 'number' && Number.isFinite(parsedAsr.value.duration) ? { durationMs: Math.round(parsedAsr.value.duration * 1000) } : {}),
+              ...(typeof parsedAsr.value.model === 'string' ? { modelName: parsedAsr.value.model } : { modelName: model.id }),
+              segmentTiming: segs.segments.length ? 'segment' : 'none',
+            },
+          };
+        }
         if (options.endpointKind === 'libretranslate') {
           if (request.capability !== 'translation')
             return fromServiceError(makeError('UNSUPPORTED_CAPABILITY'));
@@ -1118,7 +1246,7 @@ export function createOpenAiCompatibleAdapter(): ServiceAdapter {
     id: 'openai-compatible',
     providerId: 'openai-compatible',
     connection: 'byok',
-    capabilities: ['translation', 'simplification', 'summary', 'explanation', 'proofreading'],
+    capabilities: ['translation', 'asr', 'simplification', 'summary', 'explanation', 'proofreading'],
     endpointKind: 'openai',
     requiresConsent: true,
     credentialRequired: true,
@@ -1205,7 +1333,7 @@ export function createBrowserNativeAdapter(): ServiceAdapter {
     id: 'browser-native',
     providerId: 'browser-native',
     connection: 'browser_builtin',
-    capabilities: ['translation'],
+    capabilities: ['translation', 'asr'],
     validateConfig(profile) {
       const base = validateProfileWithAdapter(adapter, profile);
       if (!base.ok) return base;
@@ -1229,6 +1357,25 @@ export function createBrowserNativeAdapter(): ServiceAdapter {
           checkedAt: ctx.nowMs(),
           error,
           checks: checksForError(error),
+        });
+      }
+      if (base.value.capabilities.includes('asr') && !base.value.capabilities.includes('translation')) {
+        const local = ctx.browser?.speechRecognitionLocal === true && ctx.browser?.hasSpeechRecognition === true;
+        if (!ctx.browser?.hasSpeechRecognition) {
+          const error = makeError('UNSUPPORTED');
+          return Promise.resolve({ status: 'unsupported', checkedAt: ctx.nowMs(), error, note: 'browser-speech-recognition-unsupported', checks: { network: false, protocol: true, capability: false, execution: 'not_run' } });
+        }
+        if (ctx.localOnly && !local) {
+          const error = makeError('LOCAL_ONLY_BLOCKED');
+          return Promise.resolve({ status: 'blocked', checkedAt: ctx.nowMs(), error, note: 'browser-speech-recognition-remote-or-unknown', checks: checksForError(error) });
+        }
+        return Promise.resolve({
+          status: local ? 'degraded' : 'unavailable',
+          checkedAt: ctx.nowMs(),
+          languages: base.value.languages,
+          capabilities: base.value.capabilities,
+          note: local ? 'browser-speech-recognition-local-not-wired' : 'browser-speech-recognition-remote-not-allowed',
+          checks: { network: false, protocol: true, capability: local, execution: 'not_run' },
         });
       }
       const capability = browserTranslatorCapability(base.value, ctx);
@@ -1277,6 +1424,13 @@ export function createBrowserNativeAdapter(): ServiceAdapter {
     async execute(profile, request, ctx) {
       const base = validateProfileWithAdapter(adapter, profile);
       if (!base.ok) return fromServiceError(normalizeServiceError(base.error));
+      if (request.capability === 'asr') {
+        if (!ctx.browser?.hasSpeechRecognition) return fromServiceError(makeError('UNSUPPORTED'));
+        if (ctx.localOnly && ctx.browser.speechRecognitionLocal !== true) return localOnlyResult();
+        // No browser SpeechRecognition execution is auto-routed: remote/unknown processing is
+        // never silently used for private audio; local recognition is not wired in this build.
+        return fromServiceError(makeError('PENDING_INTEGRATION'));
+      }
       const cap = browserTranslatorCapability(base.value, ctx);
       if (ctx.localOnly && !cap.localOnlyAllowed) return localOnlyResult();
       if (cap.state !== 'available_offline')
@@ -1427,10 +1581,142 @@ export function createMyMemoryServiceAdapter(): ServiceAdapter {
   return adapter;
 }
 
+/** User-run local ASR HTTP service adapter (loopback only; no credential required). */
+export function createLocalAsrServiceAdapter(): ServiceAdapter {
+  const cancel = new CancelRegistry();
+  const adapter = callAdapter('local-asr-http', {
+    providerId: 'glottoflux-local-asr',
+    connection: 'local',
+    capabilities: ['asr'],
+    validateConfig(profile) {
+      const base = validateProfileWithAdapter(adapter, profile);
+      if (!base.ok) return base;
+      const p = base.value;
+      const url = endpointBase(p);
+      if (!url || !loopbackEndpoint(url)) return fail('INVALID_ENDPOINT_URL', 'endpointUrl', 'LOOPBACK_ONLY');
+      return { ok: true, value: undefined };
+    },
+    estimateCost(profile, input) {
+      return commonEstimateCost(profile, input);
+    },
+    checkLanguages(profile, capability, pair) {
+      const base = validateProfileWithAdapter(adapter, profile);
+      if (!base.ok) return base;
+      return commonCheckLanguages(base.value, capability, pair);
+    },
+    async testConnection(profile, ctx) {
+      const checkedAt = ctx.nowMs();
+      const base = validateProfileWithAdapter(adapter, profile);
+      if (!base.ok) {
+        const error = normalizeServiceError(base.error);
+        return { status: 'unconfigured', checkedAt, error, checks: checksForError(error) };
+      }
+      const p = base.value;
+      const runtimeError = checkRuntime(p, ctx, { remote: false, requireCredential: false });
+      if (runtimeError) return { status: errorStatus(runtimeError), checkedAt, error: runtimeError, checks: checksForError(runtimeError) };
+      const baseUrl = endpointBase(p);
+      if (!baseUrl || !loopbackEndpoint(baseUrl)) {
+        const error = makeError('INVALID_ENDPOINT_URL');
+        return { status: 'unconfigured', checkedAt, error, checks: checksForError(error) };
+      }
+      if (!ctx.transport) return { status: 'not_tested', checkedAt, note: 'transport_unavailable', checks: { network: false, protocol: false, execution: 'not_run' } };
+      const startedAt = ctx.nowMs();
+      const signal = new AbortController().signal;
+      const response = await callWithRetries(
+        ctx.transport,
+        () => ({ url: `${baseUrl}/health`, method: 'GET', headers: { Accept: 'application/json' } }),
+        p, ctx, signal, { remote: false, requireCredential: false },
+      );
+      const finishedAt = ctx.nowMs();
+      const latency = finishedAt > startedAt ? { latencyMs: finishedAt - startedAt } : {};
+      if (!response.ok) return { status: errorStatus(response.error), checkedAt: finishedAt, ...latency, error: response.error, checks: checksForError(response.error) };
+      const parsed = parseJsonProtocol(response.value);
+      if (!parsed.ok) return { status: errorStatus(parsed.error), checkedAt: finishedAt, ...latency, error: parsed.error, checks: { network: true, protocol: false, execution: 'not_run' } };
+      const body = parsed.value;
+      const caps = isRecord(body) && Array.isArray(body.capabilities) ? body.capabilities : [];
+      if (!isRecord(body) || body.ok !== true || !caps.includes('asr')) {
+        const error = makeError('INVALID_PROTOCOL');
+        return { status: 'unavailable', checkedAt: finishedAt, ...latency, error, checks: { network: true, protocol: false, execution: 'not_run' } };
+      }
+      const models = Array.isArray(body.models) ? body.models.filter((m): m is string => typeof m === 'string') : undefined;
+      const model = selectedModel(p);
+      if (models && models.length && model && !models.includes(model.id)) {
+        const error = makeError('MODEL_NOT_FOUND');
+        return { status: 'unconfigured', checkedAt: finishedAt, ...latency, error, checks: { network: true, protocol: true, model: false, execution: 'not_run' } };
+      }
+      return {
+        status: 'available', checkedAt: finishedAt, ...latency, capabilities: [...p.capabilities], languages: [...p.languages],
+        note: typeof body.engine === 'string' ? `local-asr-${body.engine}` : 'local-asr-verified',
+        checks: { network: true, protocol: true, capability: true, model: models ? Boolean(model) : true, execution: 'not_run' },
+      };
+    },
+    async execute(profile, request, ctx) {
+      const base = validateProfileWithAdapter(adapter, profile);
+      if (!base.ok) return fromServiceError(normalizeServiceError(base.error));
+      const p = base.value;
+      if (!p.capabilities.includes(request.capability)) return fromServiceError(makeError('UNSUPPORTED_CAPABILITY'));
+      if (request.capability !== 'asr') return fromServiceError(makeError('UNSUPPORTED_CAPABILITY'));
+      const runtimeError = checkRuntime(p, ctx, { remote: false, requireCredential: false });
+      if (runtimeError) return fromServiceError(runtimeError);
+      const baseUrl = endpointBase(p);
+      if (!baseUrl || !loopbackEndpoint(baseUrl)) return fromServiceError(makeError('INVALID_ENDPOINT_URL'));
+      if (!ctx.transport) return fromServiceError(makeError('NETWORK_ERROR'));
+      if (typeof request.audioBase64 !== 'string' || !request.audioBase64) return fromServiceError(makeError('INVALID_AUDIO_INPUT'));
+      const model = selectedModel(p);
+      const signal = cancel.register(ctx.taskId, ctx.signal);
+      try {
+        if (signal.aborted) return cancelledResult();
+        const payload = JSON.stringify({
+          audioRef: request.audioRef,
+          audioBase64: request.audioBase64,
+          mimeType: request.mimeType ?? 'audio/wav',
+          ...(request.language ? { language: request.language } : {}),
+          ...(request.audioDurationMs !== undefined ? { audioDurationMs: request.audioDurationMs } : {}),
+          ...(request.audioRange ? { range: request.audioRange } : {}),
+          ...(model ? { modelId: model.id } : {}),
+        });
+        const reply = await callWithRetries(
+          ctx.transport,
+          () => ({ url: `${baseUrl}/transcribe`, method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: payload }),
+          p, ctx, signal, { remote: false, requireCredential: false },
+        );
+        if (!reply.ok) return fromServiceError(reply.error);
+        const parsed = parseJsonProtocol(reply.value);
+        if (!parsed.ok) return fromServiceError(parsed.error);
+        if (providerErrorInBody(parsed.value)) return fromServiceError(makeError('PROVIDER_ERROR'));
+        if (!isRecord(parsed.value) || typeof parsed.value.transcript !== 'string') return fromServiceError(makeError('INVALID_ASR_RESPONSE'));
+        const transcript = parsed.value.transcript.trim();
+        const noSpeech = parsed.value.noSpeech === true;
+        if (!transcript && !noSpeech) return fromServiceError(makeError('EMPTY_TRANSCRIPTION'));
+        const segs = sanitizeAsrSegments(parsed.value.segments);
+        if (!segs.ok) return fromServiceError(makeError('INVALID_ASR_RESPONSE'));
+        return {
+          ok: true,
+          value: {
+            capability: 'asr', transcript, segments: segs.segments,
+            ...(typeof parsed.value.language === 'string' ? { language: parsed.value.language } : {}),
+            ...(typeof parsed.value.durationMs === 'number' && Number.isFinite(parsed.value.durationMs) ? { durationMs: parsed.value.durationMs } : {}),
+            ...(typeof parsed.value.engine === 'string' ? { engine: parsed.value.engine } : {}),
+            ...(typeof parsed.value.modelName === 'string' ? { modelName: parsed.value.modelName } : model ? { modelName: model.id } : {}),
+            ...(noSpeech ? { noSpeech: true } : {}),
+            ...(typeof parsed.value.energyRms === 'number' && Number.isFinite(parsed.value.energyRms) ? { energyRms: parsed.value.energyRms } : {}),
+            segmentTiming: segs.segments.length ? 'segment' : 'none',
+          },
+        };
+      } finally {
+        cancel.cleanup(ctx.taskId);
+      }
+    },
+    cancel: (taskId) => cancel.cancel(taskId),
+  });
+  return adapter;
+}
+
 export function createDefaultAdapterRegistry(): import('./service-center.ts').AdapterRegistryApi {
   const registry = createAdapterRegistry();
   for (const adapter of [
     createLocalTestAdapter(),
+    createLocalAsrServiceAdapter(),
     createMyMemoryServiceAdapter(),
     createBrowserNativeAdapter(),
     createOpenAiCompatibleAdapter(),

@@ -7,6 +7,7 @@ import { compile } from '@glottoflux/core';
 import { credentialClearSession, eraseServiceData } from './service-store.ts';
 import { eraseTextData } from './text-store.ts';
 import { eraseAudioData } from './audio-store.ts';
+import { eraseAsrData } from './asr-store.ts';
 
 type Head = { b: string; edition: string; v: number; cursor: number; counters: string };
 type Profile = {
@@ -119,6 +120,13 @@ export async function exit(remove: boolean) {
     } catch {
       alert(
         '账户已删除，但本机音频工作区数据库仍被其他标签占用。关闭其他标签后清除站点数据。 / Account deleted, but local audio workspace storage is still open in another tab.',
+      );
+    }
+    try {
+      await eraseAsrData(account);
+    } catch {
+      alert(
+        '账户已删除，但本机转写任务数据库仍被其他标签占用。关闭其他标签后清除站点数据。 / Account deleted, but local ASR task storage is still open in another tab.',
       );
     }
   } else {

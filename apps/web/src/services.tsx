@@ -219,6 +219,8 @@ function profileFromPreset(preset: ProviderPreset, t: T): AiServiceProfile {
       'provider.libreTranslate': 'LibreTranslate 自托管',
       'provider.officialHosted': '官方托管（预留）',
       'provider.localTest': '本地测试适配器',
+      'provider.localModel': '本地模型（OpenAI 兼容）',
+      'provider.localAsr': '本机 ASR 服务（whisper.cpp 等）',
     } as Record<string, string>)[label] ?? label,
     ({
       'provider.myMemory': 'MyMemory (restricted test)',
@@ -228,6 +230,8 @@ function profileFromPreset(preset: ProviderPreset, t: T): AiServiceProfile {
       'provider.libreTranslate': 'LibreTranslate self-hosted',
       'provider.officialHosted': 'Official hosted (reserved)',
       'provider.localTest': 'Local test adapter',
+      'provider.localModel': 'Local model (OpenAI-compatible)',
+      'provider.localAsr': 'Local ASR service (whisper.cpp etc.)',
     } as Record<string, string>)[label] ?? label,
   );
   return {
@@ -1149,6 +1153,7 @@ export function ServiceCenter({
                   'provider.libreTranslate': 'LibreTranslate 自托管',
                   'provider.officialHosted': '官方托管（预留）',
                   'provider.localTest': '本地测试适配器',
+                  'provider.localAsr': '本机 ASR 服务（whisper.cpp 等）',
                 } as Record<string, string>)[preset.labelKey] ?? preset.labelKey,
                   ({
                     'provider.myMemory': 'MyMemory (restricted test)',
@@ -1156,6 +1161,7 @@ export function ServiceCenter({
                     'provider.openaiCompatible': 'OpenAI-compatible',
                     'provider.customEndpoint': 'Custom endpoint',
                     'provider.localModel': 'Local model (OpenAI-compatible)',
+                    'provider.localAsr': 'Local ASR service (whisper.cpp etc.)',
                     'provider.deepseekCompatible': 'DeepSeek-compatible',
                     'provider.xiaomiMiMoCompatible': 'Xiaomi MiMo-compatible',
                     'provider.libreTranslate': 'LibreTranslate self-hosted',

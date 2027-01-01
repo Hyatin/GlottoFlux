@@ -1,0 +1,99 @@
+{
+  "startedAt": "2027-01-01T13:04:31.167Z",
+  "node": "v24.24.0",
+  "guard": {
+    "atMs": 1798808683549,
+    "pageSizeBytes": 16384,
+    "pageSizeSource": "getconf PAGESIZE",
+    "memAvailableMb": 870.9,
+    "tempC": 61.7,
+    "diskFreeBytes": 146025082880,
+    "diskFreeMb": 139260,
+    "swapTotalPages": 1310718,
+    "swapUsedPages": 492923,
+    "swapUsedDeltaPages": 4215,
+    "swapActivityPages": 5307203,
+    "swapActivityCumulativeDeltaPages": 23025,
+    "swapActivityWindowMs": 12367,
+    "swapActivityRawDeltaPages": 23014,
+    "swapActivityPagesPer2s": 3721.84,
+    "normalizedWindowMs": 2000,
+    "violation": "system.MemAvailable 871MB <= 1024MB; system.swapActivity 3721.8 pages/2s > 512 pages/2s (raw 23014 pages in 12367ms)",
+    "violations": [
+      "system.MemAvailable 871MB <= 1024MB",
+      "system.swapActivity 3721.8 pages/2s > 512 pages/2s (raw 23014 pages in 12367ms)"
+    ]
+  },
+  "cases": [
+    {
+      "windows": 100,
+      "createMs": 13.18,
+      "queueMs": 11.11,
+      "processed": 100,
+      "finalState": "complete",
+      "boundedQueueLimit": 4,
+      "rssBeforeMb": 100.4,
+      "rssAfterMb": 100.4,
+      "heapBeforeMb": 11.8,
+      "heapAfterMb": 13.5,
+      "cost": {
+        "known": true,
+        "amountMinor": 0,
+        "display": "free"
+      },
+      "control": {
+        "pausedState": "paused",
+        "afterPauseChunk0": "pending",
+        "cancelledState": "cancelled",
+        "cancelledChunk0": "cancelled"
+      }
+    },
+    {
+      "windows": 1000,
+      "createMs": 18.43,
+      "queueMs": 130.48,
+      "processed": 1000,
+      "finalState": "complete",
+      "boundedQueueLimit": 4,
+      "rssBeforeMb": 100.4,
+      "rssAfterMb": 105.4,
+      "heapBeforeMb": 14,
+      "heapAfterMb": 14.6,
+      "cost": {
+        "known": true,
+        "amountMinor": 0,
+        "display": "free"
+      },
+      "control": {
+        "pausedState": "paused",
+        "afterPauseChunk0": "pending",
+        "cancelledState": "cancelled",
+        "cancelledChunk0": "cancelled"
+      }
+    },
+    {
+      "windows": 10000,
+      "createMs": 118.6,
+      "queueMs": 11971.15,
+      "processed": 10000,
+      "finalState": "complete",
+      "boundedQueueLimit": 4,
+      "rssBeforeMb": 106.4,
+      "rssAfterMb": 177.9,
+      "heapBeforeMb": 17.7,
+      "heapAfterMb": 45.1,
+      "cost": {
+        "known": true,
+        "amountMinor": 0,
+        "display": "free"
+      },
+      "control": {
+        "pausedState": "paused",
+        "afterPauseChunk0": "pending",
+        "cancelledState": "cancelled",
+        "cancelledChunk0": "cancelled"
+      }
+    }
+  ],
+  "status": "PASS"
+}

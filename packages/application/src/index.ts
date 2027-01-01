@@ -63,3 +63,5 @@ export * from './executor.ts';
 export * from './text-content.ts';
 
 export * from './audio-source.ts';
+
+export * from './asr.ts';

@@ -69,3 +69,4 @@ BASELINE 为建立开发基线而选定的可逆工程决策，并非逐项所�
 
 - [031 音频资产生命周期与播放运行时](0031-audio-asset-lifecycle.md) · II-3-R 不可变资产版本/安全替换、独立媒体 key/staging、范围边界 runtime、规范进度与字幕可信度分离
 - [032 资产身份、恢复与存储完整性](0032-asset-identity-recovery-integrity.md) · II-3-R2 staging 所有权状态机、稳定媒体进度身份与 CAS、流式全量替换身份与恢复测量
+- [033 原声音频识别与转写校订](0033-original-audio-asr-transcription.md) · II-4.0–4.4 四类执行环境、有界分块任务、ASR 适配器与真实本地识别、转写校订与多对多锚点、人工/ASR 时间信任分离

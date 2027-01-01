@@ -45,6 +45,7 @@ import {
   type StoredAudioChapter,
 } from './audio-store.ts';
 import './audio-workspace.css';
+import { AudioTranscriptionPanel } from './audio-transcription.tsx';
 
 type T = (zh: string, en: string) => string;
 const AUDIO_WRITER_ID = typeof crypto !== 'undefined' && crypto.randomUUID ? 'tab-' + crypto.randomUUID() : 'tab-local';
@@ -156,6 +157,7 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
   const [rangeLabel, setRangeLabel] = useState('');
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const objectUrlRef = useRef<string | undefined>(undefined);
+  const clipEndRef = useRef<number | null>(null);
   const audioGenRef = useRef(0);
   const persistChainRef = useRef<Promise<void>>(Promise.resolve());
   const lastPersistRef = useRef(0);
@@ -601,6 +603,14 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
       const off = Math.max(0, Math.min(Math.max(0, rt.rangeEndMs - rt.rangeStartMs), mediaMs - rt.rangeStartMs));
       rt.offsetInRangeMs = off;
       setCurrentMs(rt.rangeStartMs + off);
+      // Transcript segment playback stops at the selected media range end without advancing story.
+      if (clipEndRef.current !== null && mediaMs >= clipEndRef.current - 10) {
+        clipEndRef.current = null;
+        stopAudioForSwitch();
+        playStateSet(false);
+        void persistProgressNow(true);
+        return;
+      }
       // MediaRange boundary control (half-open [start,end)): advance before whole-file ended.
       if (rt.ready && mediaMs >= rt.rangeEndMs - 5) {
         void handleRangeEnded(gen);
@@ -1050,6 +1060,28 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
     await loadRange(updated ?? playerBook, chs, assets, restored.chapterIndex, restored.rangeIndex, restored.offsetInRangeMs, false, restored.playbackRate);
   }
 
+  async function playTranscriptRange(assetId: string, startMs: number, endMs: number) {
+    if (!playerBook) return;
+    await seekToMediaMs(Math.max(0, startMs), assetId);
+    await new Promise<void>((resolve) => {
+      const started = Date.now();
+      const check = () => {
+        const a = runtimeRef.current.audio;
+        if (!a || a.readyState >= 1 || Date.now() - started > 1500) return resolve();
+        setTimeout(check, 30);
+      };
+      check();
+    });
+    const rt = runtimeRef.current;
+    clipEndRef.current = Math.max(startMs + 50, endMs);
+    try {
+      await startPlaybackInternal(audioGenRef.current);
+    } catch {
+      clipEndRef.current = null;
+    }
+    void rt;
+  }
+
   async function backToLibrary() {
     await pausePlaybackLocal();
     await refreshLists();
@@ -1293,6 +1325,17 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
             </div>
           )}
         </div>
+        <AudioTranscriptionPanel
+          t={t}
+          owner={owner}
+          bookId={playerBook.id}
+          bookTitle={playerBook.title}
+          chapters={chapters}
+          assets={assets}
+          currentChapterIndex={chapterIndex}
+          currentRangeIndex={rangeIndex}
+          onPlayRange={(assetId, startMs, endMs) => playTranscriptRange(assetId, startMs, endMs)}
+        />
         {advanced && (
           <div className="awAdvanced">
             <h3>{t('关联文本、音源替换与状态', 'Text link, source replacement & status')}</h3>

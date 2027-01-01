@@ -1,0 +1,616 @@
+{
+  "startedAt": "2027-01-01T12:56:00.429Z",
+  "browser": "156.0.8078.159",
+  "helper": "http://127.0.0.1:18765 (whisper.cpp v1.5.5 / ggml-tiny.bin)",
+  "checks": [
+    {
+      "name": "II-4.2 local ASR provider is selectable/configured via existing AI Service Center UI",
+      "status": "PASS",
+      "detail": "本机 ASR 服务（whisper.cpp 等） glottoflux-local-asr · v1 本地模型 免费 语音识别 数据留在本机/浏览器（浏览器原生可能需语言包） 语言： en, zh-Hans 尚未测试 立即试用 测试连接 禁用 复制 删除"
+    },
+    {
+      "name": "II-4.4 data flow/model/cost/scope are shown before recognition; local service needs no external consent",
+      "status": "PASS",
+      "detail": "处理位置：本机自选服务（不会外发到第三方） · 模型：whisper-tiny · 识别语言：en · 预计用量：1 个窗口 / 0:07 / 复用缓存 0 · 费用：免费"
+    },
+    {
+      "name": "II-4.2 real local whisper.cpp recognition completes via browser UI with honest inferred timing/provenance",
+      "status": "PASS",
+      "detail": "2 segments: The rain stopped before dawn, and she opened the North quietly."
+    },
+    {
+      "name": "II-4.4 clicking transcript segment plays original media range and does not advance story progress",
+      "status": "PASS",
+      "detail": "anchor=0-4480 observed=13"
+    },
+    {
+      "name": "II-4.3 transcript edit/confirm/needs-review persists with user_correction provenance",
+      "status": "PASS",
+      "detail": "editedId=b273cbd60f07:seg-1"
+    },
+    {
+      "name": "II-4.3 split shares anchor without fake timing; merge creates many-to-many union provenance",
+      "status": "PASS",
+      "detail": "split=2 merged=1"
+    },
+    {
+      "name": "II-4.3 manual timing adjustment, undo and restore-original work and keep ASR/subtitle trust separation",
+      "status": "PASS",
+      "detail": "segments=2"
+    },
+    {
+      "name": "II-4.3 re-recognition affects only selected range and never overwrites confirmed/manual edits",
+      "status": "PASS",
+      "detail": "scopeEnd=7634 segments=3"
+    },
+    {
+      "name": "II-4.4 transcript/task persist across refresh and full Chromium restart (same profile)",
+      "status": "PASS",
+      "detail": "segments=3"
+    },
+    {
+      "name": "II-4.4 desktop/mobile transcript workspace screenshots without horizontal overflow",
+      "status": "PASS",
+      "detail": "desktop-transcript.jpg / mobile-transcript.jpg"
+    },
+    {
+      "name": "II-4.1/4.4 Chinese real local recognition after browser reload interruption recovers and completes",
+      "status": "PASS",
+      "detail": "segments=1 text=你再離民千天 她千千的大開門 見到分安天 原住船來裝飲品 她煙著喝煙滿滿走著 響著座天發生的故事 這座一個妖女煙著 唱煙"
+    },
+    {
+      "name": "II-4.1 pause/continue task control pauses real processing and resumes without duplicating completed windows",
+      "status": "PASS",
+      "detail": "chunks=1 done=1"
+    },
+    {
+      "name": "II-4.1 cancel stops an active real local recognition task and marks unfinished windows cancelled",
+      "status": "PASS",
+      "detail": "chunks=cancelled,cancelled"
+    },
+    {
+      "name": "II-4.4 offline: existing transcript edits remain local; cache-miss task fails explicitly without external fallback",
+      "status": "PASS",
+      "detail": "state=waiting_external error=NETWORK_ERROR"
+    },
+    {
+      "name": "Privacy: private audio filename/title/transcript markers stay local (no account API/sync/outbox/localStorage/log leak)",
+      "status": "PASS",
+      "detail": "marker checked"
+    },
+    {
+      "name": "User isolation: guest ASR state stays in guest partition and is hidden/unchanged across account login/logout",
+      "status": "PASS",
+      "detail": "accountId=047f3e47… guestTranscripts=2"
+    },
+    {
+      "name": "Privacy: server SQLite contains no private audio filename/title/transcript markers",
+      "status": "PASS",
+      "detail": "bytes=69632"
+    }
+  ],
+  "network": [
+    {
+      "url": "http://127.0.0.1:4320/?book=F-B",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/theme.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/index-DXCl2NLA.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/player-Cx08I8Lw.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/client-Cg5G6Asl.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/player-CHr3r-C7.css",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/flux.svg",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/F-B/book.json",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4320/78330a2e-1796-48db-ad98-9e86c47dddbe",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4320/e8199613-17a8-4014-a045-a24b3e7d4098",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:18765/transcribe",
+      "method": "POST",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4320/e8199613-17a8-4014-a045-a24b3e7d4098",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/?book=F-B",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/theme.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/index-DXCl2NLA.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/player-Cx08I8Lw.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/client-Cg5G6Asl.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/player-CHr3r-C7.css",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/flux.svg",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/F-B/book.json",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4320/eac12ecd-8979-4610-902a-ce3772f15241",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4320/eac12ecd-8979-4610-902a-ce3772f15241",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/?book=F-B",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/theme.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/index-DXCl2NLA.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/player-Cx08I8Lw.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/client-Cg5G6Asl.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/player-CHr3r-C7.css",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/flux.svg",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/F-B/book.json",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4320/521697b8-d3b3-49d7-ae06-b53a18cac82c",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4320/521697b8-d3b3-49d7-ae06-b53a18cac82c",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4320/87ad8d1a-490d-45f2-8dbf-c4ee391c8d6c",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4320/cb6f95f9-5758-42fd-8f58-a76b70e98a1a",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:18765/transcribe",
+      "method": "POST",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/?book=F-B",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/theme.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/index-DXCl2NLA.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/player-Cx08I8Lw.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/client-Cg5G6Asl.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/player-CHr3r-C7.css",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/flux.svg",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/F-B/book.json",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4320/ab63db7c-3efe-4d4c-8525-ecdbee650439",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:18765/transcribe",
+      "method": "POST",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4320/3ab992c2-5b29-4bb7-81e7-84c1fccef072",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "blob:http://127.0.0.1:4320/3ab992c2-5b29-4bb7-81e7-84c1fccef072",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:18765/transcribe",
+      "method": "POST",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:18765/transcribe",
+      "method": "POST",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:18765/transcribe",
+      "method": "POST",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:18765/transcribe",
+      "method": "POST",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:18765/transcribe",
+      "method": "POST",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/?book=F-B",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/theme.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/index-DXCl2NLA.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/player-Cx08I8Lw.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/client-Cg5G6Asl.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/player-CHr3r-C7.css",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/flux.svg",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/F-B/book.json",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/api/register",
+      "method": "POST",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/?book=F-B",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/theme.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/index-DXCl2NLA.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/player-Cx08I8Lw.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/client-Cg5G6Asl.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/player-CHr3r-C7.css",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/?book=F-B",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/theme.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/index-DXCl2NLA.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/player-Cx08I8Lw.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/client-Cg5G6Asl.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/player-CHr3r-C7.css",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/flux.svg",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/api/profile",
+      "method": "POST",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/F-B/book.json",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/?book=F-B",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/theme.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/index-DXCl2NLA.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/player-Cx08I8Lw.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/client-Cg5G6Asl.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/player-CHr3r-C7.css",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/flux.svg",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/api/profile",
+      "method": "POST",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/F-B/book.json",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/api/profile",
+      "method": "POST",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/api/profile",
+      "method": "POST",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/api/logout",
+      "method": "POST",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/?book=F-B",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/theme.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/index-DXCl2NLA.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/player-Cx08I8Lw.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/client-Cg5G6Asl.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/player-CHr3r-C7.css",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/?book=F-B",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/theme.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/index-DXCl2NLA.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/player-Cx08I8Lw.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/client-Cg5G6Asl.js",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/assets/player-CHr3r-C7.css",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/flux.svg",
+      "method": "GET",
+      "hasPrivateMarker": false
+    },
+    {
+      "url": "http://127.0.0.1:4320/F-B/book.json",
+      "method": "GET",
+      "hasPrivateMarker": false
+    }
+  ],
+  "privacy": {},
+  "measurements": {
+    "english": {
+      "segments": 2,
+      "text": "The rain stopped before dawn, and she opened the North quietly. Outside the street was calm and empty."
+    },
+    "chinese": {
+      "segments": 1,
+      "text": "你再離民千天 她千千的大開門 見到分安天 原住船來裝飲品 她煙著喝煙滿滿走著 響著座天發生的故事 這座一個妖女煙著 唱煙天分快 喝裝完回覆的原裝裝飲品 完完完"
+    }
+  },
+  "status": "PASS"
+}
