@@ -1,0 +1,45 @@
+probe at 2027-01-01T21:38:09Z
+bin whisper-cli: NOT_FOUND
+bin whisper-server: NOT_FOUND
+bin llama-cli: NOT_FOUND
+bin llama-server: NOT_FOUND
+bin ollama: NOT_FOUND
+bin libretranslate: NOT_FOUND
+bin argos-translate: NOT_FOUND
+model files (bounded search, no downloads):
+/home/hyatin/GlottoFlux/scripts/translation-accept.mjs
+/home/hyatin/GlottoFlux/scripts/translation-perf.mjs
+/home/hyatin/GlottoFlux/scripts/translation-mock-server.mjs
+/home/hyatin/GlottoFlux/scripts/translation-sources-accept.mjs
+/home/hyatin/GlottoFlux/tests/translation.test.ts
+/home/hyatin/GlottoFlux/tests/translation-protocol.test.ts
+/home/hyatin/GlottoFlux/node_modules/espree/lib/token-translator.js
+/home/hyatin/GlottoFlux/docs/evidence/if2c/04-lab-translation-empty.jpg
+/home/hyatin/GlottoFlux/docs/evidence/if2c/05-lab-translation-result.jpg
+/home/hyatin/GlottoFlux/docs/evidence/phase-ii-5/real-local-translation-probe.txt
+/home/hyatin/GlottoFlux/docs/evidence/phase-ii-5/translation-regression
+/home/hyatin/GlottoFlux/docs/evidence/phase-ii-5/translation-perf.json
+/home/hyatin/GlottoFlux/docs/evidence/phase-ii-5/translation-sources
+/home/hyatin/GlottoFlux/packages/application/src/translation.ts
+/home/hyatin/GlottoFlux/packages/contracts/src/translation.ts
+/home/hyatin/GlottoFlux/apps/web/src/translation-workspace.tsx
+/home/hyatin/GlottoFlux/apps/web/src/translation-workspace.css
+/home/hyatin/GlottoFlux/apps/web/src/translation-runner.ts
+/home/hyatin/GlottoFlux/apps/web/src/translation-store.ts
+/home/hyatin/.local/share/code-server/extensions/ms-ceintl.vscode-language-pack-zh-hans-1.121.0-universal/translations
+/home/hyatin/GlottoFlux/node_modules/eslint/lib/shared/translate-cli-options.js
+/home/hyatin/GlottoFlux/docs/evidence/phase-ii-v/services-regression/04-lab-translation-empty.jpg
+/home/hyatin/GlottoFlux/docs/evidence/phase-ii-v/services-regression/05-lab-translation-result.jpg
+/home/hyatin/GlottoFlux/docs/evidence/phase-ii-5/translation-regression/01-translation-workspace-setup.jpg
+/home/hyatin/GlottoFlux/docs/evidence/phase-ii-5/translation-regression/02-translation-bilingual.jpg
+/home/hyatin/GlottoFlux/docs/evidence/phase-ii-5/translation-regression/translation-backup.json
+/home/hyatin/GlottoFlux/docs/evidence/phase-ii-5/translation-regression/09-translation-mobile.jpg
+/home/hyatin/GlottoFlux/docs/evidence/phase-ii-5/translation-sources/03-asr-transcript-translation.jpg
+/home/hyatin/GlottoFlux/docs/evidence/phase-ii-5/translation-sources/04-asr-translation-mobile.jpg
+/home/hyatin/GlottoFlux/apps/web/dist/assets/translation-workspace-4jwfp-26.css
+python packages:
+argostranslate False
+transformers False
+ctranslate2 False
+sentencepiece False
+torch False

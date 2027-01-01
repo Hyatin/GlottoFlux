@@ -1,0 +1,10 @@
+雨在黎明前停了。
+[MOCK zh-Hans->en] 雨在黎明前停了。
+她打开了门。
+Manual protected translation.
+门外很安静。
+Same target sentence.
+阳光照进房间。
+Same target sentence.
+她准备出发。
+Same target sentence.

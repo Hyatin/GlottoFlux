@@ -1,0 +1,131 @@
+npm notice run glottoflux@0.0.0 npx
+npm notice run 'vitest' run tests/review-fixes-11.test.ts --maxWorkers=1
+
+ RUN  v4.1.12 /home/hyatin/GlottoFlux
+
+ ❯ tests/review-fixes-11.test.ts (6 tests | 6 failed) 27ms
+     × R4-01 missing_only keeps same physical range in a second logical chapter/occurrence 11ms
+     × R4-01 same chapter repeated references cover only matching rangeOccurrence and preserve repeated chunks 1ms
+     × R4-01 legacy covered range without logical occurrence is conservative when physical media is referenced more than once 1ms
+     × R4-01 missing content reopens for different language/model/assetVersion and can reuse inference without duplicate cost 1ms
+     × R4-02 local re-recognition document order remains stable after persistence round-trip sorting 8ms
+     × R4-03 protected confirmed segment stays in place and conflicting candidate is not duplicated; undo restores original positions 3ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/review-fixes-11.test.ts > Phase II-4-R2 baseline regressions (R4-01/R4-02/R4-03) > R4-01 missing_only keeps same physical range in a second logical chapter/occurrence
+AssertionError: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/review-fixes-11.test.ts:21:20
+     19|     const covered = [{ assetId: 'z', assetVersion: 'v1', startMs: 0, e…
+     20|     const res = app.planAsrChunks({ chapters, selection: { kind: 'miss…
+     21|     expect(res.ok).toBe(true);
+       |                    ^
+     22|     if (!res.ok) return;
+     23|     expect(res.value).toHaveLength(1);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  tests/review-fixes-11.test.ts > Phase II-4-R2 baseline regressions (R4-01/R4-02/R4-03) > R4-01 same chapter repeated references cover only matching rangeOccurrence and preserve repeated chunks
+AssertionError: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/review-fixes-11.test.ts:36:20
+     34|     const covered = [{ assetId: 'z', assetVersion: 'v1', startMs: 0, e…
+     35|     const res = app.planAsrChunks({ chapters, selection: { kind: 'miss…
+     36|     expect(res.ok).toBe(true);
+       |                    ^
+     37|     if (!res.ok) return;
+     38|     expect(res.value).toHaveLength(1);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  tests/review-fixes-11.test.ts > Phase II-4-R2 baseline regressions (R4-01/R4-02/R4-03) > R4-01 legacy covered range without logical occurrence is conservative when physical media is referenced more than once
+AssertionError: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/review-fixes-11.test.ts:49:20
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  tests/review-fixes-11.test.ts > Phase II-4-R2 baseline regressions (R4-01/R4-02/R4-03) > R4-01 missing content reopens for different language/model/assetVersion and can reuse inference without duplicate cost
+AssertionError: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/review-fixes-11.test.ts:62:19
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  tests/review-fixes-11.test.ts > Phase II-4-R2 baseline regressions (R4-01/R4-02/R4-03) > R4-02 local re-recognition document order remains stable after persistence round-trip sorting
+AssertionError: expected [ 'A', 'C\'', 'B', 'D\'' ] to deeply equal [ 'A', 'B', 'C\'', 'D\'' ]
+
+- Expected
++ Received
+
+  [
+    "A",
+-   "B",
+    "C'",
++   "B",
+    "D'",
+  ]
+
+ ❯ tests/review-fixes-11.test.ts:107:41
+    105|       : app.compareAsrLogicalOrder) as (a: unknown, b: unknown) => num…
+    106|     const reloaded = [...applied.value.segments].sort((a, b) => compar…
+    107|     expect(reloaded.map((s) => s.text)).toEqual(['A', 'B', "C'", "D'"]…
+       |                                         ^
+    108|   });
+    109|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  tests/review-fixes-11.test.ts > Phase II-4-R2 baseline regressions (R4-01/R4-02/R4-03) > R4-03 protected confirmed segment stays in place and conflicting candidate is not duplicated; undo restores original positions
+AssertionError: expected [ 'A\'', 'B\'', 'C\'', 'D\'', 'B' ] to deeply equal [ 'A\'', 'B', 'C\'', 'D\'' ]
+
+- Expected
++ Received
+
+  [
+    "A'",
+-   "B",
++   "B'",
+    "C'",
+    "D'",
++   "B",
+  ]
+
+ ❯ tests/review-fixes-11.test.ts:128:55
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  6 failed (6)
+   Start at  21:35:56
+   Duration  943ms (transform 595ms, setup 0ms, import 715ms, tests 27ms, environment 0ms)
+

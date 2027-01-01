@@ -1,0 +1,469 @@
+{
+  "startedAt": "2027-01-01T21:38:16.649Z",
+  "browser": "156.0.8078.159",
+  "baseline": {
+    "source": "recorded before Phase II-5 lazy-loading work (player chunk reported as ~677.60 kB raw / ~209.92 kB gzip)",
+    "playerChunkRawKb": 677.6,
+    "playerChunkGzipKb": 209.92
+  },
+  "chunks": [
+    {
+      "file": "player-B8zZ8XrR.js",
+      "type": "js",
+      "rawKb": 482.42,
+      "gzipKb": 141.6
+    },
+    {
+      "file": "client-_nb84ZsL.js",
+      "type": "js",
+      "rawKb": 184.13,
+      "gzipKb": 57.19
+    },
+    {
+      "file": "audio-workspace-BFBZNWBh.js",
+      "type": "js",
+      "rawKb": 89,
+      "gzipKb": 29.9
+    },
+    {
+      "file": "services-Dj2uE3ih.js",
+      "type": "js",
+      "rawKb": 75.36,
+      "gzipKb": 24.21
+    },
+    {
+      "file": "translation-workspace-BkElP1W3.js",
+      "type": "js",
+      "rawKb": 68.66,
+      "gzipKb": 20.51
+    },
+    {
+      "file": "player-BbNAkTPB.css",
+      "type": "css",
+      "rawKb": 48.58
+    },
+    {
+      "file": "text-workspace--vTm3_R-.js",
+      "type": "js",
+      "rawKb": 43.08,
+      "gzipKb": 14.97
+    },
+    {
+      "file": "text-worker-DFW8F0Pu.js",
+      "type": "js",
+      "rawKb": 34.08,
+      "gzipKb": 13.08
+    },
+    {
+      "file": "listening-DHhdVM05.js",
+      "type": "js",
+      "rawKb": 22.42,
+      "gzipKb": 8.32
+    },
+    {
+      "file": "account-DjmW-6gU.js",
+      "type": "js",
+      "rawKb": 12.02,
+      "gzipKb": 5.34
+    },
+    {
+      "file": "services-hTLwyLgc.css",
+      "type": "css",
+      "rawKb": 11.77
+    },
+    {
+      "file": "asr-audio-l3ciJrfv.js",
+      "type": "js",
+      "rawKb": 11.38,
+      "gzipKb": 4.24
+    },
+    {
+      "file": "audio-workspace-DJG2fDJ2.css",
+      "type": "css",
+      "rawKb": 7.86
+    },
+    {
+      "file": "text-workspace-B_0M5yQA.css",
+      "type": "css",
+      "rawKb": 7.04
+    },
+    {
+      "file": "translation-workspace-4jwfp-26.css",
+      "type": "css",
+      "rawKb": 5.63
+    },
+    {
+      "file": "index-D_Bh-UKI.js",
+      "type": "js",
+      "rawKb": 2.74,
+      "gzipKb": 1.33
+    },
+    {
+      "file": "probe-CxKkd4zv.js",
+      "type": "js",
+      "rawKb": 2.62,
+      "gzipKb": 1.29
+    },
+    {
+      "file": "listening-VEoemGkF.css",
+      "type": "css",
+      "rawKb": 1.1
+    },
+    {
+      "file": "probe-C0TM6Umx.css",
+      "type": "css",
+      "rawKb": 0.67
+    },
+    {
+      "file": "service-transport-BACmvFzw.js",
+      "type": "js",
+      "rawKb": 0.45,
+      "gzipKb": 0.3
+    }
+  ],
+  "phases": {
+    "initial-player": {
+      "firstPlayerMs": 622.48,
+      "session": {
+        "status": "playing",
+        "storyCursor": 0,
+        "revision": 1,
+        "writerFence": 1
+      },
+      "counters": {
+        "audit": {
+          "mounts": 1,
+          "controllers": 1,
+          "subscriptions": 1
+        },
+        "counters": {
+          "audioContextsCreated": 1,
+          "intervalsCreated": 2,
+          "intervalsActive": 2,
+          "timeoutsCreated": 4,
+          "timeoutsActive": 2,
+          "listenersAdded": 362,
+          "listenersRemoved": 6,
+          "listenersActive": 356
+        },
+        "audioElements": 0
+      },
+      "requests": 13,
+      "assets": [
+        "/assets/index-D_Bh-UKI.js",
+        "/assets/player-BbNAkTPB.css",
+        "/assets/player-B8zZ8XrR.js",
+        "/assets/client-_nb84ZsL.js",
+        "/assets/account-DjmW-6gU.js",
+        "/assets/listening-VEoemGkF.css",
+        "/assets/listening-DHhdVM05.js"
+      ],
+      "encodedBytes": 808688,
+      "jsEncodedBytes": 220403,
+      "cssEncodedBytes": 13131
+    },
+    "first-asr": {
+      "firstAsrMs": 257.15,
+      "session": {
+        "status": "playing",
+        "storyCursor": 0,
+        "revision": 2,
+        "writerFence": 1
+      },
+      "counters": {
+        "audit": {
+          "mounts": 1,
+          "controllers": 1,
+          "subscriptions": 1
+        },
+        "counters": {
+          "audioContextsCreated": 1,
+          "intervalsCreated": 4,
+          "intervalsActive": 4,
+          "timeoutsCreated": 5,
+          "timeoutsActive": 1,
+          "listenersAdded": 367,
+          "listenersRemoved": 8,
+          "listenersActive": 359
+        },
+        "audioElements": 0
+      },
+      "requests": 3,
+      "assets": [
+        "/assets/audio-workspace-DJG2fDJ2.css",
+        "/assets/service-transport-BACmvFzw.js",
+        "/assets/audio-workspace-BFBZNWBh.js"
+      ],
+      "encodedBytes": 33756,
+      "jsEncodedBytes": 31369,
+      "cssEncodedBytes": 2387
+    },
+    "first-texts": {
+      "firstTextsMs": 369.46,
+      "counters": {
+        "audit": {
+          "mounts": 1,
+          "controllers": 1,
+          "subscriptions": 1
+        },
+        "counters": {
+          "audioContextsCreated": 1,
+          "intervalsCreated": 4,
+          "intervalsActive": 2,
+          "timeoutsCreated": 7,
+          "timeoutsActive": 1,
+          "listenersAdded": 371,
+          "listenersRemoved": 13,
+          "listenersActive": 358
+        },
+        "audioElements": 0
+      },
+      "requests": 2,
+      "assets": [
+        "/assets/text-workspace-B_0M5yQA.css",
+        "/assets/text-workspace--vTm3_R-.js"
+      ],
+      "encodedBytes": 17737,
+      "jsEncodedBytes": 15553,
+      "cssEncodedBytes": 2184
+    },
+    "first-translation": {
+      "firstTranslationMs": 407.07,
+      "session": {
+        "status": "playing",
+        "storyCursor": 0,
+        "revision": 2,
+        "writerFence": 1
+      },
+      "counters": {
+        "audit": {
+          "mounts": 1,
+          "controllers": 1,
+          "subscriptions": 1
+        },
+        "counters": {
+          "audioContextsCreated": 1,
+          "intervalsCreated": 4,
+          "intervalsActive": 2,
+          "timeoutsCreated": 9,
+          "timeoutsActive": 1,
+          "listenersAdded": 439,
+          "listenersRemoved": 15,
+          "listenersActive": 424
+        },
+        "audioElements": 0
+      },
+      "requests": 2,
+      "assets": [
+        "/assets/translation-workspace-4jwfp-26.css",
+        "/assets/translation-workspace-BkElP1W3.js"
+      ],
+      "encodedBytes": 23066,
+      "jsEncodedBytes": 21227,
+      "cssEncodedBytes": 1839
+    },
+    "nav-round-1": {
+      "requests": 2,
+      "assets": [
+        "/assets/services-hTLwyLgc.css",
+        "/assets/services-Dj2uE3ih.js"
+      ],
+      "encodedBytes": 28101,
+      "jsEncodedBytes": 25011,
+      "cssEncodedBytes": 3090,
+      "counters": {
+        "audit": {
+          "mounts": 1,
+          "controllers": 1,
+          "subscriptions": 1
+        },
+        "counters": {
+          "audioContextsCreated": 1,
+          "intervalsCreated": 6,
+          "intervalsActive": 2,
+          "timeoutsCreated": 11,
+          "timeoutsActive": 0,
+          "listenersAdded": 458,
+          "listenersRemoved": 20,
+          "listenersActive": 438
+        },
+        "audioElements": 0
+      },
+      "session": {
+        "status": "playing",
+        "storyCursor": 1,
+        "revision": 10,
+        "writerFence": 1
+      }
+    },
+    "nav-round-2": {
+      "requests": 0,
+      "assets": [],
+      "encodedBytes": 0,
+      "jsEncodedBytes": 0,
+      "cssEncodedBytes": 0,
+      "counters": {
+        "audit": {
+          "mounts": 1,
+          "controllers": 1,
+          "subscriptions": 1
+        },
+        "counters": {
+          "audioContextsCreated": 1,
+          "intervalsCreated": 8,
+          "intervalsActive": 2,
+          "timeoutsCreated": 11,
+          "timeoutsActive": 0,
+          "listenersAdded": 475,
+          "listenersRemoved": 23,
+          "listenersActive": 452
+        },
+        "audioElements": 0
+      },
+      "session": {
+        "status": "playing",
+        "storyCursor": 1,
+        "revision": 10,
+        "writerFence": 1
+      }
+    }
+  },
+  "audioHosts": {
+    "audioContextsCreated": 1,
+    "audioElementsInDom": 0,
+    "controllersCreated": 1,
+    "playerMounts": 1,
+    "playerUnmounts": 0,
+    "subscriptions": 1,
+    "unsubscribed": 0,
+    "intervalsActive": 2,
+    "timeoutsActive": 0,
+    "listenersActive": 452,
+    "sessionAfterNavigation": {
+      "status": "playing",
+      "storyCursor": 1,
+      "revision": 10,
+      "writerFence": 1
+    }
+  },
+  "counters": {
+    "audit": {
+      "mounts": 1,
+      "controllers": 1,
+      "subscriptions": 1
+    },
+    "counters": {
+      "audioContextsCreated": 1,
+      "intervalsCreated": 8,
+      "intervalsActive": 2,
+      "timeoutsCreated": 11,
+      "timeoutsActive": 0,
+      "listenersAdded": 475,
+      "listenersRemoved": 23,
+      "listenersActive": 452
+    },
+    "audioElements": 0
+  },
+  "initialJs": {
+    "files": [
+      "player-B8zZ8XrR.js",
+      "client-_nb84ZsL.js",
+      "index-D_Bh-UKI.js"
+    ],
+    "rawKb": 669.29,
+    "gzipKb": 200.12,
+    "playerChunkRawKb": 482.42,
+    "playerChunkGzipKb": 141.6,
+    "playerChunkRawDeltaPct": -28.8,
+    "playerChunkGzipDeltaPct": -32.5,
+    "lazyChunks": [
+      {
+        "file": "audio-workspace-BFBZNWBh.js",
+        "rawKb": 89,
+        "gzipKb": 29.9
+      },
+      {
+        "file": "services-Dj2uE3ih.js",
+        "rawKb": 75.36,
+        "gzipKb": 24.21
+      },
+      {
+        "file": "translation-workspace-BkElP1W3.js",
+        "rawKb": 68.66,
+        "gzipKb": 20.51
+      },
+      {
+        "file": "text-workspace--vTm3_R-.js",
+        "rawKb": 43.08,
+        "gzipKb": 14.97
+      },
+      {
+        "file": "listening-DHhdVM05.js",
+        "rawKb": 22.42,
+        "gzipKb": 8.32
+      },
+      {
+        "file": "account-DjmW-6gU.js",
+        "rawKb": 12.02,
+        "gzipKb": 5.34
+      },
+      {
+        "file": "asr-audio-l3ciJrfv.js",
+        "rawKb": 11.38,
+        "gzipKb": 4.24
+      }
+    ]
+  },
+  "checks": [
+    {
+      "name": "chunk inventory",
+      "status": "PASS",
+      "detail": "player=482.42kB/gzip 141.6kB, initial JS=669.29kB/gzip 200.12kB"
+    },
+    {
+      "name": "initial player loaded",
+      "status": "PASS",
+      "detail": "firstPlayerMs=622.48ms transfer=808688B session=playing controllers=1"
+    },
+    {
+      "name": "first ASR workspace lazy load",
+      "status": "PASS",
+      "detail": "257.15ms assets=/assets/audio-workspace-DJG2fDJ2.css,/assets/service-transport-BACmvFzw.js,/assets/audio-workspace-BFBZNWBh.js controllers=1 audioContexts=1"
+    },
+    {
+      "name": "first text workspace lazy load",
+      "status": "PASS",
+      "detail": "369.46ms assets=/assets/text-workspace-B_0M5yQA.css,/assets/text-workspace--vTm3_R-.js"
+    },
+    {
+      "name": "first translation workspace lazy load",
+      "status": "PASS",
+      "detail": "407.07ms assets=/assets/translation-workspace-4jwfp-26.css,/assets/translation-workspace-BkElP1W3.js controllers=1 mounts=1"
+    },
+    {
+      "name": "navigation round 1",
+      "status": "PASS",
+      "detail": "requests=2 bytes=28101 controllers=1 mounts=1 audioContexts=1"
+    },
+    {
+      "name": "navigation round 2",
+      "status": "PASS",
+      "detail": "requests=0 bytes=0 controllers=1 mounts=1 audioContexts=1"
+    },
+    {
+      "name": "single audio host + no playback controller rebuild after lazy workspace loads/navigation",
+      "status": "PASS",
+      "detail": "{\"audioContextsCreated\":1,\"audioElementsInDom\":0,\"controllersCreated\":1,\"playerMounts\":1,\"playerUnmounts\":0,\"subscriptions\":1,\"unsubscribed\":0,\"intervalsActive\":2,\"timeoutsActive\":0,\"listenersActive\":452,\"sessionAfterNavigation\":{\"status\":\"playing\",\"storyCursor\":1,\"revision\":10,\"writerFence\":1}}"
+    }
+  ],
+  "status": "PASS",
+  "playerChunk": {
+    "file": "player-B8zZ8XrR.js",
+    "type": "js",
+    "rawKb": 482.42,
+    "gzipKb": 141.6
+  },
+  "entryFilesFromHtml": [
+    "index-D_Bh-UKI.js"
+  ]
+}

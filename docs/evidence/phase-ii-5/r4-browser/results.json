@@ -1,0 +1,111 @@
+{
+  "startedAt": "2027-01-01T21:37:00.891Z",
+  "browser": "156.0.8078.159",
+  "mockCalls": [
+    {
+      "callIndex": 1,
+      "span": 3000,
+      "startMs": 0,
+      "endMs": 3000
+    },
+    {
+      "callIndex": 2,
+      "span": 3000,
+      "startMs": 0,
+      "endMs": 3000
+    },
+    {
+      "callIndex": 3,
+      "span": 9000,
+      "startMs": 0,
+      "endMs": 9000
+    },
+    {
+      "callIndex": 4,
+      "span": 9000,
+      "startMs": 0,
+      "endMs": 9000
+    },
+    {
+      "callIndex": 5,
+      "span": 9000,
+      "startMs": 0,
+      "endMs": 9000
+    }
+  ],
+  "checks": [
+    {
+      "name": "R4-01 real Chromium: missing_only schedules second logical reference of same physical range with distinct segment/occurrence, reusing inference without duplicate provider call",
+      "status": "PASS",
+      "detail": "segments=2 chapters=0,1 occurrences=0,1 calls=1->1 attempts=0"
+    },
+    {
+      "name": "R4-02 real Chromium: local re-recognition of repeated physical range preserves long-term document order before/after reload",
+      "status": "PASS",
+      "detail": "order=第一逻辑引用原文|本地重识别新文本-2"
+    },
+    {
+      "name": "R4-03 real Chromium: non-contiguous confirmed segments protected, candidate contains protected skipped, middle applied in place, undo restores exact order",
+      "status": "PASS",
+      "detail": "after=保护段一|新候选二-4|保护段三 undo=保护段一|待替换段二|保护段三"
+    },
+    {
+      "name": "R4-03 all-protected candidate blocked without duplicate text or overwrite",
+      "status": "PASS",
+      "detail": "error=候选片段与受保护片段冲突，未自动加入正文"
+    }
+  ],
+  "measurements": {
+    "r401": {
+      "assetId": "aud-818ffcc4-af0a-4c2d-885e-e1a7ae0ec6fe",
+      "segments": [
+        {
+          "id": "transcript-audiobook-212550ce-04dc-459a-94f0-499b85726d62:chunk:asr-1-chunk-e268faaf-c0-o0-k0:seg-1",
+          "text": "第一逻辑引用原文",
+          "chapterOrder": 0,
+          "rangeOccurrence": 0,
+          "chapterId": "ach-1"
+        },
+        {
+          "id": "transcript-audiobook-212550ce-04dc-459a-94f0-499b85726d62:chunk:asr-1-chunk-e268faaf-c1-o1-k0:seg-1",
+          "text": "第一逻辑引用原文",
+          "chapterOrder": 1,
+          "rangeOccurrence": 1,
+          "chapterId": "ach-1-dup"
+        }
+      ],
+      "calls": 1,
+      "missingChunkAttempts": 0
+    },
+    "r402": {
+      "order": [
+        {
+          "text": "第一逻辑引用原文",
+          "chapterOrder": 0,
+          "rangeOccurrence": 0
+        },
+        {
+          "text": "本地重识别新文本-2",
+          "chapterOrder": 1,
+          "rangeOccurrence": 1
+        }
+      ],
+      "reloadOrderStable": true
+    },
+    "r403": {
+      "candidateInfo": "重新识别候选（尚未替换）\n\n候选段：3 · 将保留的已确认/人工片段：2 · 可替换未确认片段：1 · 部分重叠需扩大范围：0 · 候选超出范围：0 · 与保护片段冲突将跳过：2 · 与保护片段冲突需复核阻塞：0\n\n0:00–0:03 新候选一-4\n0:03–0:06 新候选二-4\n0:06–0:09 新候选三-4\n替换范围内未确认片段（保留已确认/人工）\n保留原有转写",
+      "afterApply": [
+        "保护段一",
+        "新候选二-4",
+        "保护段三"
+      ],
+      "afterUndo": [
+        "保护段一",
+        "待替换段二",
+        "保护段三"
+      ],
+      "appliedError": ""
+    }
+  },
+  "status": "PASS"
+}
