@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T01:59:17.942Z",
+  "generatedAt": "2027-01-01T02:09:55.608Z",
   "overall": "PASS",
   "files": [
     {
@@ -16,7 +16,8 @@
         "accountAfter",
         "guestAfter",
         "serverLoginAfterDeleteStatus",
-        "deletionMode"
+        "deletionMode",
+        "privateVaultAfterDelete"
       ]
     },
     {
@@ -222,7 +223,8 @@
         "accountAfter",
         "guestAfter",
         "serverLoginAfterDeleteStatus",
-        "deletionMode"
+        "deletionMode",
+        "privateVaultAfterDelete"
       ],
       "checksList": [
         {
@@ -233,12 +235,12 @@
         {
           "name": "V08 account partition isolated from guest; account audio/text stored in own OPFS dir and IDB",
           "status": "PASS",
-          "detail": "{\"accountId\":\"a44a6e4d-1889-4929-b823-b338886f11f5\",\"accountBooks\":[\"Account Audio\"],\"accountText\":[\"Account Text\"],\"owners\":[\"a44a6e4d-1889-4929-b823-b338886f11f5\",\"guest\"],\"accountFiles\":1}"
+          "detail": "{\"accountId\":\"8eb07c74-9a32-46bd-810c-24371ed55c28\",\"accountBooks\":[\"Account Audio\"],\"accountText\":[\"Account Text\"],\"owners\":[\"8eb07c74-9a32-46bd-810c-24371ed55c28\",\"guest\"],\"accountFiles\":1}"
         },
         {
           "name": "V08 account deletion removes real OPFS directory/media, account audio/text DBs",
           "status": "PASS",
-          "detail": "{\"owners\":[\"guest\"],\"remainingDbs\":[\"GlottoFlux.private.a44a6e4d-1889-4929-b823-b338886f11f5\"]}"
+          "detail": "{\"owners\":[\"guest\"],\"remainingDbs\":[\"GlottoFlux.private.8eb07c74-9a32-46bd-810c-24371ed55c28\"],\"privateVaultAfter\":{\"books\":0,\"list\":0}}"
         },
         {
           "name": "V08 guest audio/text remain readable and isolated after account deletion",

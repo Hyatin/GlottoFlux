@@ -194,7 +194,17 @@ try {
   assert(!accountAfter.audioOpfsOwners?.includes(accountId), 'account OPFS directory removed: ' + JSON.stringify(accountAfter.audioOpfsOwners));
   assert(!accountAfter.databaseNames?.includes('GlottoFlux.audio.' + accountId), 'account audio DB removed');
   assert(!accountAfter.databaseNames?.includes('GlottoFlux.texts.' + accountId), 'account text DB removed');
-  pass('V08 account deletion removes real OPFS directory/media, account audio/text DBs', JSON.stringify({ owners: accountAfter.audioOpfsOwners, remainingDbs: accountAfter.databaseNames.filter((n) => n.includes(accountId)) }));
+  let privateVaultAfter = null;
+  if (accountAfter.databaseNames?.includes('GlottoFlux.private.' + accountId)) {
+    privateVaultAfter = await page.evaluate(async (id) => {
+      const db = await new Promise((ok, bad) => { const r = indexedDB.open('GlottoFlux.private.' + id); r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error); });
+      const count = (s) => new Promise((ok) => { if (!db.objectStoreNames.contains(s)) return ok(0); const r = db.transaction(s).objectStore(s).count(); r.onsuccess = () => ok(r.result); });
+      const out = { books: await count('books'), list: await count('list') };
+      db.close(); return out;
+    }, accountId);
+    assert(privateVaultAfter.books === 0 && privateVaultAfter.list === 0, 'private vault shell has no records: ' + JSON.stringify(privateVaultAfter));
+  }
+  pass('V08 account deletion removes real OPFS directory/media, account audio/text DBs', JSON.stringify({ owners: accountAfter.audioOpfsOwners, remainingDbs: accountAfter.databaseNames.filter((n) => n.includes(accountId)), privateVaultAfter }));
   const guestAfter = await inspectStorage('guest');
   assert.deepEqual(guestAfter.audioBooks, guestBefore.audioBooks, 'guest books preserved after account deletion');
   assert.deepEqual(guestAfter.textBooks, guestBefore.textBooks, 'guest text preserved after account deletion');
@@ -224,7 +234,7 @@ try {
     accountBefore: { books: accountBefore.audioBooks, text: accountBefore.textBooks, files: accountBefore.audioMediaFiles.length },
     accountAfter: { audioOpfsOwners: accountAfter.audioOpfsOwners, remainingAccountDbs: accountAfter.databaseNames.filter((n) => n.includes(accountId)), mediaFiles: accountAfter.audioMediaFiles.length },
     guestAfter: { books: guestAfter.audioBooks, text: guestAfter.textBooks, files: guestAfter.audioMediaFiles.length },
-    serverLoginAfterDeleteStatus: serverLogin, deletionMode: deleteMode,
+    serverLoginAfterDeleteStatus: serverLogin, deletionMode: deleteMode, privateVaultAfterDelete: privateVaultAfter,
   };
   report.status = 'PASS';
   await writeFile(resolve(out, 'v-account-cleanup.json'), JSON.stringify(report, null, 2));

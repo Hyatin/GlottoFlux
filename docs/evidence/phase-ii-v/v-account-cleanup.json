@@ -1,5 +1,5 @@
 {
-  "startedAt": "2027-01-01T01:50:12.556Z",
+  "startedAt": "2027-01-01T02:09:45.777Z",
   "browser": "156.0.8078.159",
   "checks": [
     {
@@ -10,12 +10,12 @@
     {
       "name": "V08 account partition isolated from guest; account audio/text stored in own OPFS dir and IDB",
       "status": "PASS",
-      "detail": "{\"accountId\":\"a44a6e4d-1889-4929-b823-b338886f11f5\",\"accountBooks\":[\"Account Audio\"],\"accountText\":[\"Account Text\"],\"owners\":[\"a44a6e4d-1889-4929-b823-b338886f11f5\",\"guest\"],\"accountFiles\":1}"
+      "detail": "{\"accountId\":\"8eb07c74-9a32-46bd-810c-24371ed55c28\",\"accountBooks\":[\"Account Audio\"],\"accountText\":[\"Account Text\"],\"owners\":[\"8eb07c74-9a32-46bd-810c-24371ed55c28\",\"guest\"],\"accountFiles\":1}"
     },
     {
       "name": "V08 account deletion removes real OPFS directory/media, account audio/text DBs",
       "status": "PASS",
-      "detail": "{\"owners\":[\"guest\"],\"remainingDbs\":[\"GlottoFlux.private.a44a6e4d-1889-4929-b823-b338886f11f5\"]}"
+      "detail": "{\"owners\":[\"guest\"],\"remainingDbs\":[\"GlottoFlux.private.8eb07c74-9a32-46bd-810c-24371ed55c28\"],\"privateVaultAfter\":{\"books\":0,\"list\":0}}"
     },
     {
       "name": "V08 guest audio/text remain readable and isolated after account deletion",
@@ -25,7 +25,7 @@
   ],
   "status": "PASS",
   "measurements": {
-    "accountId": "a44a6e4d-1889-4929-b823-b338886f11f5",
+    "accountId": "8eb07c74-9a32-46bd-810c-24371ed55c28",
     "guestBefore": {
       "books": [
         "Guest Audio"
@@ -49,7 +49,7 @@
         "guest"
       ],
       "remainingAccountDbs": [
-        "GlottoFlux.private.a44a6e4d-1889-4929-b823-b338886f11f5"
+        "GlottoFlux.private.8eb07c74-9a32-46bd-810c-24371ed55c28"
       ],
       "mediaFiles": 0
     },
@@ -63,6 +63,10 @@
       "files": 1
     },
     "serverLoginAfterDeleteStatus": 403,
-    "deletionMode": "empty-path"
+    "deletionMode": "empty-path",
+    "privateVaultAfterDelete": {
+      "books": 0,
+      "list": 0
+    }
   }
 }

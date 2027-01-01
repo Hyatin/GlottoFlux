@@ -1,6 +1,6 @@
 # Phase II-3-R2 修复报告 · 资产身份、恢复与存储完整性
 
-- 基准：`59152b58a6ed7630e75c7d9eeae5b4a333f5da2a`（29 个测试文件 / 380 项）；修复稳定提交：`003068480c6891a2ce99ba4f95fc1afa60975584`；耐久工具提交：`f05c80387bb4a72057568af72fe2d790c9c4af98`。
+- 基准：`59152b58a6ed7630e75c7d9eeae5b4a333f5da2a`（29 个测试文件 / 380 项）；R2 首提交：`003068480c6891a2ce99ba4f95fc1afa60975584`；耐久工具提交：`f05c80387bb4a72057568af72fe2d790c9c4af98`；守卫/契约提交：`9bbed204`、`3774a265`；V 验收后最终修复提交：`86518b1a79b465471199b822557abcddd65d7892`（增加章节/范围跳转立即持久化、relink_original 断言路径、并发备份事务内 ID 去重）。
 - 契约：ADR-032 与 [PHASE_II_3_R2_CONTRACT](../PHASE_II_3_R2_CONTRACT.md)。未进入 II-4，未新增供应商，未调用外部 AI/付费服务，未修改相邻仓库/生产路由。
 - 基线失败复现（真实证据，原日志被 `.gitignore` 的 `*.log` 忽略，本报告保留原文与 `.txt` 副本）：
   - `docs/evidence/if6/ar01-baseline-repro.log`：`{"beforeStagingMarkers":1,"afterLibraryOpen":0,"activeMarkerDeleted":1}` —— 基线 `listAudioBooks` 清理删除了另一活动写入者的 staging 标记与媒体。修复后 `ar01-after-fix.log`：`{"beforeStagingMarkers":1,"afterLibraryOpen":1,"activeMarkerDeleted":0}`。
@@ -15,19 +15,19 @@
   - `npm run build` PASS；`git diff --check` PASS。
   - `npm run test:audio-staging` PASS（9 项，`docs/evidence/audio3r2/staging-results.json`）：活动写入跨标签保留、过期清理、三终止态、残留 committed 仅删标记、删除失败重试 fence、批量导入并发另一标签刷新、真实关闭标签中断写入（active lease 保留/过期清理/无半成品书）、替换 staging 原子提交、IDB Blob 回退批量导入/active/过期/残留 committed。
   - `npm run test:audio-r2` PASS（3 项，`docs/evidence/audio3r2/results.json`）：合并 A+B 后进度按 B 资产身份恢复（asset=aud-ea6464 ch0 range1 offset≈12.5s，非 C）；多标签 fence=2 旧标签保存被拒且保留新标签偏移；66MiB 真实文件不同内容→新版本+旧原版保留，同内容不同文件名→verified relink 同 assetId。
-  - `npm run test:audio-recovery` PASS（`docs/evidence/audio3v/recovery-metrics.json`）：6 倍速 close/reopen 与 reload 的 seek 误差全部 0ms，continuation 误差 1–30ms（reload 1–22ms），重启恢复 errorMs=0，异常退出恢复 mediaErrorMs=0，非零范围 openSeekErrorMs=0 / range-1-1 身份保持 / needsReview=false。
+  - `npm run test:audio-recovery` PASS（`docs/evidence/audio3v/recovery-metrics.json`）：6 倍速 close/reopen 与 reload 的 seek 误差全部 0ms，关标签续播误差 0–18ms（reload 0–21ms），暂停持久化误差 11–70ms，DB 重开误差 0–32ms，完整重启恢复 errorMs=0，异常退出恢复 mediaErrorMs=0，非零范围 openSeekErrorMs=0 / range-1-1 身份保持 / needsReview=false。
   - 回归：`npm run test:audio-v` 11 项 PASS（新输出 `docs/evidence/audio3r2/v-regression/`，保留旧 `docs/evidence/audio3r/` 不覆盖）；`npm run test:audio` 15 项 PASS（新输出 `docs/evidence/audio3r2/audio-regression/`，旧 `docs/evidence/audio3/` 还原保留）。
 - 真实浏览器恢复误差表（毫秒；定义见契约 §4）：
 
 | 倍速 | 暂停前媒体 | 暂停后持久化偏移 | 暂停持久化误差 | 关标签重开 DB | 重开 seek 误差 | 续播误差 | reload seek | reload 续播 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| 0.5x | 5094 | 5114 | – | 5114 | 0 | 6 | 0 | 1 |
-| 1x | 5206 | 5244 | – | 5257 | 0 | 2 | 0 | 8 |
-| 1.25x | 5263 | 5298 | – | 5314 | 0 | 20 | 0 | 13 |
-| 1.5x | 5316 | 5355 | – | 5355 | 0 | 7 | 0 | 22 |
-| 2x | 5426 | 5483 | – | 5509 | 0 | 9 | 0 | 19 |
-| 2.5x | 5531 | 5607 | – | 5637 | 0 | 1 | 0 | 5 |
+| 0.5x | 5090 | 5101 | 11 | 5101 | 0 | 1 | 0 | 0 |
+| 1x | 5227 | 5256 | 29 | 5256 | 0 | 0 | 0 | 6 |
+| 1.25x | 5260 | 5297 | 37 | 5297 | 0 | 0 | 0 | 21 |
+| 1.5x | 5318 | 5363 | 45 | 5363 | 0 | 18 | 0 | 20 |
+| 2x | 5427 | 5487 | 60 | 5487 | 0 | 7 | 0 | 15 |
+| 2.5x | 5538 | 5640 | 70 | 5640 | 0 | 0 | 0 | 14 |
 
-（`pausePersistErrorMs` 在该轮 JSON 字段中按 persistedOffset−(afterPauseMedia−rangeStart) 计算为 5114/5244/5298/5355/5483/5607；`afterPauseMediaMs` 因暂停释放媒体 src 为 0，故暂停持久化误差以暂停事件保存的 offset 为准，媒体停止前位置见 `beforePauseMediaMs`。完整浏览器进程重启：DB 7774ms=媒体 7774ms，rate=1.5，paused=true，errorMs=0；异常退出：lastPersisted=restoredDb=media=8273ms，mediaErrorMs=0；非零范围：种入 20000ms 打开媒体 20000ms，暂停 20354ms→持久化 offset 5368/绝对 20368ms（误差 −14ms），asset/range 身份一致。）
+定义：`pausePersistErrorMs = 暂停后持久化 DB offset − (暂停前媒体 currentTime − rangeStart)`（暂停点击处理延迟所致 11–70ms，不含倍速缩放）；`persistErrorMs = 关标签前 DB offset − 重开 DB offset`（0–32ms）；`seekErrorMs = 重开 seeked 媒体位置 − (rangeStart + DB offset)` 全 0；`firstContinuationErrorMs = 首次恢复播放位置 − 重开 seeked 媒体位置`（关标签 0–18ms，reload 0–21ms）。暂停后媒体 `currentTime` 因按契约释放 src/objectURL 读取为 0，故暂停位置以暂停前媒体 currentTime 为准。完整浏览器进程重启：DB 7780ms = 媒体 7780ms，rate=1.5，paused=true，errorMs=0；异常退出 SIGKILL：lastPersisted=restoredDb=media=8274ms，mediaErrorMs=0，paused=true；非零范围：种入 range-1-1 [15000,30000] offset5000，打开媒体 20000ms（openSeekError=0），暂停前媒体 20362ms → 持久化 offset 5398 / 绝对 20398ms（误差 −36ms），rangeId/rangeIndex/assetId 保持且 needsReview=false。
 
-- 已知限制/未完成：本报告只覆盖 R2 修复与短测；>256MiB 真机、100 文件含 MP3、1M/3M 文本、5min 睡眠真实到期、1100 对齐、备份并发/损坏、账户删除 OPFS、失败注入和 30min 真实耐久在 Phase II-3-V 报告（`docs/evidence/PHASE_II_3_V_FINAL.md`）单独记录。物理扬声器听感、锁屏/蓝牙、其他平台未运行。
+- 已知限制/未完成：本报告只覆盖 R2 修复与短测；>256MiB 真机、100 文件含 MP3、1M/3M 文本、5min 睡眠真实到期、1100 对齐、备份并发/损坏、账户删除 OPFS、失败注入、32 分钟真实耐久与 V 验收最终回归见 Phase II-3-V 报告（`docs/evidence/PHASE_II_3_V_FINAL.md`）。物理扬声器听感、锁屏/蓝牙、其他平台未运行。
