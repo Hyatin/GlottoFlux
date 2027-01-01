@@ -154,13 +154,15 @@ try {
     persistedMediaDeltaMs: Math.abs(prog.absoluteMediaMs - persistedMedia), expiredPaused: !after.playing, resumedAfterExpiry: resumed.playing,
     resumeMediaMs: resumed.currentTimeMs, sampleCount: report.samples.length,
   };
+  const finalGuard = guard(); report.finalGuard = finalGuard; if (finalGuard.violation) throw Error('GUARD ' + finalGuard.violation);
   report.status = 'PASS';
   await writeFile(resolve(out, 'v-sleep-timer.json'), JSON.stringify(report, null, 2));
   console.log('V-SLEEP-TIMER PASS');
 } catch (e) {
-  report.status = 'FAILED'; report.error = String(e?.stack ?? e).slice(0, 2000);
+  const guardStop = String(e?.message ?? e).startsWith('GUARD ');
+  report.status = guardStop ? 'guard_stopped' : 'FAILED'; report.exitCode = guardStop ? 2 : 1; report.error = String(e?.stack ?? e).slice(0, 2000);
   console.error('V-SLEEP-TIMER FAILED', e);
-  process.exitCode = 1;
+  process.exitCode = guardStop ? 2 : 1;
   await writeFile(resolve(out, 'v-sleep-timer.json'), JSON.stringify(report, null, 2)).catch(() => {});
 } finally {
   await context.close().catch(() => {});

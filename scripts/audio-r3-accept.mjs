@@ -9,7 +9,7 @@ await mkdir(tmpRoot, { recursive: true });
 process.env.TMPDIR = tmpRoot;
 const work = await mkdtemp(resolve(tmpRoot, 'r3-accept-'));
 const profile = await mkdtemp(resolve(tmpRoot, 'r3-profile-'));
-const out = resolve('docs/evidence/r3'); await mkdir(out, { recursive: true });
+const out = resolve(process.env.GF_R3_OUT ?? 'docs/evidence/r3'); await mkdir(out, { recursive: true });
 const port = 4321, url = `http://127.0.0.1:${port}`;
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 const report = { startedAt: new Date().toISOString(), browser: '', checks: [], cases: {}, status: '' };

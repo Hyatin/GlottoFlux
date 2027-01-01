@@ -177,6 +177,7 @@ try {
     const tempAfter = guard.samplers.tempC();
     const sysAfter = guard.checkSystem(Date.now());
     report.guards.push({ label: name + ':after', ...sysAfter });
+    if (sysAfter.violation) throw Error('RESOURCE_GUARD_STOP ' + sysAfter.violation);
     if (exitCode !== 0) { report.samples.push({ name, status: 'ENGINE_FAILED', exitCode, elapsedMs, stderrTail: stderrTail.slice(-200) }); return; }
     const json = JSON.parse(await readFile(outBase + '.json', 'utf8'));
     const rows = Array.isArray(json.transcription) ? json.transcription : [];
@@ -277,12 +278,24 @@ try {
   } finally {
     helper.kill('SIGTERM'); await Promise.race([once(helper, 'exit'), delay(2000)]);
   }
-  report.thermalAndGuard = { finalGuard: guard.checkSystem(Date.now()), topProcesses: topProcessDiagnostics(5) };
-  report.status = 'PASS';
-  await writeFile(resolve(out, 'real-local-probe.json'), JSON.stringify(report, null, 2));
-  console.log('REAL LOCAL ASR PROBE PASS', JSON.stringify({ samples: report.samples.map((s) => ({ name: s.name, status: s.status, rtf: s.rtf, rss: s.peakRssMb, acc: s.accuracy?.rate })), failureModes: report.failureModes.map((x) => [x.name, x.status]) }));
+  await delay(800);
+  const finalGuard = guard.checkSystem(Date.now());
+  report.thermalAndGuard = { finalGuard, topProcesses: topProcessDiagnostics(5) };
+  if (finalGuard.violation || report.guards.some((g) => g.violation)) {
+    const violation = finalGuard.violation ?? report.guards.find((g) => g.violation)?.violation;
+    report.status = 'guard_stopped'; report.guardViolation = violation; report.exitCode = 2; process.exitCode = 2;
+    report.thermalAndGuard.topProcessesAtFailure = topProcessDiagnostics(5);
+    await writeFile(resolve(out, 'real-local-probe.json'), JSON.stringify(report, null, 2));
+    console.error('REAL LOCAL ASR PROBE GUARD_STOPPED', violation);
+  } else {
+    report.status = 'PASS'; report.exitCode = 0;
+    await writeFile(resolve(out, 'real-local-probe.json'), JSON.stringify(report, null, 2));
+    console.log('REAL LOCAL ASR PROBE PASS', JSON.stringify({ samples: report.samples.map((s) => ({ name: s.name, status: s.status, rtf: s.rtf, rss: s.peakRssMb, acc: s.accuracy?.rate })), failureModes: report.failureModes.map((x) => [x.name, x.status]) }));
+  }
 } catch (e) {
-  report.status = 'FAILED'; report.error = String(e?.stack ?? e).slice(0, 2500); console.error('REAL LOCAL ASR PROBE FAILED', e); process.exitCode = 1;
+  const guardStop = String(e?.message ?? e).startsWith('RESOURCE_GUARD_STOP') || String(e?.message ?? e).startsWith('GUARD ');
+  report.status = guardStop ? 'guard_stopped' : 'FAILED'; report.exitCode = guardStop ? 2 : 1; report.error = String(e?.stack ?? e).slice(0, 2500); console.error('REAL LOCAL ASR PROBE', report.status, e); process.exitCode = guardStop ? 2 : 1;
+  if (guardStop) report.thermalAndGuard = { ...(report.thermalAndGuard ?? {}), topProcessesAtFailure: topProcessDiagnostics(5) };
   await writeFile(resolve(out, 'real-local-probe.json'), JSON.stringify(report, null, 2)).catch(() => {});
 } finally {
   await rm(work, { recursive: true, force: true }).catch(() => {});

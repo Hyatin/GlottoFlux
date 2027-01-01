@@ -1,99 +1,432 @@
 {
-  "startedAt": "2027-01-01T13:04:31.167Z",
+  "startedAt": "2027-01-01T15:03:55.764Z",
   "node": "v24.24.0",
-  "guard": {
-    "atMs": 1798808683549,
-    "pageSizeBytes": 16384,
-    "pageSizeSource": "getconf PAGESIZE",
-    "memAvailableMb": 870.9,
-    "tempC": 61.7,
-    "diskFreeBytes": 146025082880,
-    "diskFreeMb": 139260,
-    "swapTotalPages": 1310718,
-    "swapUsedPages": 492923,
-    "swapUsedDeltaPages": 4215,
-    "swapActivityPages": 5307203,
-    "swapActivityCumulativeDeltaPages": 23025,
-    "swapActivityWindowMs": 12367,
-    "swapActivityRawDeltaPages": 23014,
-    "swapActivityPagesPer2s": 3721.84,
-    "normalizedWindowMs": 2000,
-    "violation": "system.MemAvailable 871MB <= 1024MB; system.swapActivity 3721.8 pages/2s > 512 pages/2s (raw 23014 pages in 12367ms)",
-    "violations": [
-      "system.MemAvailable 871MB <= 1024MB",
-      "system.swapActivity 3721.8 pages/2s > 512 pages/2s (raw 23014 pages in 12367ms)"
-    ]
+  "status": "PASS",
+  "exitCode": 0,
+  "functionalResults": {
+    "cases": [
+      {
+        "windows": 100,
+        "createMs": 3.36,
+        "queueMs": 3.85,
+        "processed": 100,
+        "finalState": "complete",
+        "boundedQueueLimit": 4,
+        "rssBeforeMb": 120.3,
+        "rssAfterMb": 120.3,
+        "heapBeforeMb": 12.7,
+        "heapAfterMb": 14.6,
+        "cost": {
+          "known": true,
+          "amountMinor": 0,
+          "display": "free"
+        },
+        "control": {
+          "pausedState": "paused",
+          "afterPauseChunk0": "pending",
+          "cancelledState": "cancelled",
+          "cancelledChunk0": "cancelled"
+        }
+      },
+      {
+        "windows": 1000,
+        "createMs": 14.24,
+        "queueMs": 105.14,
+        "processed": 1000,
+        "finalState": "complete",
+        "boundedQueueLimit": 4,
+        "rssBeforeMb": 120.8,
+        "rssAfterMb": 126.8,
+        "heapBeforeMb": 15.1,
+        "heapAfterMb": 16,
+        "cost": {
+          "known": true,
+          "amountMinor": 0,
+          "display": "free"
+        },
+        "control": {
+          "pausedState": "paused",
+          "afterPauseChunk0": "pending",
+          "cancelledState": "cancelled",
+          "cancelledChunk0": "cancelled"
+        }
+      },
+      {
+        "windows": 10000,
+        "createMs": 126.29,
+        "queueMs": 11242.2,
+        "processed": 10000,
+        "finalState": "complete",
+        "boundedQueueLimit": 4,
+        "rssBeforeMb": 128.3,
+        "rssAfterMb": 197.5,
+        "heapBeforeMb": 19.1,
+        "heapAfterMb": 62.3,
+        "cost": {
+          "known": true,
+          "amountMinor": 0,
+          "display": "free"
+        },
+        "control": {
+          "pausedState": "paused",
+          "afterPauseChunk0": "pending",
+          "cancelledState": "cancelled",
+          "cancelledChunk0": "cancelled"
+        }
+      }
+    ],
+    "allCompleted": true
   },
-  "cases": [
-    {
-      "windows": 100,
-      "createMs": 13.18,
-      "queueMs": 11.11,
-      "processed": 100,
-      "finalState": "complete",
-      "boundedQueueLimit": 4,
-      "rssBeforeMb": 100.4,
-      "rssAfterMb": 100.4,
-      "heapBeforeMb": 11.8,
-      "heapAfterMb": 13.5,
-      "cost": {
-        "known": true,
-        "amountMinor": 0,
-        "display": "free"
-      },
-      "control": {
-        "pausedState": "paused",
-        "afterPauseChunk0": "pending",
-        "cancelledState": "cancelled",
-        "cancelledChunk0": "cancelled"
-      }
+  "resourceGuard": {
+    "pageSizeBytes": 16384,
+    "limits": {
+      "memAvailableMinMb": 1024,
+      "tempMaxC": 75,
+      "diskFreeMinBytes": 5368709120,
+      "swapActivityMaxPagesPerWindow": 512,
+      "swapActivityWindowMs": 2000,
+      "processGuard": "node driver RSS included in resource-guard module"
     },
-    {
-      "windows": 1000,
-      "createMs": 18.43,
-      "queueMs": 130.48,
-      "processed": 1000,
-      "finalState": "complete",
-      "boundedQueueLimit": 4,
-      "rssBeforeMb": 100.4,
-      "rssAfterMb": 105.4,
-      "heapBeforeMb": 14,
-      "heapAfterMb": 14.6,
-      "cost": {
-        "known": true,
-        "amountMinor": 0,
-        "display": "free"
+    "checks": [
+      {
+        "label": "start",
+        "at": "2027-01-01T15:03:55.765Z",
+        "violation": null,
+        "memAvailableMb": 2807.9,
+        "tempC": 55.1,
+        "diskFreeMb": 139113,
+        "swapUsedPages": 336189,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 63
       },
-      "control": {
-        "pausedState": "paused",
-        "afterPauseChunk0": "pending",
-        "cancelledState": "cancelled",
-        "cancelledChunk0": "cancelled"
-      }
-    },
-    {
-      "windows": 10000,
-      "createMs": 118.6,
-      "queueMs": 11971.15,
-      "processed": 10000,
-      "finalState": "complete",
-      "boundedQueueLimit": 4,
-      "rssBeforeMb": 106.4,
-      "rssAfterMb": 177.9,
-      "heapBeforeMb": 17.7,
-      "heapAfterMb": 45.1,
-      "cost": {
-        "known": true,
-        "amountMinor": 0,
-        "display": "free"
+      {
+        "label": "before-scale-100",
+        "at": "2027-01-01T15:03:55.765Z",
+        "violation": null,
+        "memAvailableMb": 2807.9,
+        "tempC": 55.1,
+        "diskFreeMb": 139113,
+        "swapUsedPages": 336189,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 63
       },
-      "control": {
-        "pausedState": "paused",
-        "afterPauseChunk0": "pending",
-        "cancelledState": "cancelled",
-        "cancelledChunk0": "cancelled"
+      {
+        "label": "after-create-100",
+        "at": "2027-01-01T15:03:55.770Z",
+        "violation": null,
+        "memAvailableMb": 2807.9,
+        "tempC": 55.1,
+        "diskFreeMb": 139113,
+        "swapUsedPages": 336189,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 63
+      },
+      {
+        "label": "after-queue-100",
+        "at": "2027-01-01T15:03:55.773Z",
+        "violation": null,
+        "memAvailableMb": 2807.9,
+        "tempC": 55.1,
+        "diskFreeMb": 139113,
+        "swapUsedPages": 336189,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 63
+      },
+      {
+        "label": "after-scale-100",
+        "at": "2027-01-01T15:03:55.776Z",
+        "violation": null,
+        "memAvailableMb": 2807.9,
+        "tempC": 55.1,
+        "diskFreeMb": 139113,
+        "swapUsedPages": 336189,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 63
+      },
+      {
+        "label": "before-scale-1000",
+        "at": "2027-01-01T15:03:55.776Z",
+        "violation": null,
+        "memAvailableMb": 2807.9,
+        "tempC": 55.1,
+        "diskFreeMb": 139113,
+        "swapUsedPages": 336189,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 63
+      },
+      {
+        "label": "after-create-1000",
+        "at": "2027-01-01T15:03:55.791Z",
+        "violation": null,
+        "memAvailableMb": 2807.9,
+        "tempC": 55.1,
+        "diskFreeMb": 139113,
+        "swapUsedPages": 336189,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 63
+      },
+      {
+        "label": "during-1000-1000",
+        "at": "2027-01-01T15:03:55.896Z",
+        "violation": null,
+        "memAvailableMb": 2807.9,
+        "tempC": 55.1,
+        "diskFreeMb": 139113,
+        "swapUsedPages": 336189,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 63
+      },
+      {
+        "label": "after-queue-1000",
+        "at": "2027-01-01T15:03:55.896Z",
+        "violation": null,
+        "memAvailableMb": 2807.9,
+        "tempC": 55.1,
+        "diskFreeMb": 139113,
+        "swapUsedPages": 336189,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 63
+      },
+      {
+        "label": "after-scale-1000",
+        "at": "2027-01-01T15:03:55.908Z",
+        "violation": null,
+        "memAvailableMb": 2807.9,
+        "tempC": 55.1,
+        "diskFreeMb": 139113,
+        "swapUsedPages": 336189,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 63
+      },
+      {
+        "label": "before-scale-10000",
+        "at": "2027-01-01T15:03:55.909Z",
+        "violation": null,
+        "memAvailableMb": 2807.9,
+        "tempC": 55.1,
+        "diskFreeMb": 139113,
+        "swapUsedPages": 336189,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 63
+      },
+      {
+        "label": "after-create-10000",
+        "at": "2027-01-01T15:03:56.041Z",
+        "violation": null,
+        "memAvailableMb": 2807.9,
+        "tempC": 55.1,
+        "diskFreeMb": 139113,
+        "swapUsedPages": 336189,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 63
+      },
+      {
+        "label": "during-10000-1000",
+        "at": "2027-01-01T15:03:56.775Z",
+        "violation": null,
+        "memAvailableMb": 2783.3,
+        "tempC": 53.45,
+        "diskFreeMb": 139113,
+        "swapUsedPages": 336189,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 1011
+      },
+      {
+        "label": "during-10000-2000",
+        "at": "2027-01-01T15:03:57.540Z",
+        "violation": null,
+        "memAvailableMb": 2794.8,
+        "tempC": 55.1,
+        "diskFreeMb": 139113,
+        "swapUsedPages": 336189,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 764
+      },
+      {
+        "label": "during-10000-3000",
+        "at": "2027-01-01T15:03:58.421Z",
+        "violation": null,
+        "memAvailableMb": 2808.3,
+        "tempC": 54.55,
+        "diskFreeMb": 139113,
+        "swapUsedPages": 336189,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 1,
+        "swapActivityRawDeltaPages": 1,
+        "swapActivityWindowMs": 882
+      },
+      {
+        "label": "during-10000-4000",
+        "at": "2027-01-01T15:03:59.363Z",
+        "violation": null,
+        "memAvailableMb": 2819.4,
+        "tempC": 55.1,
+        "diskFreeMb": 139113,
+        "swapUsedPages": 336189,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 941
+      },
+      {
+        "label": "during-10000-5000",
+        "at": "2027-01-01T15:04:00.479Z",
+        "violation": null,
+        "memAvailableMb": 2830.1,
+        "tempC": 54,
+        "diskFreeMb": 139113,
+        "swapUsedPages": 336172,
+        "swapUsedDeltaPages": -17,
+        "swapActivityPagesPer2s": 19,
+        "swapActivityRawDeltaPages": 19,
+        "swapActivityWindowMs": 1117
+      },
+      {
+        "label": "during-10000-6000",
+        "at": "2027-01-01T15:04:01.635Z",
+        "violation": null,
+        "memAvailableMb": 2837,
+        "tempC": 53.45,
+        "diskFreeMb": 139113,
+        "swapUsedPages": 336172,
+        "swapUsedDeltaPages": -17,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 1156
+      },
+      {
+        "label": "during-10000-7000",
+        "at": "2027-01-01T15:04:02.941Z",
+        "violation": null,
+        "memAvailableMb": 2848.3,
+        "tempC": 52.9,
+        "diskFreeMb": 139113,
+        "swapUsedPages": 336172,
+        "swapUsedDeltaPages": -17,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 1306
+      },
+      {
+        "label": "during-10000-8000",
+        "at": "2027-01-01T15:04:04.347Z",
+        "violation": null,
+        "memAvailableMb": 2865.9,
+        "tempC": 54.55,
+        "diskFreeMb": 139113,
+        "swapUsedPages": 336171,
+        "swapUsedDeltaPages": -18,
+        "swapActivityPagesPer2s": 1,
+        "swapActivityRawDeltaPages": 1,
+        "swapActivityWindowMs": 1406
+      },
+      {
+        "label": "during-10000-9000",
+        "at": "2027-01-01T15:04:05.811Z",
+        "violation": null,
+        "memAvailableMb": 2873.1,
+        "tempC": 54,
+        "diskFreeMb": 139113,
+        "swapUsedPages": 336171,
+        "swapUsedDeltaPages": -18,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 1464
+      },
+      {
+        "label": "during-10000-10000",
+        "at": "2027-01-01T15:04:07.283Z",
+        "violation": null,
+        "memAvailableMb": 2890.4,
+        "tempC": 54.55,
+        "diskFreeMb": 139113,
+        "swapUsedPages": 336171,
+        "swapUsedDeltaPages": -18,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 1472
+      },
+      {
+        "label": "after-queue-10000",
+        "at": "2027-01-01T15:04:07.283Z",
+        "violation": null,
+        "memAvailableMb": 2890.4,
+        "tempC": 54.55,
+        "diskFreeMb": 139113,
+        "swapUsedPages": 336171,
+        "swapUsedDeltaPages": -18,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 1472
+      },
+      {
+        "label": "after-scale-10000",
+        "at": "2027-01-01T15:04:07.362Z",
+        "violation": null,
+        "memAvailableMb": 2890.4,
+        "tempC": 54.55,
+        "diskFreeMb": 139113,
+        "swapUsedPages": 336171,
+        "swapUsedDeltaPages": -18,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 1472
+      },
+      {
+        "label": "final",
+        "at": "2027-01-01T15:04:08.163Z",
+        "violation": null,
+        "memAvailableMb": 2893.6,
+        "tempC": 52.9,
+        "diskFreeMb": 139113,
+        "swapUsedPages": 336171,
+        "swapUsedDeltaPages": -18,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 879
       }
+    ],
+    "violations": [],
+    "independentWorker": true,
+    "topProcessesAtFailure": null,
+    "independentWorkerSnapshot": {
+      "ready": true,
+      "violation": null,
+      "memAvailableMb": 2887.1,
+      "tempC": 53.45,
+      "diskFreeMb": 139113,
+      "swapActivityPagesPer2s": 0,
+      "swapActivityRawDeltaPages": 0,
+      "swapActivityWindowMs": 1002,
+      "swapUsedDeltaPages": 0
     }
-  ],
-  "status": "PASS"
+  }
 }

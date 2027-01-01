@@ -1,0 +1,372 @@
+{
+  "startedAt": "2027-01-01T14:37:25.148Z",
+  "node": "v24.24.0",
+  "status": "guard_stopped",
+  "exitCode": 2,
+  "functionalResults": {
+    "cases": [
+      {
+        "windows": 100,
+        "createMs": 3.36,
+        "queueMs": 4.11,
+        "processed": 100,
+        "finalState": "complete",
+        "boundedQueueLimit": 4,
+        "rssBeforeMb": 113.7,
+        "rssAfterMb": 113.7,
+        "heapBeforeMb": 12.7,
+        "heapAfterMb": 14.5,
+        "cost": {
+          "known": true,
+          "amountMinor": 0,
+          "display": "free"
+        },
+        "control": {
+          "pausedState": "paused",
+          "afterPauseChunk0": "pending",
+          "cancelledState": "cancelled",
+          "cancelledChunk0": "cancelled"
+        }
+      },
+      {
+        "windows": 1000,
+        "createMs": 14.28,
+        "queueMs": 106.59,
+        "processed": 1000,
+        "finalState": "complete",
+        "boundedQueueLimit": 4,
+        "rssBeforeMb": 114.2,
+        "rssAfterMb": 119.2,
+        "heapBeforeMb": 15.1,
+        "heapAfterMb": 15.8,
+        "cost": {
+          "known": true,
+          "amountMinor": 0,
+          "display": "free"
+        },
+        "control": {
+          "pausedState": "paused",
+          "afterPauseChunk0": "pending",
+          "cancelledState": "cancelled",
+          "cancelledChunk0": "cancelled"
+        }
+      }
+    ],
+    "allCompleted": false
+  },
+  "resourceGuard": {
+    "pageSizeBytes": 16384,
+    "limits": {
+      "memAvailableMinMb": 1024,
+      "tempMaxC": 75,
+      "diskFreeMinBytes": 5368709120,
+      "swapActivityMaxPagesPerWindow": 512,
+      "swapActivityWindowMs": 2000,
+      "processGuard": "node driver RSS included in resource-guard module"
+    },
+    "checks": [
+      {
+        "label": "start",
+        "at": "2027-01-01T14:37:25.149Z",
+        "violation": null,
+        "memAvailableMb": 2856.2,
+        "tempC": 51.25,
+        "diskFreeMb": 139156,
+        "swapUsedPages": 343913,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 84
+      },
+      {
+        "label": "before-scale-100",
+        "at": "2027-01-01T14:37:25.149Z",
+        "violation": null,
+        "memAvailableMb": 2856.2,
+        "tempC": 51.25,
+        "diskFreeMb": 139156,
+        "swapUsedPages": 343913,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 84
+      },
+      {
+        "label": "after-create-100",
+        "at": "2027-01-01T14:37:25.154Z",
+        "violation": null,
+        "memAvailableMb": 2856.2,
+        "tempC": 51.25,
+        "diskFreeMb": 139156,
+        "swapUsedPages": 343913,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 84
+      },
+      {
+        "label": "after-queue-100",
+        "at": "2027-01-01T14:37:25.158Z",
+        "violation": null,
+        "memAvailableMb": 2856.2,
+        "tempC": 51.25,
+        "diskFreeMb": 139156,
+        "swapUsedPages": 343913,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 84
+      },
+      {
+        "label": "after-scale-100",
+        "at": "2027-01-01T14:37:25.161Z",
+        "violation": null,
+        "memAvailableMb": 2856.2,
+        "tempC": 51.25,
+        "diskFreeMb": 139156,
+        "swapUsedPages": 343913,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 84
+      },
+      {
+        "label": "before-scale-1000",
+        "at": "2027-01-01T14:37:25.161Z",
+        "violation": null,
+        "memAvailableMb": 2856.2,
+        "tempC": 51.25,
+        "diskFreeMb": 139156,
+        "swapUsedPages": 343913,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 84
+      },
+      {
+        "label": "after-create-1000",
+        "at": "2027-01-01T14:37:25.176Z",
+        "violation": null,
+        "memAvailableMb": 2856.2,
+        "tempC": 51.25,
+        "diskFreeMb": 139156,
+        "swapUsedPages": 343913,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 84
+      },
+      {
+        "label": "during-1000-1000",
+        "at": "2027-01-01T14:37:25.283Z",
+        "violation": null,
+        "memAvailableMb": 2856.2,
+        "tempC": 51.25,
+        "diskFreeMb": 139156,
+        "swapUsedPages": 343913,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 84
+      },
+      {
+        "label": "after-queue-1000",
+        "at": "2027-01-01T14:37:25.283Z",
+        "violation": null,
+        "memAvailableMb": 2856.2,
+        "tempC": 51.25,
+        "diskFreeMb": 139156,
+        "swapUsedPages": 343913,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 84
+      },
+      {
+        "label": "after-scale-1000",
+        "at": "2027-01-01T14:37:25.295Z",
+        "violation": null,
+        "memAvailableMb": 2856.2,
+        "tempC": 51.25,
+        "diskFreeMb": 139156,
+        "swapUsedPages": 343913,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 84
+      },
+      {
+        "label": "before-scale-10000",
+        "at": "2027-01-01T14:37:25.295Z",
+        "violation": null,
+        "memAvailableMb": 2856.2,
+        "tempC": 51.25,
+        "diskFreeMb": 139156,
+        "swapUsedPages": 343913,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 84
+      },
+      {
+        "label": "after-create-10000",
+        "at": "2027-01-01T14:37:25.427Z",
+        "violation": null,
+        "memAvailableMb": 2856.2,
+        "tempC": 51.25,
+        "diskFreeMb": 139156,
+        "swapUsedPages": 343913,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 84
+      },
+      {
+        "label": "during-10000-1000",
+        "at": "2027-01-01T14:37:26.226Z",
+        "violation": null,
+        "memAvailableMb": 2816.5,
+        "tempC": 53.45,
+        "diskFreeMb": 139156,
+        "swapUsedPages": 343909,
+        "swapUsedDeltaPages": -4,
+        "swapActivityPagesPer2s": 4,
+        "swapActivityRawDeltaPages": 4,
+        "swapActivityWindowMs": 1077
+      },
+      {
+        "label": "during-10000-2000",
+        "at": "2027-01-01T14:37:27.001Z",
+        "violation": null,
+        "memAvailableMb": 2817.6,
+        "tempC": 51.25,
+        "diskFreeMb": 139156,
+        "swapUsedPages": 343909,
+        "swapUsedDeltaPages": -4,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityRawDeltaPages": 0,
+        "swapActivityWindowMs": 775
+      },
+      {
+        "label": "during-10000-3000",
+        "at": "2027-01-01T14:37:27.879Z",
+        "violation": null,
+        "memAvailableMb": 2817.4,
+        "tempC": 53.45,
+        "diskFreeMb": 139156,
+        "swapUsedPages": 343906,
+        "swapUsedDeltaPages": -7,
+        "swapActivityPagesPer2s": 3,
+        "swapActivityRawDeltaPages": 3,
+        "swapActivityWindowMs": 878
+      },
+      {
+        "label": "during-10000-4000",
+        "at": "2027-01-01T14:37:28.954Z",
+        "violation": null,
+        "memAvailableMb": 2780.1,
+        "tempC": 53.45,
+        "diskFreeMb": 139156,
+        "swapUsedPages": 343898,
+        "swapUsedDeltaPages": -15,
+        "swapActivityPagesPer2s": 3,
+        "swapActivityRawDeltaPages": 3,
+        "swapActivityWindowMs": 1074
+      },
+      {
+        "label": "during-10000-5000",
+        "at": "2027-01-01T14:37:30.035Z",
+        "violation": "system.swapActivity 958.0 pages/2s > 512 pages/2s (raw 958 pages in 1081ms)",
+        "memAvailableMb": 2759.4,
+        "tempC": 51.8,
+        "diskFreeMb": 139156,
+        "swapUsedPages": 343086,
+        "swapUsedDeltaPages": -827,
+        "swapActivityPagesPer2s": 958,
+        "swapActivityRawDeltaPages": 958,
+        "swapActivityWindowMs": 1081
+      }
+    ],
+    "violations": [
+      {
+        "phase": "unknown",
+        "violation": "system.swapActivity 958.0 pages/2s > 512 pages/2s (raw 958 pages in 1081ms)"
+      },
+      {
+        "phase": "during-10000-5000",
+        "violation": "system.swapActivity 958.0 pages/2s > 512 pages/2s (raw 958 pages in 1081ms)"
+      }
+    ],
+    "independentWorker": true,
+    "topProcessesAtFailure": [
+      {
+        "pid": 1107889,
+        "comm": "MainThread",
+        "rssKb": 505008,
+        "swapKb": 1038048
+      },
+      {
+        "pid": 1866356,
+        "comm": "python",
+        "rssKb": 613904,
+        "swapKb": 0
+      },
+      {
+        "pid": 785786,
+        "comm": "MainThread",
+        "rssKb": 533312,
+        "swapKb": 54336
+      },
+      {
+        "pid": 1641375,
+        "comm": "chromium",
+        "rssKb": 200304,
+        "swapKb": 130784
+      },
+      {
+        "pid": 1643624,
+        "comm": "chromium",
+        "rssKb": 282304,
+        "swapKb": 30832
+      }
+    ],
+    "failure": {
+      "phase": "during-10000-5000",
+      "at": "2027-01-01T14:37:30.046Z",
+      "violation": "system.swapActivity 958.0 pages/2s > 512 pages/2s (raw 958 pages in 1081ms)",
+      "topProcesses": [
+        {
+          "pid": 1107889,
+          "comm": "MainThread",
+          "rssKb": 505936,
+          "swapKb": 1037136
+        },
+        {
+          "pid": 1866356,
+          "comm": "python",
+          "rssKb": 613904,
+          "swapKb": 0
+        },
+        {
+          "pid": 785786,
+          "comm": "MainThread",
+          "rssKb": 533312,
+          "swapKb": 54336
+        },
+        {
+          "pid": 1641375,
+          "comm": "chromium",
+          "rssKb": 200304,
+          "swapKb": 130784
+        },
+        {
+          "pid": 1643624,
+          "comm": "chromium",
+          "rssKb": 282304,
+          "swapKb": 30832
+        }
+      ]
+    }
+  },
+  "error": "GuardStopError: RESOURCE_GUARD_STOP during-10000-5000: system.swapActivity 958.0 pages/2s > 512 pages/2s (raw 958 pages in 1081ms)\n    at recordCheck (file:///home/hyatin/GlottoFlux/scripts/asr-task-perf.mjs:39:24)\n    at guardCheckpoint (file:///home/hyatin/GlottoFlux/scripts/asr-task-perf.mjs:44:24)\n    at file:///home/hyatin/GlottoFlux/scripts/asr-task-perf.mjs:70:11"
+}

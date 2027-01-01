@@ -207,6 +207,7 @@ try {
   report.status = report.guard.triggered ? 'BLOCKED' : 'PASS';
   report.endedAt = new Date().toISOString();
   writeFileSync(resolve(outDir, 'perf.json'), JSON.stringify(report, null, 2));
+  if (report.status === 'BLOCKED') process.exitCode = 2;
   console.log('TEXT PERF', report.status);
 } catch (e) {
   report.status = report.guard.triggered ? 'BLOCKED' : 'FAILED';
@@ -214,5 +215,5 @@ try {
   report.endedAt = new Date().toISOString();
   writeFileSync(resolve(outDir, 'perf.json'), JSON.stringify(report, null, 2));
   console.log('TEXT PERF', report.status, report.guard.reason ?? report.error);
-  if (report.status !== 'BLOCKED') process.exitCode = 1;
+  process.exitCode = report.status === 'BLOCKED' ? 2 : 1;
 }

@@ -7,7 +7,7 @@ import {
   DEFAULT_SYSTEM_LIMITS, DEFAULT_PROCESS_LIMITS, topProcessDiagnostics,
 } from './lib/resource-guard.mjs';
 
-const out = resolve('docs/evidence/r3');
+const out = resolve(process.env.GF_GUARD_OUT ?? 'docs/evidence/r3');
 await mkdir(out, { recursive: true });
 const report = { startedAt: new Date().toISOString(), checks: [], status: '' };
 const pass = (name, detail = '') => { report.checks.push({ name, status: 'PASS', detail: String(detail).slice(0, 400) }); console.log('PASS', name, String(detail).slice(0, 240)); };

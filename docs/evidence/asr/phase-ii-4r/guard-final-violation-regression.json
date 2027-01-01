@@ -1,0 +1,37 @@
+{
+  "startedAt": "2027-01-01T15:06:08.228Z",
+  "checks": [
+    {
+      "name": "simulated final-check-only violation returns guard_stopped with non-zero exit code (never PASS)",
+      "status": "PASS",
+      "detail": "{\"status\":\"guard_stopped\",\"exitCode\":2}"
+    },
+    {
+      "name": "simulated violations at start/during/scale/final phases all produce guard_stopped exitCode=2",
+      "status": "PASS",
+      "detail": "4 phases"
+    },
+    {
+      "name": "clean start+final checks produce PASS exitCode=0",
+      "status": "PASS",
+      "detail": "clean"
+    },
+    {
+      "name": "independent guard worker latches simulated final/runtime violation while main thread is synchronously CPU-blocked",
+      "status": "PASS",
+      "detail": "spins=15809805 violation=system.MemAvailable 2965.9MB <= 1000000MB"
+    }
+  ],
+  "status": "PASS",
+  "workerSnapshot": {
+    "ready": true,
+    "violation": "system.MemAvailable 2965.9MB <= 1000000MB",
+    "memAvailableMb": 2965.9,
+    "tempC": 52.9,
+    "diskFreeMb": 139113,
+    "swapActivityPagesPer2s": 0,
+    "swapActivityRawDeltaPages": 0,
+    "swapActivityWindowMs": 802,
+    "swapUsedDeltaPages": 0
+  }
+}

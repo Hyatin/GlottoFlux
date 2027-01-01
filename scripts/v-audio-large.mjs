@@ -182,9 +182,10 @@ try {
   await writeFile(resolve(out, 'v-audio-large.json'), JSON.stringify(report, null, 2));
   console.log('V-AUDIO-LARGE PASS');
 } catch (e) {
-  report.status = 'FAILED'; report.error = String(e?.stack ?? e).slice(0, 2000);
+  const guardStop = String(e?.message ?? e).startsWith('GUARD ');
+  report.status = guardStop ? 'guard_stopped' : 'FAILED'; report.exitCode = guardStop ? 2 : 1; report.error = String(e?.stack ?? e).slice(0, 2000);
   console.error('V-AUDIO-LARGE FAILED', e);
-  process.exitCode = 1;
+  process.exitCode = guardStop ? 2 : 1;
   await writeFile(resolve(out, 'v-audio-large.json'), JSON.stringify(report, null, 2)).catch(() => {});
 } finally {
   await context.close().catch(() => {});

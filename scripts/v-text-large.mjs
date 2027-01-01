@@ -189,13 +189,15 @@ try {
     pass(`V0${label === '1M' ? '1' : '2'} ${chars.toLocaleString()} Chinese chars browser full chain: import Worker->IDB->reader jump->reload restore->delete`,
       `file=${(fileBytes / 1048576).toFixed(2)}MiB preview=${previewMs}ms importStore=${importAndStoreMs}ms chapters=${idb.chapterCount} idbLogical=${(idb.logicalBytes / 1048576).toFixed(2)}MiB open=${openMs}ms jump=${jumpMs}ms cold=${coldRestoreMs}ms heapDelta=${((heapAfter - heapStart) / 1048576).toFixed(1)}MiB deleteReclaimed=${Math.round((beforeDeleteEstimate - afterDeleteEstimate) / 1024)}KiB`);
   }
+  const finalGuard = guard(); report.finalGuard = finalGuard; if (finalGuard.violation) throw Error('GUARD ' + finalGuard.violation);
   report.status = 'PASS';
   await writeFile(resolve(out, 'v-text-large.json'), JSON.stringify(report, null, 2));
   console.log('V-TEXT-LARGE PASS');
 } catch (e) {
-  report.status = 'FAILED'; report.error = String(e?.stack ?? e).slice(0, 2000);
+  const guardStop = String(e?.message ?? e).startsWith('GUARD ');
+  report.status = guardStop ? 'guard_stopped' : 'FAILED'; report.exitCode = guardStop ? 2 : 1; report.error = String(e?.stack ?? e).slice(0, 2000);
   console.error('V-TEXT-LARGE FAILED', e);
-  process.exitCode = 1;
+  process.exitCode = guardStop ? 2 : 1;
   await writeFile(resolve(out, 'v-text-large.json'), JSON.stringify(report, null, 2));
 } finally {
   await context?.close().catch(() => {});

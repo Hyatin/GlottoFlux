@@ -4,27 +4,22 @@ import { chromium } from '@playwright/test';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statfsSync, existsSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { strict as assert } from 'node:assert';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { PAGE_SIZE_BYTES, readMemInfo, readSwapActivityPages } from './lib/resource-guard.mjs';
+import { ResourceGuard } from './lib/resource-guard.mjs';
 const mode = process.argv[2];
 assert(['baseline', 'listeners', 'database'].includes(mode));
 const root = resolve('test-results');
 mkdirSync(root, { recursive: true });
 const dir = mkdtempSync(root + '/isolate-');
-let ctx, monitor, stop, sw;
+let ctx, monitor, stop;
+const resourceGuard = new ResourceGuard();
 function health() {
-  const memInfo = readMemInfo();
-  const mem = memInfo.memAvailableMb * 1024;
-  const pages = readSwapActivityPages().activityPages;
-  const disk = statfsSync(root);
-  const temp = Number(readFileSync('/sys/class/thermal/thermal_zone0/temp')) / 1000;
-  const data = { mem, pages, pageSizeBytes: PAGE_SIZE_BYTES, swapUsedPages: memInfo.swapUsedPages, swapActivityWindow: '2s', swapActivityDeltaPages: sw === undefined ? 0 : pages - sw, temp, free: disk.bavail * disk.bsize };
-  if (mem <= 1048576 || temp >= 75 || data.free < 5 * 2 ** 30 || (sw !== undefined && pages - sw > 512))
-    throw Error('resource guard ' + JSON.stringify(data));
-  sw = pages;
+  const chk = resourceGuard.checkSystem(Date.now());
+  const data = { ...chk, mem: chk.memAvailableMb * 1024, free: chk.diskFreeBytes, swapActivityPagesPer2s: chk.swapActivityPagesPer2s };
+  if (chk.violation) throw Error('resource guard ' + chk.violation);
   return data;
 }
 
