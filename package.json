@@ -30,7 +30,8 @@
     "test:audio-v": "node scripts/audio-v-accept.mjs",
     "test:audio-r2": "node scripts/audio-r2-accept.mjs",
     "test:audio-recovery": "node scripts/audio-recovery-accept.mjs",
-    "test:audio-staging": "node scripts/audio-staging-accept.mjs"
+    "test:audio-staging": "node scripts/audio-staging-accept.mjs",
+    "test:endurance": "node scripts/audio-endurance.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.58.2",
