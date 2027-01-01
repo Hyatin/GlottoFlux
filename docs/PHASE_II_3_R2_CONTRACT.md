@@ -69,4 +69,7 @@ CAS 与多标签：
 
 ## 5. 资源守卫
 
-沿用 Pi 阈值：`MemAvailable > 1GiB`、`temp < 75°C`、根盘可用 `> 5GiB`、swap 增量 `≤ 512 pages (2MiB)`。短测/文本性能脚本沿用项目全局 `/proc/vmstat` `pswpin+pswpout` 活动页增量；长时耐久（≥30 分钟）在共享主机上将 swap 守卫作用域限定为被测 Chromium 进程组 `VmSwap` 增量（阈值仍 512 pages），同时记录全局 swap 活动与占用作为诊断，不因无关常驻服务替换/换入造成误停，也不调整其他阈值或不终止其他进程。重型浏览器验收单 worker 串行运行，资源守卫触发时停止并报告，不用缩短/跳过测试掩盖。
+**R3-02 纠正（优先于本段旧口径）**：Pi 阈值不变：`MemAvailable > 1GiB`、`temp < 75°C`、根盘可用 `> 5GiB`、swap 活动 `≤ 512 pages / 2s 观测窗口`。页大小由 `getconf PAGESIZE` 动态读取（本机 16384 bytes，不硬编码 4KiB）。守卫生效为双层且系统层始终参与：
+- **系统层**：系统级 `MemAvailable`、温度、磁盘、以及 `/proc/vmstat` `pswpin+pswpout` 全局 swap 活动。活动增量按实际采样间隔归一化为 pages/2s（避免将数十分钟累计值直接与短窗阈值比较）；`swapUsed` 净变化（`SwapTotal-SwapFree`）与 swap 活动严格分列，不混用。共享主机短时全局 swap 活动/内存突发可触发系统层错误时保留有界来源诊断（仅 comm/pid/rss/swap，不记录命令行/私人内容）。
+- **测试进程组层**（补充诊断/保护，不替代系统层）：被测 Chromium 进程树 RSS 与 `VmSwap` 净增量、Node 驱动 RSS、子进程数、活动媒体宿主数。
+- 触发时停止当前重型浏览器任务/播放，等待系统连续稳定窗口后恢复续跑并顺延计划结束时间；不稳定则 exit 2 报告，不擅自降低阈值、不终止其他进程。具体实现/回归见 `scripts/lib/resource-guard.mjs` 与 `docs/evidence/PHASE_II_3_R3.md`。重型浏览器验收单 worker 串行运行，不用缩短/跳过测试掩盖。

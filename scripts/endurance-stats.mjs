@@ -18,7 +18,7 @@ const statuses = {};
 for (const s of samples) { byTag[s.tag] = (byTag[s.tag] ?? 0) + 1; statuses[s.status] = (statuses[s.status] ?? 0) + 1; }
 const eventTypes = {};
 for (const e of events) eventTypes[e.type] = (eventTypes[e.type] ?? 0) + 1;
-const reqFields = ['ts', 'wallElapsedSec', 'effectivePlaybackSec', 'effectivePlayingWallSec', 'currentTimeMs', 'chapterIndex', 'rangeIndex', 'rangeId', 'rangeStartMs', 'rangeEndMs', 'offsetInRangeMs', 'absoluteMediaMs', 'assetId', 'assetFileName', 'assetVersion', 'structureRevision', 'switchCount', 'status', 'abnormalPauses', 'errorsTotal', 'listenerTotals', 'activeHost', 'audioCount', 'chromiumRssMb', 'chromiumCpuPct', 'chromiumPids', 'jsHeapUsedMb', 'jsHeapTotalMb', 'tempC', 'memAvailableMb', 'swapDeltaPages', 'ownSwapDeltaPages', 'swapActivityDeltaPages', 'swapUsedDeltaPages', 'diskFreeMb', 'physicalStorage', 'logicalRecords', 'lastPersistAt', 'dbProgressUpdatedAt'];
+const reqFields = ['ts', 'wallElapsedSec', 'effectivePlaybackSec', 'effectivePlayingWallSec', 'currentTimeMs', 'chapterIndex', 'rangeIndex', 'rangeId', 'rangeStartMs', 'rangeEndMs', 'offsetInRangeMs', 'absoluteMediaMs', 'assetId', 'assetFileName', 'assetVersion', 'structureRevision', 'switchCount', 'status', 'abnormalPauses', 'errorsTotal', 'listenerTotals', 'activeHost', 'audioCount', 'chromiumRssMb', 'chromiumCpuPct', 'chromiumPids', 'jsHeapUsedMb', 'jsHeapTotalMb', 'tempC', 'memAvailableMb', 'swapDeltaPages', 'ownSwapDeltaPages', 'swapActivityDeltaPages', 'systemSwapActivityRawDeltaPages', 'systemSwapActivityPagesPer2s', 'nodeRssMb', 'activeMediaHosts', 'pageSizeBytes', 'swapUsedDeltaPages', 'diskFreeMb', 'physicalStorage', 'logicalRecords', 'lastPersistAt', 'dbProgressUpdatedAt'];
 const fieldCoverage = Object.fromEntries(reqFields.map((f) => [f, samples.filter((x) => x[f] !== undefined && x[f] !== null).length]));
 const restarts = events.filter((e) => e.type === 'restart_complete');
 const ownership = events.filter((e) => e.type === 'ownership_transfer');
@@ -49,6 +49,14 @@ const stats = {
     swapDeltaPages: { min: min(nums(samples, (s) => s.swapDeltaPages)), max: max(nums(samples, (s) => s.swapDeltaPages)), first: samples[0]?.swapDeltaPages ?? null, last: samples.at(-1)?.swapDeltaPages ?? null }, swapUsedDeltaPages: { min: min(nums(samples, (s) => s.swapUsedDeltaPages)), max: max(nums(samples, (s) => s.swapUsedDeltaPages)), first: samples[0]?.swapUsedDeltaPages ?? null, last: samples.at(-1)?.swapUsedDeltaPages ?? null },
     diskFreeMb: { min: round(min(nums(samples, (s) => s.diskFreeMb)), 0), first: samples[0]?.diskFreeMb ?? null, last: samples.at(-1)?.diskFreeMb ?? null },
     listeners: { max: max(nums(samples, (s) => s.listenerTotals?.listeners)), first: samples[0]?.listenerTotals?.listeners ?? null, last: samples.at(-1)?.listenerTotals?.listeners ?? null },
+    nodeRssMb: { min: round(min(nums(samples, (s) => s.nodeRssMb)), 1), max: round(max(nums(samples, (s) => s.nodeRssMb)), 1), last: round(samples.at(-1)?.nodeRssMb ?? null, 1) },
+    chromiumVmSwapPages: { max: max(nums(samples, (s) => s.chromiumVmSwapPages)) },
+    activeMediaHostsMax: max(nums(samples, (s) => s.activeMediaHosts)),
+    systemSwapActivityRawDeltaPagesMax: max(nums(samples, (s) => s.systemSwapActivityRawDeltaPages)),
+    systemSwapActivityPagesPer2sMax: round(max(nums(samples, (s) => s.systemSwapActivityPagesPer2s)), 2),
+    pageSizeBytes: samples[0]?.pageSizeBytes ?? null,
+    guardEvents: summary.guard?.events?.length ?? 0, guardPausedTotalMs: summary.guard?.pausedTotalMs ?? 0, guardResumeCount: summary.guard?.resumeCount ?? 0,
+    guardSystemLimits: summary.guard?.limits ?? null, guardBaseline: summary.guard?.baseline ?? null,
     activeIntervalsMax: max(nums(samples, (s) => s.listenerTotals?.activeIntervals)), activeTimeoutsMax: max(nums(samples, (s) => s.listenerTotals?.activeTimeouts)),
     originUsageBytes: { first: samples[0]?.physicalStorage?.originUsageBytes ?? null, max: max(nums(samples, (s) => s.physicalStorage?.originUsageBytes)), last: samples.at(-1)?.physicalStorage?.originUsageBytes ?? null },
     profileBytes: { first: samples[0]?.physicalStorage?.profileBytes ?? null, max: max(nums(samples, (s) => s.physicalStorage?.profileBytes)), last: samples.at(-1)?.physicalStorage?.profileBytes ?? null },

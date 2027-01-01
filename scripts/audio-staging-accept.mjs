@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import assert from 'node:assert/strict';
 
-const port = 4292, url = `http://127.0.0.1:${port}`, out = resolve('docs/evidence/audio3r2');
+const port = 4292, url = `http://127.0.0.1:${port}`, out = resolve(process.env.GF_AUDIO_STAGING_OUT ?? 'docs/evidence/audio3r2');
 await mkdir(out, { recursive: true });
 const work = await mkdtemp(resolve(tmpdir(), 'gf-stg-'));
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));

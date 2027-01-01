@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import assert from 'node:assert/strict';
 const port = 4291, url = `http://127.0.0.1:${port}`;
-const shots = resolve('docs/evidence/audio3r2'); await mkdir(shots, { recursive: true });
+const shots = resolve(process.env.GF_AUDIO_R2_OUT ?? 'docs/evidence/audio3r2'); await mkdir(shots, { recursive: true });
 const work = await mkdtemp(resolve(tmpdir(), 'gf-ar2-')); const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 function wav(seconds, bits = 8, value = 128) {
   const sr = 8000, bps = bits / 8, size = Math.floor(seconds * sr) * bps, b = Buffer.alloc(44 + size);

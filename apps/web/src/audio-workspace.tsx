@@ -48,6 +48,11 @@ import './audio-workspace.css';
 
 type T = (zh: string, en: string) => string;
 const AUDIO_WRITER_ID = typeof crypto !== 'undefined' && crypto.randomUUID ? 'tab-' + crypto.randomUUID() : 'tab-local';
+function assetVersionsMap(list: readonly AudioAsset[]): Record<string, string | undefined> {
+  const out: Record<string, string | undefined> = {};
+  for (const a of list) out[a.id] = a.contentSha256 ?? a.storageKey;
+  return out;
+}
 
 const LANG_OPTIONS = [
   ['zh-Hans', '简体中文'], ['zh-Hant', '繁體中文'], ['en', 'English'], ['ja', '日本語'], ['ko', '한국어'], ['fr', 'Français'], ['de', 'Deutsch'], ['es', 'Español'],
@@ -155,6 +160,7 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
   const persistChainRef = useRef<Promise<void>>(Promise.resolve());
   const lastPersistRef = useRef(0);
   const mountedRef = useRef(true);
+  const unresolvedProgressRef = useRef(false);
   type PlaybackRuntime = {
     book?: AudioBookMeta;
     chapters: StoredAudioChapter[];
@@ -390,6 +396,9 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
   function persistProgressNow(sync = false): Promise<void> {
     const rt = runtimeRef.current;
     if (!rt.book || !rt.owned) return Promise.resolve();
+    // R3-01: while saved progress is unresolved (no unique trusted mapping), never overwrite the
+    // last trusted saved position with a temporary hint until the user explicitly seeks/jumps.
+    if (unresolvedProgressRef.current) return Promise.resolve();
     const snap = snapshotProgress(rt);
     if (!snap) return Promise.resolve();
     if (sync) setLastPersistAt(snap.updatedAt);
@@ -481,13 +490,14 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
     setError('');
     setView('player');
     void touchAudioBook(owner, bookId);
-    const restored = restoreMediaProgress(prog, chs);
+    const restored = restoreMediaProgress(prog, chs, { assetVersions: assetVersionsMap(as) });
     const ci = Math.max(0, Math.min(chs.length - 1, restored.chapterIndex));
     const chapter = chs[ci];
     if (!chapter) return;
     runtimeRef.current.owned = false;
     runtimeRef.current.writerFence = undefined;
     runtimeRef.current.progressRevision = prog?.revision;
+    unresolvedProgressRef.current = restored.unresolved === true;
     setNeedsReview(restored.needsReview || restored.unresolved === true);
     if (restored.unresolved || restored.needsReview) {
       setNotice(
@@ -702,6 +712,7 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
     const chapter = rt.chapters[rt.chapterIndex];
     if (!book || !chapter) return;
     if (!(await claimOwnership())) return;
+    unresolvedProgressRef.current = false;
     setNeedsReview(false);
     // Locate by asset identity and range, not ambiguous global milliseconds.
     for (let ci = 0; ci < rt.chapters.length; ci++) {
@@ -745,6 +756,7 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
     await persistProgressNow(true);
     const wasPlaying = rt.playing;
     await loadRange(book, rt.chapters, rt.assets, rt.chapterIndex, next, 0, wasPlaying, rt.rate);
+    unresolvedProgressRef.current = false;
     await persistProgressNow(true);
   }
   async function jumpChapter(index: number) {
@@ -758,6 +770,7 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
     stopAudioForSwitch();
     setChapterIndex(index);
     await loadRange(book, rt.chapters, rt.assets, index, 0, 0, wasPlaying, rt.rate);
+    unresolvedProgressRef.current = false;
     await persistProgressNow(true);
   }
   async function changeRate(v: number) {
@@ -915,10 +928,11 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
         `Audio source replaced/relinked (${result.mode} · ${result.identityEvidence ?? 'unknown'}); new version preserves original; ranges/subtitles/progress migrated by compatibility`,
       ),
     );
-    const restored = restoreMediaProgress(prog, updatedChapters);
+    const restored = restoreMediaProgress(prog, updatedChapters, { assetVersions: assetVersionsMap(updatedAssets) });
     runtimeRef.current.owned = false;
     runtimeRef.current.writerFence = undefined;
     runtimeRef.current.progressRevision = prog?.revision;
+    unresolvedProgressRef.current = restored.unresolved === true;
     setNeedsReview(restored.needsReview || restored.unresolved === true);
     setChapterIndex(Math.max(0, Math.min(updatedChapters.length - 1, restored.chapterIndex)));
     setRangeIndex(restored.rangeIndex);
@@ -996,13 +1010,14 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
     if (updated) setPlayerBook(updated);
     setSubtitleTracks(await listSubtitleTracks(owner, playerBook.id));
     setNotice(t('已合并下一音频章节的范围引用（未复制音频）', 'Merged next audio chapter range references (no audio duplicated)'));
-    const restored = restoreMediaProgress(prog, chs);
+    const restored = restoreMediaProgress(prog, chs, { assetVersions: assetVersionsMap(assets) });
     const ci = Math.max(0, Math.min(chs.length - 1, restored.chapterIndex));
     const chapter = chs[ci];
     if (chapter) {
       runtimeRef.current.owned = false;
       runtimeRef.current.writerFence = undefined;
       runtimeRef.current.progressRevision = prog?.revision;
+      unresolvedProgressRef.current = restored.unresolved === true;
       setNeedsReview(restored.needsReview || restored.unresolved === true);
       setChapterIndex(ci);
       setRangeIndex(restored.rangeIndex);
@@ -1024,10 +1039,11 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
     if (updated) setPlayerBook(updated);
     setSubtitleTracks(await listSubtitleTracks(owner, playerBook.id));
     setNotice(t('已合并上一音频章节（保留稳定范围/进度身份）', 'Merged previous audio chapter (stable range/progress identity preserved)'));
-    const restored = restoreMediaProgress(prog, chs);
+    const restored = restoreMediaProgress(prog, chs, { assetVersions: assetVersionsMap(assets) });
     runtimeRef.current.owned = false;
     runtimeRef.current.writerFence = undefined;
     runtimeRef.current.progressRevision = prog?.revision;
+    unresolvedProgressRef.current = restored.unresolved === true;
     setNeedsReview(restored.needsReview || restored.unresolved === true);
     setChapterIndex(restored.chapterIndex);
     setRangeIndex(restored.rangeIndex);

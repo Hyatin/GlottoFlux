@@ -973,96 +973,277 @@ export type RestoredMediaProgress = Readonly<{
   playbackRate: number;
   needsReview: boolean;
   unresolved?: boolean;
+  ambiguous?: boolean;
+  versionMismatch?: boolean;
+  legacyAbsoluteMismatch?: boolean;
+  /** Original trusted media time when no exact unique new range could be verified. */
+  preservedAbsoluteMediaMs?: number;
 }>;
 
+export type RestoreMediaProgressOptions = Readonly<{
+  assetVersions?: Readonly<Record<string, string | undefined>>;
+}>;
+
+type RangeHit = Readonly<{
+  chapter: AudioChapter;
+  chapterIndex: number;
+  rangeIndex: number;
+  range: MediaRange;
+}>;
+
+/**
+ * Restore saved media progress by stable identity and verified original media time.
+ * Priority: trusted asset identity/version -> valid stable range identity -> original media time
+ * on the same asset -> new range containing that time -> explicit review when not unique.
+ * Old chapter/range indexes are hints only and never override a verified original media time.
+ * All range containment uses half-open [start, end) intervals; the terminal asset end maps to
+ * the unique last range end offset without inventing a new position.
+ */
 export function restoreMediaProgress(
   progress: Partial<AudioMediaProgress> | undefined,
   chapters: readonly AudioChapter[],
+  options?: RestoreMediaProgressOptions,
 ): RestoredMediaProgress {
   const rate = typeof progress?.playbackRate === 'number' && Number.isFinite(progress.playbackRate) ? Math.max(0.25, Math.min(4, progress.playbackRate)) : 1;
-  const offsetRaw = typeof progress?.offsetInRangeMs === 'number' && Number.isFinite(progress.offsetInRangeMs) ? Math.max(0, progress.offsetInRangeMs) : 0;
-  if (!chapters.length)
-    return { chapterIndex: 0, rangeIndex: 0, rangeStartMs: 0, rangeEndMs: 0, offsetInRangeMs: 0, absoluteMediaMs: 0, playbackRate: rate, needsReview: true, unresolved: true };
-  const pickRange = (chapter: AudioChapter, chapterIndex: number, ri: number): RestoredMediaProgress | undefined => {
-    const range = chapter.ranges[ri];
-    if (!range) return undefined;
-    const off = Math.max(0, Math.min(Math.max(0, range.endMs - range.startMs), offsetRaw));
-    const clampChanged = off !== offsetRaw;
-    const absolute = range.startMs + off;
-    const legacyAbsoluteWrong =
-      typeof progress?.absoluteMediaMs === 'number' &&
-      Math.abs(progress.absoluteMediaMs - absolute) > 1 &&
-      Math.abs(progress.absoluteMediaMs - absolute * rate) > 1;
-    const needsReview = progress?.needsReview === true || clampChanged || legacyAbsoluteWrong;
+  const offsetInput = typeof progress?.offsetInRangeMs === 'number' && Number.isFinite(progress.offsetInRangeMs) ? Math.max(0, progress.offsetInRangeMs) : 0;
+  const oldStart = typeof progress?.rangeStartMs === 'number' && Number.isFinite(progress.rangeStartMs) ? progress.rangeStartMs : undefined;
+  const oldEnd = typeof progress?.rangeEndMs === 'number' && Number.isFinite(progress.rangeEndMs) ? progress.rangeEndMs : undefined;
+  const absInput = typeof progress?.absoluteMediaMs === 'number' && Number.isFinite(progress.absoluteMediaMs) ? Math.max(0, progress.absoluteMediaMs) : undefined;
+  const oldBounds = oldStart !== undefined && oldEnd !== undefined && oldEnd > oldStart ? { start: oldStart, end: oldEnd } : undefined;
+  let boundsClamped = false;
+  let trustedTime: number | undefined;
+  let legacyAbsoluteMismatch = false;
+  if (oldBounds) {
+    const len = oldBounds.end - oldBounds.start;
+    const clampedOffset = Math.max(0, Math.min(len, offsetInput));
+    boundsClamped = Math.abs(clampedOffset - offsetInput) > 1e-6;
+    trustedTime = oldBounds.start + clampedOffset;
+    if (absInput !== undefined && Math.abs(absInput - trustedTime) > 1) legacyAbsoluteMismatch = true;
+  } else if (absInput !== undefined) {
+    // Legacy records without range bounds still carry a canonical absolute media position.
+    trustedTime = absInput;
+  }
+  const priorReview = progress?.needsReview === true;
+  const currentVersion = progress?.assetId !== undefined ? options?.assetVersions?.[progress.assetId] : undefined;
+  const versionMismatch = Boolean(progress?.assetVersion && currentVersion !== undefined && progress.assetVersion !== currentVersion);
+  const baseReview = priorReview || boundsClamped || legacyAbsoluteMismatch || versionMismatch;
+  const flags = {
+    ...(legacyAbsoluteMismatch ? { legacyAbsoluteMismatch: true } : {}),
+    ...(versionMismatch ? { versionMismatch: true } : {}),
+  };
+  if (!chapters.length) {
+    return { chapterIndex: 0, rangeIndex: 0, rangeStartMs: 0, rangeEndMs: 0, offsetInRangeMs: 0, absoluteMediaMs: 0, playbackRate: rate, needsReview: true, unresolved: true, ...flags };
+  }
+  const allHits: RangeHit[] = [];
+  for (let ci = 0; ci < chapters.length; ci++) {
+    const c = chapters[ci]!;
+    for (let ri = 0; ri < c.ranges.length; ri++) allHits.push({ chapter: c, chapterIndex: ci, rangeIndex: ri, range: c.ranges[ri]! });
+  }
+  if (!allHits.length) {
+    const ci = Math.max(0, Math.min(chapters.length - 1, progress?.chapterIndex ?? 0));
+    const chapterId = chapters[ci]?.id;
+    return { chapterIndex: ci, rangeIndex: 0, ...(chapterId ? { chapterId } : {}), rangeStartMs: 0, rangeEndMs: 0, offsetInRangeMs: 0, absoluteMediaMs: 0, playbackRate: rate, needsReview: true, unresolved: true, ...flags };
+  }
+  const lenOf = (r: MediaRange) => Math.max(0, r.endMs - r.startMs);
+  const make = (
+    hit: RangeHit,
+    offset: number,
+    extra: { needsReview?: boolean; unresolved?: boolean; ambiguous?: boolean; keepAssetId?: boolean } = {},
+  ): RestoredMediaProgress => {
+    const len = lenOf(hit.range);
+    const off = Math.max(0, Math.min(len, Number.isFinite(offset) ? offset : 0));
+    const needsReview = extra.needsReview ?? false;
     return {
-      chapterIndex,
-      rangeIndex: ri,
-      assetId: range.assetId,
-      ...(range.id ? { rangeId: range.id } : {}),
-      chapterId: chapter.id,
-      rangeStartMs: range.startMs,
-      rangeEndMs: range.endMs,
+      chapterIndex: hit.chapterIndex,
+      rangeIndex: hit.rangeIndex,
+      assetId: hit.range.assetId,
+      ...(hit.range.id ? { rangeId: hit.range.id } : {}),
+      chapterId: hit.chapter.id,
+      rangeStartMs: hit.range.startMs,
+      rangeEndMs: hit.range.endMs,
       offsetInRangeMs: off,
-      absoluteMediaMs: absolute,
+      absoluteMediaMs: hit.range.startMs + off,
       playbackRate: rate,
       needsReview,
+      ...(extra.unresolved ? { unresolved: true } : {}),
+      ...(extra.ambiguous ? { ambiguous: true } : {}),
+      ...(needsReview && trustedTime !== undefined ? { preservedAbsoluteMediaMs: trustedTime } : {}),
+      ...flags,
     };
   };
-  const assetId = progress?.assetId;
-  if (assetId !== undefined) {
-    const candidates: RestoredMediaProgress[] = [];
-    if (progress?.rangeId) {
-      for (let ci = 0; ci < chapters.length; ci++) {
-        const c = chapters[ci]!;
-        const ri = c.ranges.findIndex((r) => r.id === progress.rangeId);
-        if (ri >= 0) {
-          const candidate = pickRange(c, ci, ri)!;
-          if (candidate.assetId === assetId) candidates.push(candidate);
-        }
-      }
-    }
-    if (!candidates.length) {
-      for (let ci = 0; ci < chapters.length; ci++) {
-        const c = chapters[ci]!;
-        for (let ri = 0; ri < c.ranges.length; ri++) {
-          const r = c.ranges[ri]!;
-          if (r.assetId !== assetId) continue;
-          const candidate = pickRange(c, ci, ri)!;
-          if (progress?.rangeStartMs === r.startMs && progress?.rangeEndMs === r.endMs) return candidate;
-          if (progress?.rangeIndex === ri && progress?.chapterIndex === ci) return candidate;
-          candidates.push(candidate);
-        }
-      }
-    }
-    if (candidates.length === 1) return candidates[0]!;
-    if (candidates.length > 1) {
-      const byBounds = candidates.find((c) => c.rangeStartMs + offsetRaw <= c.rangeEndMs && c.rangeStartMs + offsetRaw >= c.rangeStartMs);
-      const selected = candidates.find((c) => c.rangeStartMs === progress?.rangeStartMs && c.rangeEndMs === progress?.rangeEndMs) ?? byBounds ?? candidates[0]!;
-      return { ...selected, needsReview: true };
-    }
-    const hint = Math.max(0, Math.min(chapters.length - 1, progress?.chapterIndex ?? 0));
-    const ch = chapters[hint]!;
-    const ri = Math.max(0, Math.min(ch.ranges.length - 1, progress?.rangeIndex ?? 0));
-    const r = ch.ranges[ri]!;
+  const hintHit = (pool: readonly RangeHit[]): RangeHit => {
+    const ci = Math.max(0, Math.min(chapters.length - 1, progress?.chapterIndex ?? 0));
+    const riRaw = typeof progress?.rangeIndex === 'number' && Number.isFinite(progress.rangeIndex) ? Math.max(0, Math.floor(progress.rangeIndex)) : 0;
+    const chapter = chapters[ci]!;
+    const ri = Math.max(0, Math.min(Math.max(0, chapter.ranges.length - 1), riRaw));
+    return (
+      pool.find((h) => h.chapterIndex === ci && h.rangeIndex === ri) ??
+      pool.find((h) => h.chapterIndex === ci) ??
+      pool.find((h) => progress?.chapterId !== undefined && h.chapter.id === progress.chapterId) ??
+      pool[0]!
+    );
+  };
+  const unresolvedHint = (pool: readonly RangeHit[] | undefined): RestoredMediaProgress => {
+    const chosen = pool && pool.length ? hintHit(pool) : hintHit(allHits);
+    const len = lenOf(chosen.range);
     return {
-      chapterIndex: hint,
-      rangeIndex: ri,
-      ...(r.id ? { rangeId: r.id } : {}),
-      chapterId: ch.id,
-      rangeStartMs: r.startMs,
-      rangeEndMs: r.endMs,
+      chapterIndex: chosen.chapterIndex,
+      rangeIndex: chosen.rangeIndex,
+      ...(chosen.range.id ? { rangeId: chosen.range.id } : {}),
+      chapterId: chosen.chapter.id,
+      rangeStartMs: chosen.range.startMs,
+      rangeEndMs: chosen.range.endMs,
       offsetInRangeMs: 0,
-      absoluteMediaMs: r.startMs,
+      absoluteMediaMs: chosen.range.startMs,
       playbackRate: rate,
       needsReview: true,
       unresolved: true,
+      ...flags,
+      ...(trustedTime !== undefined ? { preservedAbsoluteMediaMs: trustedTime } : {}),
+      ...(len === 0 ? {} : {}),
     };
+  };
+  const oldBoundsMatch = (r: MediaRange) => oldBounds !== undefined && r.startMs === oldBounds.start && r.endMs === oldBounds.end;
+  const chooseAmong = (
+    pool: readonly RangeHit[],
+    opts: { useTimeOffset: boolean; allowBoundsTie?: boolean },
+  ): RestoredMediaProgress => {
+    // Stable range id within the same trusted asset pool is the strongest range identity.
+    const idMatches = progress?.rangeId ? pool.filter((h) => h.range.id === progress.rangeId) : [];
+    const boundsMatches = opts.allowBoundsTie === false ? [] : pool.filter((h) => oldBoundsMatch(h.range));
+    let selected: RangeHit | undefined;
+    let review = false;
+    let ambiguous = false;
+    if (idMatches.length === 1) {
+      if (boundsMatches.length === 1 && boundsMatches[0] !== idMatches[0]) {
+        selected = idMatches[0]!;
+        review = true;
+        ambiguous = true;
+      } else selected = idMatches[0]!;
+    } else if (idMatches.length > 1) {
+      selected = hintHit(idMatches);
+      review = true;
+      ambiguous = true;
+    } else if (boundsMatches.length === 1) {
+      selected = boundsMatches[0]!;
+    } else if (boundsMatches.length > 1) {
+      selected = hintHit(boundsMatches);
+      review = true;
+      ambiguous = true;
+    } else if (pool.length === 1) {
+      selected = pool[0]!;
+    } else {
+      selected = hintHit(pool);
+      review = true;
+      ambiguous = true;
+    }
+    const picked = selected!;
+    const offset = opts.useTimeOffset && trustedTime !== undefined ? trustedTime - picked.range.startMs : offsetInput;
+    const clamped = Math.max(0, Math.min(lenOf(picked.range), offset));
+    if (Math.abs(clamped - offset) > 1e-6) review = true;
+    return make(picked, clamped, { needsReview: baseReview || review, ...(ambiguous ? { ambiguous: true } : {}) });
+  };
+  const assetId = progress?.assetId;
+  const selectAssetByTime = (assetHits: readonly RangeHit[]): RestoredMediaProgress => {
+    const t = trustedTime!;
+    // Half-open containment [start, end): a boundary belongs to the range starting at that time.
+    const containing = assetHits.filter((h) => h.range.startMs <= t && t < h.range.endMs);
+    if (containing.length) return chooseAmong(containing, { useTimeOffset: true, allowBoundsTie: true });
+    // Terminal end/boundary without a range starting at t. Only exact end positions qualify.
+    const ending = assetHits.filter((h) => h.range.endMs === t && lenOf(h.range) > 0);
+    if (ending.length) {
+      const chosen = chooseAmong(ending, { useTimeOffset: true, allowBoundsTie: true });
+      const gapAfter = assetHits.some((h) => h.range.startMs > t);
+      return { ...chosen, needsReview: chosen.needsReview || gapAfter };
+    }
+    // Time falls in a gap or beyond every new range: retain old marker and require review.
+    let best: RangeHit | undefined;
+    let bestDist = Number.POSITIVE_INFINITY;
+    let tie = false;
+    for (const h of assetHits) {
+      const dist = t < h.range.startMs ? h.range.startMs - t : t > h.range.endMs ? t - h.range.endMs : 0;
+      if (dist < bestDist) { bestDist = dist; best = h; tie = false; }
+      else if (dist === bestDist) tie = true;
+    }
+    const selected = best!;
+    const clamped = Math.max(0, Math.min(lenOf(selected.range), t - selected.range.startMs));
+    return make(selected, clamped, { needsReview: true, unresolved: true, ...(tie ? { ambiguous: true } : {}) });
+  };
+  if (assetId !== undefined) {
+    const assetHits = allHits.filter((h) => h.range.assetId === assetId);
+    if (!assetHits.length) return unresolvedHint(undefined);
+    if (trustedTime !== undefined) return selectAssetByTime(assetHits);
+    // No trusted media time: valid range identity is next; indexes are only a review-flagged hint.
+    const idMatches = progress?.rangeId ? assetHits.filter((h) => h.range.id === progress.rangeId) : [];
+    if (idMatches.length === 1) {
+      const off = Math.max(0, Math.min(lenOf(idMatches[0]!.range), offsetInput));
+      return make(idMatches[0]!, off, { needsReview: baseReview || Math.abs(off - offsetInput) > 1e-6 });
+    }
+    if (idMatches.length > 1) {
+      const chosen = hintHit(idMatches);
+      const off = Math.max(0, Math.min(lenOf(chosen.range), offsetInput));
+      return make(chosen, off, { needsReview: true, ambiguous: true });
+    }
+    // No usable range id: only an unambiguous single range (or explicit review) is safe.
+    const chosen = hintHit(assetHits);
+    const off = Math.max(0, Math.min(lenOf(chosen.range), offsetInput));
+    return make(chosen, off, { needsReview: baseReview || assetHits.length > 1 || Math.abs(off - offsetInput) > 1e-6, ...(assetHits.length > 1 ? { ambiguous: true } : {}) });
   }
-  const ci = Math.max(0, Math.min(chapters.length - 1, progress?.chapterIndex ?? 0));
-  const ch = chapters[ci]!;
-  const ri = Math.max(0, Math.min(ch.ranges.length - 1, progress?.rangeIndex ?? 0));
-  const result = pickRange(ch, ci, ri)!;
-  return { ...result, needsReview: result.needsReview || (progress?.chapterIndex !== undefined && progress.chapterIndex !== ci) };
+  // Legacy progress without assetId: a globally unique range id can still anchor the range,
+  // otherwise old bounds/time are verified within the hinted chapter and flagged for review.
+  if (progress?.rangeId) {
+    const idHits = allHits.filter((h) => h.range.id === progress.rangeId);
+    if (idHits.length === 1) {
+      const hit = idHits[0]!;
+      if (trustedTime !== undefined) {
+        const within = trustedTime >= hit.range.startMs && trustedTime <= hit.range.endMs;
+        if (within) {
+          const off = Math.max(0, Math.min(lenOf(hit.range), trustedTime - hit.range.startMs));
+          return make(hit, off, { needsReview: baseReview || Math.abs(off - (trustedTime - hit.range.startMs)) > 1e-6 });
+        }
+      } else {
+        const off = Math.max(0, Math.min(lenOf(hit.range), offsetInput));
+        return make(hit, off, { needsReview: baseReview || Math.abs(off - offsetInput) > 1e-6 });
+      }
+    } else if (idHits.length > 1) {
+      const chosen = hintHit(idHits);
+      const off = trustedTime !== undefined ? Math.max(0, Math.min(lenOf(chosen.range), trustedTime - chosen.range.startMs)) : Math.max(0, Math.min(lenOf(chosen.range), offsetInput));
+      return make(chosen, off, { needsReview: true, ambiguous: true, ...(trustedTime !== undefined ? {} : {}) });
+    }
+  }
+  const hintChapterIndex = Math.max(0, Math.min(chapters.length - 1, progress?.chapterIndex ?? 0));
+  const hintChapter = chapters[hintChapterIndex]!;
+  const hintedRanges = allHits.filter((h) => h.chapterIndex === hintChapterIndex);
+  const pool = hintedRanges.length ? hintedRanges : allHits;
+  if (trustedTime !== undefined) {
+    const t = trustedTime;
+    const containing = pool.filter((h) => h.range.startMs <= t && t < h.range.endMs);
+    if (containing.length === 1) {
+      const hit = containing[0]!;
+      const off = t - hit.range.startMs;
+      const hintMatched = (progress?.chapterIndex === undefined || progress.chapterIndex === hit.chapterIndex) && (progress?.rangeIndex === undefined || progress.rangeIndex === hit.rangeIndex);
+      return make(hit, off, { needsReview: baseReview || !oldBoundsMatch(hit.range) || !hintMatched });
+    }
+    if (containing.length > 1) {
+      const chosen = hintHit(containing);
+      const off = t - chosen.range.startMs;
+      return make(chosen, off, { needsReview: true, ambiguous: true });
+    }
+    const ending = pool.filter((h) => h.range.endMs === t && lenOf(h.range) > 0);
+    if (ending.length === 1) {
+      const hit = ending[0]!;
+      const hintMatched = (progress?.chapterIndex === undefined || progress.chapterIndex === hit.chapterIndex) && (progress?.rangeIndex === undefined || progress.rangeIndex === hit.rangeIndex);
+      return make(hit, lenOf(hit.range), { needsReview: baseReview || !oldBoundsMatch(hit.range) || !hintMatched });
+    }
+    const chosen = hintHit(pool);
+    const off = Math.max(0, Math.min(lenOf(chosen.range), t - chosen.range.startMs));
+    return make(chosen, off, { needsReview: true, unresolved: true });
+  }
+  const hintedRiRaw = typeof progress?.rangeIndex === 'number' && Number.isFinite(progress.rangeIndex) ? Math.max(0, Math.floor(progress.rangeIndex)) : 0;
+  const indexClamped = progress?.chapterIndex !== undefined && progress.chapterIndex !== hintChapterIndex || (typeof progress?.rangeIndex === 'number' && progress.rangeIndex !== Math.min(Math.max(0, hintChapter.ranges.length - 1), hintedRiRaw));
+  const chosen = hintHit(pool);
+  const off = Math.max(0, Math.min(lenOf(chosen.range), offsetInput));
+  return make(chosen, off, { needsReview: baseReview || indexClamped || pool.length > 1 || Math.abs(off - offsetInput) > 1e-6, ...(pool.length > 1 ? { ambiguous: true } : {}) });
 }
 
 export const AUDIO_CAPABILITY_MATRIX = Object.freeze({

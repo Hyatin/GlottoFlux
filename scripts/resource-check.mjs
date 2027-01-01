@@ -8,6 +8,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statfsSync, existsSync } 
 import { resolve } from 'node:path';
 import { strict as assert } from 'node:assert';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { PAGE_SIZE_BYTES, readMemInfo, readSwapActivityPages } from './lib/resource-guard.mjs';
 const mode = process.argv[2];
 assert(['baseline', 'listeners', 'database'].includes(mode));
 const root = resolve('test-results');
@@ -15,17 +16,18 @@ mkdirSync(root, { recursive: true });
 const dir = mkdtempSync(root + '/isolate-');
 let ctx, monitor, stop, sw;
 function health() {
-  const field = (p, re) => Number(readFileSync(p, 'utf8').match(re)[1]);
-  const mem = field('/proc/meminfo', /MemAvailable:\s+(\d+)/);
-  const pages = field('/proc/vmstat', /pswpin (\d+)/) + field('/proc/vmstat', /pswpout (\d+)/);
+  const memInfo = readMemInfo();
+  const mem = memInfo.memAvailableMb * 1024;
+  const pages = readSwapActivityPages().activityPages;
   const disk = statfsSync(root);
   const temp = Number(readFileSync('/sys/class/thermal/thermal_zone0/temp')) / 1000;
-  const data = { mem, pages, temp, free: disk.bavail * disk.bsize };
+  const data = { mem, pages, pageSizeBytes: PAGE_SIZE_BYTES, swapUsedPages: memInfo.swapUsedPages, swapActivityWindow: '2s', swapActivityDeltaPages: sw === undefined ? 0 : pages - sw, temp, free: disk.bavail * disk.bsize };
   if (mem <= 1048576 || temp >= 75 || data.free < 5 * 2 ** 30 || (sw !== undefined && pages - sw > 512))
     throw Error('resource guard ' + JSON.stringify(data));
   sw = pages;
   return data;
 }
+
 let code = '';
 const server = createServer((req, res) => {
   res.setHeader('Cache-Control', 'no-store');

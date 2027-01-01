@@ -1,10 +1,11 @@
 import { chromium } from '@playwright/test';
 import { createServer } from 'node:http';
 import { appendFile, mkdir, mkdtemp, readFile, writeFile, rm, readdir, stat } from 'node:fs/promises';
-import { existsSync, readFileSync, readdirSync, statfsSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
+import { ResourceGuard, PAGE_SIZE_BYTES, readProcessTree, findProcessRootByMarker, topProcessDiagnostics } from './lib/resource-guard.mjs';
 
 const port = Number(process.env.GF_ENDURANCE_PORT ?? 4293);
 const url = `http://127.0.0.1:${port}`;
@@ -39,7 +40,7 @@ if (resume && existsSync(statePath)) {
   } catch {}
 }
 const startedAtMs = state.startedAtMs;
-const plannedEndMs = state.plannedEndMs;
+let plannedEndMs = state.plannedEndMs;
 await writeFile(metaPath, JSON.stringify({ ...state, samplesPath, eventsPath, status: 'running', exitCode: null }, null, 2));
 async function saveState(patch = {}) {
   state = { ...state, ...patch, pid: process.pid, version };
@@ -70,64 +71,8 @@ function wavTone(seconds, sr = 8000, freq = 220, bits = 16) {
   return b;
 }
 
-// System / process / storage metrics
-function readProcTree(rootPid) {
-  if (!rootPid || !existsSync(`/proc/${rootPid}`)) return { rssKb: 0, swapKb: 0, cpuJiffies: 0, pids: 0 };
-  const children = new Map();
-  const info = new Map();
-  for (const name of readdirSync('/proc')) {
-    if (!/^\d+$/.test(name)) continue;
-    let st;
-    try { st = readFileSync(`/proc/${name}/stat`, 'utf8'); } catch { continue; }
-    const close = st.lastIndexOf(')');
-    const f = st.slice(close + 2).split(' ');
-    const ppid = Number(f[1]);
-    const utime = Number(f[11]) || 0, stime = Number(f[12]) || 0;
-    if (!children.has(ppid)) children.set(ppid, []);
-    children.get(ppid).push(Number(name));
-    info.set(Number(name), { utime, stime });
-  }
-  let rssKb = 0, swapKb = 0, cpu = 0, pids = 0;
-  const stack = [rootPid], seen = new Set();
-  while (stack.length) {
-    const pid = stack.pop();
-    if (seen.has(pid)) continue; seen.add(pid);
-    const inf = info.get(pid);
-    if (inf) { cpu += inf.utime + inf.stime; pids++; }
-    try {
-      const status = readFileSync(`/proc/${pid}/status`, 'utf8');
-      const m = /VmRSS:\s+(\d+)\s+kB/.exec(status);
-      if (m) rssKb += Number(m[1]);
-      const sm = /VmSwap:\s+(\d+)\s+kB/.exec(status);
-      if (sm) swapKb += Number(sm[1]);
-    } catch {}
-    for (const c of children.get(pid) ?? []) stack.push(c);
-  }
-  return { rssKb, swapKb, cpuJiffies: cpu, pids };
-}
-function findChromiumRoot() {
-  for (const name of readdirSync('/proc')) {
-    if (!/^\d+$/.test(name)) continue;
-    try {
-      const cmd = readFileSync(`/proc/${name}/cmdline`, 'utf8').replace(/\0/g, ' ');
-      if (cmd.includes(`--user-data-dir=${profile}`) && !cmd.includes('--type=')) return Number(name);
-    } catch {}
-  }
-  return undefined;
-}
-function readMemInfo() {
-  const txt = readFileSync('/proc/meminfo', 'utf8');
-  const g = (k) => Number((new RegExp(`${k}:\\s+(\\d+)`).exec(txt) ?? [])[1] ?? 0);
-  const swapTotal = g('SwapTotal'), swapFree = g('SwapFree');
-  return { memAvailableMb: g('MemAvailable') / 1024, swapUsedPages: (swapTotal - swapFree) / 4, swapTotalMb: swapTotal / 1024 };
-}
-function readTempC() {
-  for (const z of ['/sys/class/thermal/thermal_zone0/temp', '/sys/class/thermal/thermal_zone1/temp']) {
-    try { return Number(readFileSync(z, 'utf8').trim()) / 1000; } catch {}
-  }
-  return null;
-}
-function diskFreeBytes() { try { const st = statfsSync('/'); return st.bavail * st.bsize; } catch { return null; } }
+// Resource guard: dual-layer (system short-window + test process group), dynamic page size.
+function findChromiumRoot() { return findProcessRootByMarker(`--user-data-dir=${profile}`); }
 async function dirBytes(dir) {
   let total = 0;
   async function walk(d) {
@@ -142,14 +87,12 @@ async function dirBytes(dir) {
   await walk(dir);
   return total;
 }
-function readSwapActivityPages() {
-  try { const t = readFileSync('/proc/vmstat', 'utf8'); const a = Number((/pswpin (\d+)/.exec(t) ?? [])[1] ?? 0); const b = Number((/pswpout (\d+)/.exec(t) ?? [])[1] ?? 0); return a + b; } catch { return null; }
-}
-const baselineMem = readMemInfo();
-const baselineSwapActivity = readSwapActivityPages();
-const baselineDisk = diskFreeBytes();
-let baselineOwnSwapPages = null;
-const guard = { limits: { memAvailableMinMb: 1024, tempMaxC: 75, diskFreeMinBytes: 5 * 1024 * 1024 * 1024, swapDeltaMaxPages: 512 }, baseline: { ...baselineMem, swapActivityPages: baselineSwapActivity, ownChromiumSwapPages: null, diskFreeBytes: baselineDisk }, triggered: null };
+const sysGuard = new ResourceGuard();
+const guard = {
+  limits: { ...sysGuard.systemLimits, ...sysGuard.processLimits },
+  baseline: { ...sysGuard.baseline, pageSizeBytes: PAGE_SIZE_BYTES, pageSizeSource: 'getconf PAGESIZE' },
+  triggered: null, pausedTotalMs: 0, resumeCount: 0, events: [],
+};
 
 // Page instrumentation: listener/timer counts + playback accumulator
 function statsInit() {
@@ -344,13 +287,10 @@ async function readCdpMetrics(p) {
   } catch { return null; }
 }
 
-function resourceSample() {
-  const mem = readMemInfo();
-  const tempC = readTempC();
-  const diskFreeB = diskFreeBytes();
-  const root = findChromiumRoot();
-  const tree = readProcTree(root);
+function resourceSample(activeMediaHosts = 0) {
   const now = Date.now();
+  const root = findChromiumRoot();
+  const tree = readProcessTree(root);
   let cpuPct = null;
   if (lastSampleMetrics.lastCpuAt && tree.cpuJiffies >= lastSampleMetrics.lastCpuJiffies) {
     const tickHz = 100;
@@ -358,21 +298,33 @@ function resourceSample() {
     if (dt > 0) cpuPct = ((tree.cpuJiffies - lastSampleMetrics.lastCpuJiffies) / tickHz / dt) * 100;
   }
   lastSampleMetrics = { ...lastSampleMetrics, chromiumRssKb: tree.rssKb, chromiumCpuJiffies: tree.cpuJiffies, chromiumCpuPct: cpuPct, chromiumPids: tree.pids, lastCpuAt: now, lastCpuJiffies: tree.cpuJiffies, chromiumRootPid: root };
-  const swapActivityNow = readSwapActivityPages();
-  const swapActivityDeltaPages = swapActivityNow === null || baselineSwapActivity === null ? 0 : Math.max(0, swapActivityNow - baselineSwapActivity);
-  const swapUsedDeltaPages = mem.swapUsedPages - baselineMem.swapUsedPages;
-  const ownSwapPages = tree.swapKb / 4;
-  if (baselineOwnSwapPages === null && root) { baselineOwnSwapPages = ownSwapPages; guard.baseline.ownChromiumSwapPages = ownSwapPages; }
-  const ownSwapDeltaPages = baselineOwnSwapPages === null ? 0 : ownSwapPages - baselineOwnSwapPages;
-  let guardViolation = null;
-  if (mem.memAvailableMb < guard.limits.memAvailableMinMb) guardViolation = `MemAvailable ${mem.memAvailableMb.toFixed(0)}MB < ${guard.limits.memAvailableMinMb}MB`;
-  if (tempC !== null && tempC >= guard.limits.tempMaxC) guardViolation = `temp ${tempC.toFixed(1)}C >= ${guard.limits.tempMaxC}C`;
-  if (diskFreeB !== null && diskFreeB < guard.limits.diskFreeMinBytes) guardViolation = `diskFree ${(diskFreeB / 1048576).toFixed(0)}MB < 5GiB`;
-  // Own Chromium process-group swap delta is the actionable test resource guard on this shared host;
-  // global swap activity from unrelated services is retained separately as a diagnostic field.
-  const swapDeltaPages = ownSwapDeltaPages;
-  if (ownSwapDeltaPages > guard.limits.swapDeltaMaxPages) guardViolation = `chromiumSwapDelta ${ownSwapDeltaPages.toFixed(0)} pages > ${guard.limits.swapDeltaMaxPages}`;
-  return { mem, tempC, diskFreeBytes: diskFreeB, swapDeltaPages, ownSwapDeltaPages, swapActivityDeltaPages, swapUsedDeltaPages, guardViolation, chromiumRssKb: tree.rssKb, chromiumSwapKb: tree.swapKb, chromiumCpuPct: cpuPct, chromiumPids: tree.pids, chromiumRootPid: root };
+  const chk = sysGuard.checkAll({ nowMs: now, chromiumRootPid: root, chromiumTree: tree, activeMediaHosts });
+  const sys = chk.system;
+  const proc = chk.process;
+  return {
+    mem: { memAvailableMb: sys.memAvailableMb, swapUsedPages: sys.swapUsedPages },
+    tempC: sys.tempC,
+    diskFreeBytes: sys.diskFreeBytes,
+    pageSizeBytes: sys.pageSizeBytes,
+    swapDeltaPages: proc.chromiumVmSwapDeltaPages,
+    ownSwapDeltaPages: proc.chromiumVmSwapDeltaPages,
+    swapActivityDeltaPages: sys.swapActivityCumulativeDeltaPages,
+    swapUsedDeltaPages: sys.swapUsedDeltaPages,
+    systemSwapActivityRawDeltaPages: sys.swapActivityRawDeltaPages,
+    systemSwapActivityWindowMs: sys.swapActivityWindowMs,
+    systemSwapActivityPagesPer2s: sys.swapActivityPagesPer2s,
+    chromiumRssKb: tree.rssKb,
+    chromiumSwapKb: tree.swapKb,
+    chromiumVmSwapPages: proc.chromiumSwapPages,
+    chromiumCpuPct: cpuPct,
+    chromiumPids: tree.pids,
+    chromiumRootPid: root,
+    nodeRssMb: proc.nodeRssMb,
+    nodeHeapUsedMb: proc.nodeHeapUsedMb,
+    activeMediaHosts,
+    guardViolation: chk.violation,
+    violations: chk.violations,
+  };
 }
 
 async function launchBrowser() {
@@ -603,7 +555,7 @@ async function sample(tag = 'periodic') {
   const raw = p ? await rawPageStats(p) : null;
   const dbg = p ? await readAudioDb(p) : null;
   const cdp = p ? await readCdpMetrics(p) : null;
-  const res = resourceSample();
+  const res = resourceSample(raw?.audioCount ?? 0);
   // combine listener/timer stats across open pages
   let listenerTotals = { listeners: 0, windowListeners: 0, documentListeners: 0, mediaListeners: 0, activeIntervals: 0, activeTimeouts: 0 };
   for (const pg of openPages.keys()) {
@@ -638,7 +590,13 @@ async function sample(tag = 'periodic') {
     chromiumPids: res.chromiumPids, chromiumRootPid: res.chromiumRootPid ?? null,
     jsHeapUsedMb: cdp ? Number(cdp.jsHeapUsedMB.toFixed(2)) : null, jsHeapTotalMb: cdp ? Number(cdp.jsHeapTotalMB.toFixed(2)) : null,
     jsNodes: cdp?.nodes ?? null, jsDocuments: cdp?.documents ?? null,
-    tempC: res.tempC, memAvailableMb: Number(res.mem.memAvailableMb.toFixed(1)), swapUsedPages: res.mem.swapUsedPages, swapDeltaPages: res.swapDeltaPages, ownSwapDeltaPages: res.ownSwapDeltaPages, chromiumSwapKb: res.chromiumSwapKb, swapActivityDeltaPages: res.swapActivityDeltaPages, swapUsedDeltaPages: res.swapUsedDeltaPages,
+    pageSizeBytes: res.pageSizeBytes, tempC: res.tempC, memAvailableMb: Number(res.mem.memAvailableMb.toFixed(1)),
+    swapUsedPages: res.mem.swapUsedPages, swapDeltaPages: res.swapDeltaPages, ownSwapDeltaPages: res.ownSwapDeltaPages,
+    chromiumSwapKb: res.chromiumSwapKb, chromiumVmSwapPages: res.chromiumVmSwapPages,
+    swapActivityDeltaPages: res.swapActivityDeltaPages, swapUsedDeltaPages: res.swapUsedDeltaPages,
+    systemSwapActivityRawDeltaPages: res.systemSwapActivityRawDeltaPages, systemSwapActivityWindowMs: res.systemSwapActivityWindowMs,
+    systemSwapActivityPagesPer2s: res.systemSwapActivityPagesPer2s,
+    nodeRssMb: res.nodeRssMb, nodeHeapUsedMb: res.nodeHeapUsedMb, activeMediaHosts: res.activeMediaHosts,
     diskFreeMb: res.diskFreeBytes === null ? null : Number((res.diskFreeBytes / 1048576).toFixed(0)),
     physicalStorage: { originUsageBytes: dbg?.estimate?.usage ?? null, originQuotaBytes: dbg?.estimate?.quota ?? null, profileBytes: physicalProfileBytes },
     logicalRecords: dbg?.counts ?? null, bookStructure: dbg?.books?.[0] ?? null,
@@ -761,12 +719,47 @@ try {
   const transfer1AtMs = startedAtMs + Math.max(8000, durationSec * 1000 * 0.22);
   const transfer2AtMs = startedAtMs + Math.max(16000, durationSec * 1000 * 0.52);
   let transfersDone = 0, restarted = false, lastGuardCheck = 0, lastEnsure = 0, lastSampleAt = Date.now();
+  const guardPollMs = Number(process.env.GF_GUARD_POLL_MS ?? 2000);
+  const guardWaitMaxMs = Number(process.env.GF_GUARD_WAIT_MS ?? 180000);
   while (Date.now() < plannedEndMs && !guardTriggered && !sigStop) {
     const now = Date.now();
-    if (now - lastGuardCheck >= 5000) {
+    if (now - lastGuardCheck >= guardPollMs) {
       lastGuardCheck = now;
-      const res = resourceSample();
-      if (res.guardViolation) { guardTriggered = { at: new Date().toISOString(), elapsedSec: Math.round((now - startedAtMs) / 1000), reason: res.guardViolation }; guard.triggered = guardTriggered; break; }
+      const root = findChromiumRoot();
+      let hosts = 0;
+      if (primary) hosts = await primary.evaluate(() => document.querySelectorAll('audio').length).catch(() => 0);
+      const chk = sysGuard.checkAll({ nowMs: now, chromiumRootPid: root, activeMediaHosts: hosts });
+      if (chk.violation) {
+        const detected = { at: new Date().toISOString(), elapsedSec: Math.round((now - startedAtMs) / 1000), violations: chk.violations, system: chk.system, process: chk.process, topProcesses: topProcessDiagnostics() };
+        guard.events.push({ kind: 'pause', ...detected });
+        await recordEvent({ type: 'guard_pause', ...detected });
+        expectedPlaying = false;
+        try { await pauseAndSaveFinal(primary, 'guard-pause'); } catch {}
+        await flushAllPages().catch(() => {});
+        await context?.close().catch(() => {});
+        context = null; primary = null; openPages.clear();
+        const wait = await sysGuard.waitForSystemStable({ maxWaitMs: guardWaitMaxMs, stableWindows: 3, pollMs: guardPollMs });
+        await recordEvent({ type: 'guard_wait', stable: wait.stable, waitedMs: wait.waitedMs, lastSystem: wait.last, diagnostics: wait.diagnostics });
+        guard.events.push({ kind: 'wait', stable: wait.stable, waitedMs: wait.waitedMs, at: new Date().toISOString() });
+        if (!wait.stable || guard.resumeCount >= 3) {
+          guardTriggered = { at: new Date().toISOString(), elapsedSec: Math.round((Date.now() - startedAtMs) / 1000), reason: chk.violation, waitStable: wait.stable };
+          guard.triggered = guardTriggered;
+          break;
+        }
+        plannedEndMs += wait.waitedMs;
+        state.plannedEndMs = plannedEndMs;
+        guard.pausedTotalMs += wait.waitedMs;
+        guard.resumeCount++;
+        await launchBrowser();
+        await openAudioWorkspace(primary);
+        await openBook(primary, 'Endurance Audio');
+        expectedPlaying = true;
+        await startPlay(primary);
+        await recordEvent({ type: 'guard_resume', resumeCount: guard.resumeCount, pausedMs: wait.waitedMs, plannedEndMs: new Date(plannedEndMs).toISOString() });
+        lastSampleAt = Date.now();
+        await sample('post-guard-resume');
+        continue;
+      }
     }
     if (!restarted && now >= restartAtMs && now < plannedEndMs - 5000) {
       restarted = true;
@@ -827,8 +820,8 @@ try {
     browser: 'chromium ' + (await (async () => { try { return execFileSync(process.env.GF_BROWSER_EXECUTABLE ?? '/usr/bin/chromium', ['--version'], { encoding: 'utf8' }).trim(); } catch { return 'unknown'; } })()),
     totals: { playedMediaSec: Number((totals.playedMediaMs / 1000).toFixed(3)), playedWallSec: Number((totals.playedWallMs / 1000).toFixed(3)), rangeSwitches: totals.rangeSwitches },
     autoTransitions: { ...autoTransitions }, ownershipTransfers, restartMetrics, finalSave,
-    abnormalPauses, errorsTotal, guardTriggered, guard, eventsFile: eventsPath, resumableStatePath: statePath, profilePath: profile, profileRetained: state.status === 'interrupted',
-    lastResource: (() => { const r = resourceSample(); return { tempC: r.tempC, memAvailableMb: Number(r.mem.memAvailableMb.toFixed(1)), swapDeltaPages: r.swapDeltaPages, swapActivityDeltaPages: r.swapActivityDeltaPages, swapUsedDeltaPages: r.swapUsedDeltaPages, diskFreeMb: r.diskFreeBytes === null ? null : Number((r.diskFreeBytes / 1048576).toFixed(0)), chromiumRssMb: Number((r.chromiumRssKb / 1024).toFixed(1)), chromiumCpuPct: r.chromiumCpuPct, rootPid: r.chromiumRootPid }; })(),
+    abnormalPauses, errorsTotal, guardTriggered, guard: { limits: guard.limits, baseline: guard.baseline, triggered: guard.triggered, pausedTotalMs: guard.pausedTotalMs, resumeCount: guard.resumeCount, pageSizeBytes: PAGE_SIZE_BYTES, pageSizeSource: 'getconf PAGESIZE', events: guard.events }, eventsFile: eventsPath, resumableStatePath: statePath, profilePath: profile, profileRetained: state.status === 'interrupted',
+    lastResource: (() => { const r = resourceSample(0); return { pageSizeBytes: r.pageSizeBytes, tempC: r.tempC, memAvailableMb: Number(r.mem.memAvailableMb.toFixed(1)), swapDeltaPages: r.swapDeltaPages, swapActivityDeltaPages: r.swapActivityDeltaPages, systemSwapActivityRawDeltaPages: r.systemSwapActivityRawDeltaPages, systemSwapActivityPagesPer2s: r.systemSwapActivityPagesPer2s, swapUsedDeltaPages: r.swapUsedDeltaPages, diskFreeMb: r.diskFreeBytes === null ? null : Number((r.diskFreeBytes / 1048576).toFixed(0)), chromiumRssMb: Number((r.chromiumRssKb / 1024).toFixed(1)), chromiumCpuPct: r.chromiumCpuPct, rootPid: r.chromiumRootPid, nodeRssMb: r.nodeRssMb }; })(),
   };
   await writeFile(summaryPath, JSON.stringify(summary, null, 2));
   await writeFile(metaPath, JSON.stringify({ ...state, status: summary.status, exitCode, finishedAt, samplesPath, eventsPath, actualElapsedSec: summary.actualElapsedSec, pid: process.pid }, null, 2));

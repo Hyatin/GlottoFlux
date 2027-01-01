@@ -1,5 +1,6 @@
 import { readFileSync, statfsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { PAGE_SIZE_BYTES, readMemInfo, readSwapActivityPages } from './lib/resource-guard.mjs';
 import {
   decodeTextBytes,
   parseEpub,
@@ -19,17 +20,20 @@ const report = {
     minMemAvailableKiB: 1048576,
     maxTempC: 75,
     minDiskFreeBytes: 5 * 2 ** 30,
-    maxSwapDeltaPages: 512,
+    maxSwapActivityDeltaPages: 512,
+    swapActivityWindow: 'per case measurement/guard interval; global pswpin+pswpout pages, page size from getconf PAGESIZE',
+    pageSizeBytes: PAGE_SIZE_BYTES,
     triggered: false,
     reason: null,
   },
   cases: [],
 };
 let swapBaseline;
+let swapUsedBaseline;
 function guard(label) {
-  const field = (p, re) => Number(readFileSync(p, 'utf8').match(re)?.[1] ?? 0);
-  const mem = field('/proc/meminfo', /MemAvailable:\s*(\d+)/);
-  const pages = field('/proc/vmstat', /pswpin (\d+)/) + field('/proc/vmstat', /pswpout (\d+)/);
+  const memInfo = readMemInfo();
+  const mem = memInfo.memAvailableMb * 1024;
+  const activity = readSwapActivityPages().activityPages;
   let temp = 0;
   try {
     temp = Number(readFileSync('/sys/class/thermal/thermal_zone0/temp', 'utf8')) / 1000;
@@ -38,10 +42,10 @@ function guard(label) {
   }
   const disk = statfsSync(resolve('.'));
   const free = disk.bavail * disk.bsize;
-  if (swapBaseline === undefined) swapBaseline = pages;
-  const state = { label, memKiB: mem, tempC: temp, diskFreeBytes: free, swapDeltaPages: pages - swapBaseline };
+  if (swapBaseline === undefined) { swapBaseline = activity; swapUsedBaseline = memInfo.swapUsedPages; }
+  const state = { label, memKiB: mem, tempC: temp, diskFreeBytes: free, pageSizeBytes: PAGE_SIZE_BYTES, swapActivityDeltaPages: activity - swapBaseline, swapUsedNetDeltaPages: memInfo.swapUsedPages - swapUsedBaseline };
   const bad =
-    mem <= 1048576 || temp >= 75 || free < 5 * 2 ** 30 || pages - swapBaseline > 512;
+    mem <= 1048576 || temp >= 75 || free < 5 * 2 ** 30 || activity - swapBaseline > 512;
   if (bad) {
     report.guard.triggered = true;
     report.guard.reason = `resource guard triggered at ${label}: ${JSON.stringify(state)}`;

@@ -1,0 +1,370 @@
+npm notice run glottoflux@0.0.0 npx
+npm notice run 'vitest' run tests/review-fixes-9.test.ts --maxWorkers=1
+
+ RUN  v4.1.12 /home/hyatin/GlottoFlux
+
+ ❯ tests/review-fixes-9.test.ts (16 tests | 14 failed) 32ms
+     × repro 1: maps original media time 45000 into new [30000,60000) instead of reusing offset on [0,30000) 14ms
+     × repro 2: maps original media time 45000 into shifted range [40000,60000) with offset 5000, not 55000 2ms
+     × repro 3: identical duplicate ranges without discriminating identity require explicit review 2ms
+     × unique old bounds disambiguate overlapping ranges while preserving media time 2ms
+     × same rangeId with changed bounds maps by trusted original media time, never reuses raw offset 1ms
+     × old indices never beat verified original media time 1ms
+     × migrates legacy rate-multiplied absoluteMediaMs from trusted offset and flags review 1ms
+     × handles half-open adjacent boundary by selecting the range starting at the boundary 1ms
+     × maps non-contiguous ranges on repeated same asset occurrence and multiple chapters 1ms
+     × gap between new ranges preserves original time marker and requires review 1ms
+     × missing asset returns unresolved review hint and never silently maps to another asset 1ms
+     × assetVersion mismatch forces review even when time falls in a range 1ms
+     × legacy progress without stable IDs stays conservative when structure changed 1ms
+     × random legal re-segmentation conserves original media time with half-open boundaries 1ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 14 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/review-fixes-9.test.ts > R3-01 same-asset re-segmentation progress identity > repro 1: maps original media time 45000 into new [30000,60000) instead of reusing offset on [0,30000)
+AssertionError: expected { chapterIndex: +0, …(10) } to match object { chapterIndex: +0, …(6) }
+(4 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+-   "absoluteMediaMs": 45000,
++   "absoluteMediaMs": 15000,
+    "assetId": "A",
+    "chapterIndex": 0,
+-   "needsReview": false,
++   "needsReview": true,
+    "offsetInRangeMs": 15000,
+-   "rangeId": "new1",
+-   "rangeIndex": 1,
++   "rangeId": "new0",
++   "rangeIndex": 0,
+  }
+
+ ❯ tests/review-fixes-9.test.ts:35:15
+     33|     ])];
+     34|     const r = restoreMediaProgress(baseProgress, chapters);
+     35|     expect(r).toMatchObject({ chapterIndex: 0, rangeIndex: 1, rangeId:…
+       |               ^
+     36|   });
+     37|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/14]⎯
+
+ FAIL  tests/review-fixes-9.test.ts > R3-01 same-asset re-segmentation progress identity > repro 2: maps original media time 45000 into shifted range [40000,60000) with offset 5000, not 55000
+AssertionError: expected { chapterIndex: +0, …(10) } to match object { rangeIndex: +0, …(3) }
+(7 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+-   "absoluteMediaMs": 45000,
+-   "needsReview": false,
+-   "offsetInRangeMs": 5000,
++   "absoluteMediaMs": 55000,
++   "needsReview": true,
++   "offsetInRangeMs": 15000,
+    "rangeIndex": 0,
+  }
+
+ ❯ tests/review-fixes-9.test.ts:41:15
+     39|     const chapters = [chapter('ch0', 0, [{ id: 'new1', assetId: 'A', s…
+     40|     const r = restoreMediaProgress(baseProgress, chapters);
+     41|     expect(r).toMatchObject({ rangeIndex: 0, offsetInRangeMs: 5000, ab…
+       |               ^
+     42|   });
+     43|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/14]⎯
+
+ FAIL  tests/review-fixes-9.test.ts > R3-01 same-asset re-segmentation progress identity > repro 3: identical duplicate ranges without discriminating identity require explicit review
+AssertionError: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/review-fixes-9.test.ts:54:27
+     52|     expect(r.offsetInRangeMs).toBe(15000);
+     53|     expect(r.absoluteMediaMs).toBe(45000);
+     54|     expect(r.needsReview).toBe(true);
+       |                           ^
+     55|     expect(r.ambiguous).toBe(true);
+     56|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/14]⎯
+
+ FAIL  tests/review-fixes-9.test.ts > R3-01 same-asset re-segmentation progress identity > unique old bounds disambiguate overlapping ranges while preserving media time
+AssertionError: expected { chapterIndex: +0, …(10) } to match object { rangeIndex: 1, rangeId: 'y', …(3) }
+(6 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+-   "absoluteMediaMs": 45000,
+-   "needsReview": false,
++   "absoluteMediaMs": 60000,
++   "needsReview": true,
+    "offsetInRangeMs": 15000,
+-   "rangeId": "y",
+-   "rangeIndex": 1,
++   "rangeId": "x",
++   "rangeIndex": 0,
+  }
+
+ ❯ tests/review-fixes-9.test.ts:73:15
+     71|     ])];
+     72|     const r = restoreMediaProgress(baseProgress, chapters);
+     73|     expect(r).toMatchObject({ rangeIndex: 1, rangeId: 'y', offsetInRan…
+       |               ^
+     74|   });
+     75|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/14]⎯
+
+ FAIL  tests/review-fixes-9.test.ts > R3-01 same-asset re-segmentation progress identity > same rangeId with changed bounds maps by trusted original media time, never reuses raw offset
+AssertionError: expected { chapterIndex: +0, …(10) } to match object { rangeId: 'old', …(2) }
+(8 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+-   "absoluteMediaMs": 45000,
+-   "offsetInRangeMs": 5000,
++   "absoluteMediaMs": 55000,
++   "offsetInRangeMs": 15000,
+    "rangeId": "old",
+  }
+
+ ❯ tests/review-fixes-9.test.ts:79:15
+     77|     const chapters = [chapter('ch0', 0, [{ id: 'old', assetId: 'A', st…
+     78|     const r = restoreMediaProgress({ ...baseProgress, needsReview: fal…
+     79|     expect(r).toMatchObject({ rangeId: 'old', offsetInRangeMs: 5000, a…
+       |               ^
+     80|     expect(r.needsReview).toBe(false);
+     81|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/14]⎯
+
+ FAIL  tests/review-fixes-9.test.ts > R3-01 same-asset re-segmentation progress identity > old indices never beat verified original media time
+AssertionError: expected { chapterIndex: +0, …(10) } to match object { chapterIndex: 1, …(5) }
+(5 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+-   "absoluteMediaMs": 45000,
+-   "chapterIndex": 1,
+-   "needsReview": false,
++   "absoluteMediaMs": 15000,
++   "chapterIndex": 0,
++   "needsReview": true,
+    "offsetInRangeMs": 15000,
+-   "rangeId": "r1",
++   "rangeId": "r0",
+    "rangeIndex": 0,
+  }
+
+ ❯ tests/review-fixes-9.test.ts:89:15
+     87|     ];
+     88|     const r = restoreMediaProgress({ ...baseProgress, chapterIndex: 0,…
+     89|     expect(r).toMatchObject({ chapterIndex: 1, rangeIndex: 0, rangeId:…
+       |               ^
+     90|   });
+     91|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/14]⎯
+
+ FAIL  tests/review-fixes-9.test.ts > R3-01 same-asset re-segmentation progress identity > migrates legacy rate-multiplied absoluteMediaMs from trusted offset and flags review
+AssertionError: expected { chapterIndex: +0, …(10) } to match object { offsetInRangeMs: 5000, …(3) }
+(7 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+-   "absoluteMediaMs": 45000,
++   "absoluteMediaMs": 55000,
+    "needsReview": true,
+-   "offsetInRangeMs": 5000,
++   "offsetInRangeMs": 15000,
+    "playbackRate": 2,
+  }
+
+ ❯ tests/review-fixes-9.test.ts:95:15
+     93|     const chapters = [chapter('ch0', 0, [{ id: 'new', assetId: 'A', st…
+     94|     const r = restoreMediaProgress({ ...baseProgress, playbackRate: 2,…
+     95|     expect(r).toMatchObject({ offsetInRangeMs: 5000, absoluteMediaMs: …
+       |               ^
+     96|   });
+     97|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/14]⎯
+
+ FAIL  tests/review-fixes-9.test.ts > R3-01 same-asset re-segmentation progress identity > handles half-open adjacent boundary by selecting the range starting at the boundary
+AssertionError: expected { chapterIndex: +0, …(10) } to match object { rangeIndex: 1, rangeId: 'n1', …(3) }
+(6 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+    "absoluteMediaMs": 30000,
+    "needsReview": false,
+-   "offsetInRangeMs": 0,
+-   "rangeId": "n1",
+-   "rangeIndex": 1,
++   "offsetInRangeMs": 30000,
++   "rangeId": "n0",
++   "rangeIndex": 0,
+  }
+
+ ❯ tests/review-fixes-9.test.ts:104:15
+    102|     ])];
+    103|     const r = restoreMediaProgress({ ...baseProgress, rangeId: undefin…
+    104|     expect(r).toMatchObject({ rangeIndex: 1, rangeId: 'n1', offsetInRa…
+       |               ^
+    105|   });
+    106|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/14]⎯
+
+ FAIL  tests/review-fixes-9.test.ts > R3-01 same-asset re-segmentation progress identity > maps non-contiguous ranges on repeated same asset occurrence and multiple chapters
+AssertionError: expected { chapterIndex: +0, …(10) } to match object { chapterIndex: +0, …(5) }
+(5 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+-   "absoluteMediaMs": 45000,
++   "absoluteMediaMs": 20000,
+    "chapterIndex": 0,
+-   "needsReview": false,
+-   "offsetInRangeMs": 5000,
+-   "rangeId": "p1",
+-   "rangeIndex": 1,
++   "needsReview": true,
++   "offsetInRangeMs": 10000,
++   "rangeId": "p0",
++   "rangeIndex": 0,
+  }
+
+ ❯ tests/review-fixes-9.test.ts:119:15
+    117|     ];
+    118|     const r = restoreMediaProgress({ ...baseProgress, rangeId: 'old', …
+    119|     expect(r).toMatchObject({ chapterIndex: 0, rangeIndex: 1, rangeId:…
+       |               ^
+    120|   });
+    121|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/14]⎯
+
+ FAIL  tests/review-fixes-9.test.ts > R3-01 same-asset re-segmentation progress identity > gap between new ranges preserves original time marker and requires review
+AssertionError: expected undefined to be true // Object.is equality
+
+- Expected:
+true
+
++ Received:
+undefined
+
+ ❯ tests/review-fixes-9.test.ts:129:26
+    127|     const r = restoreMediaProgress({ ...baseProgress, rangeId: 'old', …
+    128|     expect(r.needsReview).toBe(true);
+    129|     expect(r.unresolved).toBe(true);
+       |                          ^
+    130|     expect(r.preservedAbsoluteMediaMs).toBe(35000);
+    131|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/14]⎯
+
+ FAIL  tests/review-fixes-9.test.ts > R3-01 same-asset re-segmentation progress identity > missing asset returns unresolved review hint and never silently maps to another asset
+AssertionError: expected undefined to be 45000 // Object.is equality
+
+- Expected:
+45000
+
++ Received:
+undefined
+
+ ❯ tests/review-fixes-9.test.ts:138:40
+    136|     expect(r.unresolved).toBe(true);
+    137|     expect(r.needsReview).toBe(true);
+    138|     expect(r.preservedAbsoluteMediaMs).toBe(45000);
+       |                                        ^
+    139|     expect(r.assetId).not.toBe('B');
+    140|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/14]⎯
+
+ FAIL  tests/review-fixes-9.test.ts > R3-01 same-asset re-segmentation progress identity > assetVersion mismatch forces review even when time falls in a range
+AssertionError: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/review-fixes-9.test.ts:147:27
+    145|     expect(r.offsetInRangeMs).toBe(15000);
+    146|     expect(r.absoluteMediaMs).toBe(45000);
+    147|     expect(r.needsReview).toBe(true);
+       |                           ^
+    148|     expect(r.versionMismatch).toBe(true);
+    149|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/14]⎯
+
+ FAIL  tests/review-fixes-9.test.ts > R3-01 same-asset re-segmentation progress identity > legacy progress without stable IDs stays conservative when structure changed
+AssertionError: expected undefined to be 45000 // Object.is equality
+
+- Expected:
+45000
+
++ Received:
+undefined
+
+ ❯ tests/review-fixes-9.test.ts:159:41
+    157|     const r2 = restoreMediaProgress({ ...legacy, rangeStartMs: 30000, …
+    158|     expect(r2.needsReview).toBe(true);
+    159|     expect(r2.preservedAbsoluteMediaMs).toBe(45000);
+       |                                         ^
+    160|   });
+    161|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/14]⎯
+
+ FAIL  tests/review-fixes-9.test.ts > R3-01 same-asset re-segmentation progress identity > random legal re-segmentation conserves original media time with half-open boundaries
+AssertionError: iter 0 target 83283: expected 120 to be 83283 // Object.is equality
+
+- Expected
++ Received
+
+- 83283
++ 120
+
+ ❯ tests/review-fixes-9.test.ts:193:66
+    191|       };
+    192|       const r = restoreMediaProgress(progress, chapters);
+    193|       expect(r.absoluteMediaMs, `iter ${iter} target ${target}`).toBe(…
+       |                                                                  ^
+    194|       expect(r.offsetInRangeMs).toBe(target - r.rangeStartMs);
+    195|       expect(target >= r.rangeStartMs && target < r.rangeEndMs || (tar…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/14]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  14 failed | 2 passed (16)
+   Start at  12:40:43
+   Duration  911ms (transform 549ms, setup 0ms, import 658ms, tests 32ms, environment 0ms)
+

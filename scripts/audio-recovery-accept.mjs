@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-const port = 4290, url = `http://127.0.0.1:${port}`, out = resolve('docs/evidence/audio3v');
+const port = 4290, url = `http://127.0.0.1:${port}`, out = resolve(process.env.GF_AUDIO_RECOVERY_OUT ?? 'docs/evidence/audio3v');
 await mkdir(out, { recursive: true });
 const work = await mkdtemp(resolve(tmpdir(), 'gf-rec-')); const profile = await mkdtemp(resolve(tmpdir(), 'gf-rec-profile-'));
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));

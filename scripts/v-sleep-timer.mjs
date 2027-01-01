@@ -1,50 +1,33 @@
 import { chromium } from '@playwright/test';
 import { createServer } from 'node:http';
 import { mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
-import { statfsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import assert from 'node:assert/strict';
 
+import { ResourceGuard } from './lib/resource-guard.mjs';
 const port = 4304, url = `http://127.0.0.1:${port}`, out = resolve('docs/evidence/phase-ii-v');
 await mkdir(out, { recursive: true });
 const work = await mkdtemp(resolve(tmpdir(), 'gf-v-sleep-'));
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 const report = { startedAt: new Date().toISOString(), browser: '', checks: [], samples: [], status: '' };
 const pass = (name, detail = '') => { report.checks.push({ name, status: 'PASS', detail: String(detail).slice(0, 400) }); console.log('PASS', name, String(detail).slice(0, 220)); };
-function procTreeSwapKb(rootPid) {
-  if (!rootPid) return 0;
-  const children = new Map(); const swap = new Map();
-  for (const name of readdirSync('/proc')) {
-    if (!/^\d+$/.test(name)) continue;
-    try {
-      const st = readFileSync(`/proc/${name}/stat`, 'utf8');
-      const f = st.slice(st.lastIndexOf(')') + 2).split(' ');
-      const ppid = Number(f[1]);
-      if (!children.has(ppid)) children.set(ppid, []);
-      children.get(ppid).push(Number(name));
-    } catch {}
-    try { const m = /VmSwap:\s+(\d+)\s+kB/.exec(readFileSync(`/proc/${name}/status`, 'utf8')); if (m) swap.set(Number(name), Number(m[1])); } catch {}
-  }
-  let total = 0; const stack = [rootPid], seen = new Set();
-  while (stack.length) { const pid = stack.pop(); if (seen.has(pid)) continue; seen.add(pid); total += swap.get(pid) ?? 0; for (const c of children.get(pid) ?? []) stack.push(c); }
-  return total;
-}
-let browserRootPid = null; let ownSwapBaselinePages = null;
-const guardLimits = { memAvailableMinMb: 1024, tempMaxC: 75, diskFreeMinBytes: 5 * 1024 * 1024 * 1024, swapDeltaMaxPages: 512 };
-const swapActivity = () => { const t = readFileSync('/proc/vmstat', 'utf8'); return Number((/pswpin (\d+)/.exec(t) ?? [])[1] ?? 0) + Number((/pswpout (\d+)/.exec(t) ?? [])[1] ?? 0); };
-const baselineSwap = swapActivity();
-const baselineSwapUsed = (() => { const t = readFileSync('/proc/meminfo', 'utf8'); const g = (k) => Number((new RegExp(`${k}:\\s+(\\d+)`).exec(t) ?? [])[1] ?? 0); return (g('SwapTotal') - g('SwapFree')) / 4; })();
+const resourceGuard = new ResourceGuard();
 function guard() {
-  const t = readFileSync('/proc/meminfo', 'utf8'); const g = (k) => Number((new RegExp(`${k}:\\s+(\\d+)`).exec(t) ?? [])[1] ?? 0);
-  const mem = g('MemAvailable') / 1024; let temp = null; try { temp = Number(readFileSync('/sys/class/thermal/thermal_zone0/temp', 'utf8')) / 1000; } catch {}
-  const st = statfsSync('/'); const disk = st.bavail * st.bsize;
-  const globalActivityDelta = Math.max(0, swapActivity() - baselineSwap); const swapUsedDelta = (g('SwapTotal') - g('SwapFree')) / 4 - baselineSwapUsed;
-  const ownSwapPages = procTreeSwapKb(browserRootPid) / 4;
-  if (ownSwapBaselinePages === null && browserRootPid) ownSwapBaselinePages = ownSwapPages;
-  const swapDelta = ownSwapBaselinePages === null ? 0 : Math.max(0, ownSwapPages - ownSwapBaselinePages);
-  const violation = mem < guardLimits.memAvailableMinMb ? `mem ${mem.toFixed(0)}MB` : temp !== null && temp >= guardLimits.tempMaxC ? `temp ${temp}` : disk < guardLimits.diskFreeMinBytes ? 'disk<5GiB' : swapDelta > guardLimits.swapDeltaMaxPages ? `ownSwapDelta ${swapDelta}` : null;
-  return { memAvailableMb: Number(mem.toFixed(1)), tempC: temp, diskFreeMb: Number((disk / 1048576).toFixed(0)), swapDeltaPages: swapDelta, ownSwapDeltaPages: swapDelta, swapUsedDeltaPages: swapUsedDelta, swapActivityDeltaPages: globalActivityDelta, violation };
+  const root = browserRootPid ?? null;
+  const chk = resourceGuard.checkAll({ chromiumRootPid: root, activeMediaHosts: 0 });
+  const sys = chk.system, proc = chk.process;
+  return {
+    pageSizeBytes: sys.pageSizeBytes, pageSizeSource: sys.pageSizeSource,
+    memAvailableMb: sys.memAvailableMb, tempC: sys.tempC, diskFreeMb: sys.diskFreeMb,
+    swapDeltaPages: proc.chromiumVmSwapDeltaPages, ownSwapDeltaPages: proc.chromiumVmSwapDeltaPages,
+    chromiumVmSwapPages: proc.chromiumSwapPages, chromiumRssMb: proc.chromiumRssMb,
+    nodeRssMb: proc.nodeRssMb, activeMediaHosts: 0,
+    swapUsedDeltaPages: sys.swapUsedDeltaPages, swapActivityDeltaPages: sys.swapActivityCumulativeDeltaPages,
+    systemSwapActivityPagesPer2s: sys.swapActivityPagesPer2s, systemSwapActivityRawDeltaPages: sys.swapActivityRawDeltaPages,
+    systemSwapActivityWindowMs: sys.swapActivityWindowMs,
+    violation: chk.violation,
+  };
 }
 function wavLong(seconds) {
   const sr = 8000, size = seconds * sr, b = Buffer.alloc(44 + size);

@@ -934,10 +934,21 @@ function migrateProgressForChapters(
   chapters: readonly StoredAudioChapter[],
   structureRevision: number,
   now: number,
+  assetVersions?: Readonly<Record<string, string | undefined>>,
 ): AudioMediaProgress | undefined {
   if (!progress) return undefined;
-  const restored = restoreMediaProgress(progress, chapters);
-  const range = chapters[restored.chapterIndex]?.ranges[restored.rangeIndex];
+  const restored = restoreMediaProgress(progress, chapters, assetVersions ? { assetVersions } : undefined);
+  // R3-01: when no unique trusted mapping exists, never overwrite the last trusted saved media
+  // progress with a guessed temporary hint. Keep the original fields and mark needsReview.
+  if (restored.unresolved) {
+    return {
+      ...progress,
+      needsReview: true,
+      structureRevision,
+      revision: (progress.revision ?? 0) + 1,
+      updatedAt: now,
+    };
+  }
   return {
     ...progress,
     chapterIndex: restored.chapterIndex,
@@ -954,12 +965,11 @@ function migrateProgressForChapters(
     ...(restored.needsReview ? { needsReview: true } : {}),
     revision: (progress.revision ?? 0) + 1,
     updatedAt: now,
-    ...(range && !restored.needsReview ? {} : {}),
   };
 }
 
 export async function saveAudioChapters(owner: string, bookId: string, chapters: readonly StoredAudioChapter[]): Promise<void> {
-  await withTx(owner, ['books', 'chapters', 'subtitles', 'progress'], 'readwrite', async (tx) => {
+  await withTx(owner, ['books', 'chapters', 'subtitles', 'progress', 'assets'], 'readwrite', async (tx) => {
     const store = tx.objectStore('chapters');
     const existing = await request<StoredAudioChapter[]>(store.getAll());
     for (const c of existing) if (c.bookId === bookId) store.delete(`${bookId}|${c.index}`);
@@ -985,7 +995,10 @@ export async function saveAudioChapters(owner: string, bookId: string, chapters:
       );
     const progressStore = tx.objectStore('progress');
     const prog = await request<AudioMediaProgress | undefined>(progressStore.get(bookId));
-    const migrated = migrateProgressForChapters(prog, chapters, structureRevision, now);
+    const assetVersions: Record<string, string | undefined> = {};
+    for (const a of await request<AudioAsset[]>(tx.objectStore('assets').getAll()))
+      assetVersions[a.id] = a.contentSha256 ?? a.storageKey;
+    const migrated = migrateProgressForChapters(prog, chapters, structureRevision, now, assetVersions);
     if (migrated) await request(progressStore.put(migrated, bookId));
     const subStore = tx.objectStore('subtitles');
     const tracks = (await request<SubtitleTrack[]>(subStore.getAll())).filter((t) => t.bookId === bookId);
@@ -1277,32 +1290,49 @@ export async function replaceAudioAssetFile(
               : {}),
             ...(scale !== 1 ? { offsetInRangeMs: Math.round(existingProgress.offsetInRangeMs * scale) } : {}),
           };
-          const restored = restoreMediaProgress(progressForNew, nextChapters);
+          const assetVersions: Record<string, string | undefined> = {};
+          for (const a of await request<AudioAsset[]>(assetStore.getAll())) assetVersions[a.id] = a.contentSha256 ?? a.storageKey;
+          const restored = restoreMediaProgress(progressForNew, nextChapters, { assetVersions });
           const ch = nextChapters[restored.chapterIndex] ?? nextChapters[0];
           if (ch) {
-            await request(
-              progressStore.put(
-                {
-                  ...existingProgress,
-                  chapterIndex: restored.chapterIndex,
-                  chapterId: restored.chapterId,
-                  rangeIndex: restored.rangeIndex,
-                  rangeStartMs: restored.rangeStartMs,
-                  rangeEndMs: restored.rangeEndMs,
-                  ...(restored.rangeId ? { rangeId: restored.rangeId } : {}),
-                  assetId: restored.assetId,
-                  assetVersion: newHash,
-                  offsetInRangeMs: restored.offsetInRangeMs,
-                  absoluteMediaMs: restored.absoluteMediaMs,
-                  playbackRate: restored.playbackRate,
-                  structureRevision: (currentBook.structureRevision ?? 1) + (scale !== 1 ? 1 : 0),
-                  ...(classification.mode === 'replace_incompatible_content' || scale !== 1 || restored.needsReview ? { needsReview: true } : {}),
-                  revision: (existingProgress.revision ?? 0) + 1,
-                  updatedAt: now,
-                },
-                bookId,
-              ),
-            );
+            if (restored.unresolved) {
+              await request(
+                progressStore.put(
+                  {
+                    ...existingProgress,
+                    needsReview: true,
+                    structureRevision: (currentBook.structureRevision ?? 1) + (scale !== 1 ? 1 : 0),
+                    revision: (existingProgress.revision ?? 0) + 1,
+                    updatedAt: now,
+                  },
+                  bookId,
+                ),
+              );
+            } else {
+              await request(
+                progressStore.put(
+                  {
+                    ...existingProgress,
+                    chapterIndex: restored.chapterIndex,
+                    chapterId: restored.chapterId,
+                    rangeIndex: restored.rangeIndex,
+                    rangeStartMs: restored.rangeStartMs,
+                    rangeEndMs: restored.rangeEndMs,
+                    ...(restored.rangeId ? { rangeId: restored.rangeId } : {}),
+                    assetId: restored.assetId,
+                    assetVersion: newHash,
+                    offsetInRangeMs: restored.offsetInRangeMs,
+                    absoluteMediaMs: restored.absoluteMediaMs,
+                    playbackRate: restored.playbackRate,
+                    structureRevision: (currentBook.structureRevision ?? 1) + (scale !== 1 ? 1 : 0),
+                    ...(classification.mode === 'replace_incompatible_content' || scale !== 1 || restored.needsReview ? { needsReview: true } : {}),
+                    revision: (existingProgress.revision ?? 0) + 1,
+                    updatedAt: now,
+                  },
+                  bookId,
+                ),
+              );
+            }
           }
         }
       }
