@@ -272,7 +272,24 @@ export const SERVICE_EXPORT_WHITELIST: readonly string[] = EXPORT_FIELDS;
 // Unified adapter port contracts (capability-specific request/response shapes)
 // ---------------------------------------------------------------------------
 export type ServiceCapabilityRequest = Readonly<
-  | { capability: 'translation'; text: string; sourceLanguage: string; targetLanguage: string }
+  | {
+      capability: 'translation';
+      text: string;
+      sourceLanguage: string;
+      targetLanguage: string;
+      /** Structured multi-segment input with stable segment ids for batch translation. */
+      segments?: readonly Readonly<{
+        id: Id;
+        text: string;
+        context?: string;
+        glossary?: readonly Readonly<{ source: string; target: string; status: string; category: string }>[];
+      }>[];
+      mode?: 'structured' | 'plain';
+      promptVersion?: string;
+      glossaryVersion?: string;
+      contextId?: string;
+      parameters?: Readonly<Record<string, string | number | boolean>>;
+    }
   | {
       capability: 'asr';
       audioRef: Id;
@@ -301,7 +318,16 @@ export type ServiceCostReceipt = Readonly<{
 }>;
 
 export type ServiceCapabilityResult = Readonly<
-  | { capability: 'translation'; text: string; testOnly?: boolean }
+  | {
+      capability: 'translation';
+      text: string;
+      segments?: readonly Readonly<{ id: Id; text: string }>[];
+      finishReason?: string;
+      truncated?: boolean;
+      testOnly?: boolean;
+      usage?: Readonly<{ characters?: number; tokens?: number; requests?: number }>;
+      requestId?: Id;
+    }
   | {
       capability: 'asr';
       transcript: string;

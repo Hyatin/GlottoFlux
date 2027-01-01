@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { TextImportPreview, TextEncodingChoice, ChapterDetectionMode, CleanupOptions, ChapterItem, AlignmentLink, TextImportInput } from '@glottoflux/application';
 import {
   alignmentPage,
@@ -39,6 +39,13 @@ import {
   type TextBookMeta,
 } from './text-store.ts';
 import './text-workspace.css';
+
+const LazyTranslationWorkspace = lazy(() => import('./translation-workspace.tsx').then((m) => ({ default: m.TranslationWorkspace })));
+type TranslationTarget = Readonly<{
+  bookId: string; title: string; sourceLanguage: string; sourceRevision: number;
+  chapters: readonly Readonly<{ id: string; index: number; text: string }>[];
+}>;
+
 
 type T = (zh: string, en: string) => string;
 
@@ -124,6 +131,8 @@ export function TextWorkspace({ t, owner }: { t: T; owner: string }) {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [translationTarget, setTranslationTarget] = useState<TranslationTarget>();
+  const [translationLoading, setTranslationLoading] = useState(false);
 
   // Import state
   const [mode, setMode] = useState<ImportMode>('file');
@@ -484,6 +493,40 @@ export function TextWorkspace({ t, owner }: { t: T; owner: string }) {
     await touchTextBook(owner, bookId);
   }
 
+  async function openTranslation(book: TextBookMeta) {
+    setError('');
+    setTranslationLoading(true);
+    try {
+      const chapters: Array<{ id: string; index: number; text: string }> = [];
+      for (let i = 0; i < book.chapterCount; i++) {
+        const ch = await getTextChapter(owner, book.id, i);
+        if (ch) chapters.push({ id: ch.id, index: ch.index, text: ch.targetText });
+      }
+      setTranslationTarget({ bookId: book.id, title: book.title, sourceLanguage: book.targetLanguage, sourceRevision: book.revision, chapters });
+    } catch (e) {
+      setError(String(e instanceof Error ? e.message : e));
+    } finally {
+      setTranslationLoading(false);
+    }
+  }
+  function renderTranslationWorkspace() {
+    if (!translationTarget) return null;
+    return (
+      <Suspense fallback={<p className="twNote">{t('正在加载双语翻译工作区…', 'Loading bilingual translation workspace…')}</p>}>
+        <LazyTranslationWorkspace
+          t={t}
+          owner={owner}
+          source={{
+            kind: 'original_text', bookId: translationTarget.bookId, title: translationTarget.title,
+            sourceLanguage: translationTarget.sourceLanguage, sourceRevision: translationTarget.sourceRevision,
+            chapters: translationTarget.chapters,
+          }}
+          onClose={() => setTranslationTarget(undefined)}
+        />
+      </Suspense>
+    );
+  }
+
   async function loadReaderChapter(book: TextBookMeta, index: number, offset: number, save = true) {
     if (index < 0 || index >= book.chapterCount) return;
     const chapter = await getTextChapter(owner, book.id, index);
@@ -658,6 +701,7 @@ export function TextWorkspace({ t, owner }: { t: T; owner: string }) {
     const windowSentences = targetWindowSentences;
     return (
       <section className="textWorkspace twReader" aria-label={t('文本阅读', 'Text reading')}>
+        {renderTranslationWorkspace()}
         <div className="twHeader">
           <div>
             <button className="link" onClick={() => setView('library')}>
@@ -670,6 +714,9 @@ export function TextWorkspace({ t, owner }: { t: T; owner: string }) {
             </small>
           </div>
           <div className="twActions">
+            <button aria-label={`Translate book ${book.id}`} disabled={translationLoading} onClick={() => void openTranslation(book)}>
+              {t('双语翻译', 'Translate')}
+            </button>
             <button onClick={() => void downloadBackup(book)}>{t('导出备份', 'Export backup')}</button>
             <a className="twLinkButton" href="#services">
               {t('前往 AI 服务中心（手动制作，不会自动发送原文）', 'AI Service Center (manual, never auto-sends text)')}
@@ -1489,6 +1536,7 @@ export function TextWorkspace({ t, owner }: { t: T; owner: string }) {
 
   return (
     <section className="textWorkspace" aria-label={t('文本工作区', 'Text workspace')}>
+      {renderTranslationWorkspace()}
       <div className="twHeader">
         <div>
           <span className="twKicker">{t('本地文本 · 无需联网/AI', 'Local text · no network/AI required')}</span>
@@ -1584,6 +1632,9 @@ export function TextWorkspace({ t, owner }: { t: T; owner: string }) {
                   <div className="twActions">
                     <button className="twPrimary" onClick={() => void openBook(book.id)}>
                       {t('打开阅读', 'Open & read')}
+                    </button>
+                    <button aria-label={`Translate book ${book.id}`} disabled={translationLoading} onClick={() => void openTranslation(book)}>
+                      {t('双语翻译', 'Translate')}
                     </button>
                     <button onClick={() => void downloadBackup(book)}>{t('导出备份', 'Export backup')}</button>
                     <button className="danger" onClick={() => void deleteBook(book)}>

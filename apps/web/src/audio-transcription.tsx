@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AsrChunk,
   AsrMediaRange,
@@ -42,6 +42,8 @@ import {
   type AsrTaskSummary,
 } from './asr-store.ts';
 import { bindingForProfile, buildCandidateTranscript, runAsrTaskLoop } from './asr-runner.ts';
+
+const LazyTranslationWorkspace = lazy(() => import('./translation-workspace.tsx').then((m) => ({ default: m.TranslationWorkspace })));
 
 type T = (zh: string, en: string) => string;
 
@@ -89,8 +91,7 @@ function msText(ms: number): string {
 }
 
 export function AudioTranscriptionPanel(props: AudioTranscriptionPanelProps) {
-  const { t, owner, bookId, structureRevision, chapters, assets, currentChapterIndex, currentRangeIndex, onPlayRange, onPauseRange } = props;
-  void props.bookTitle;
+  const { t, owner, bookId, bookTitle, structureRevision, chapters, assets, currentChapterIndex, currentRangeIndex, onPlayRange, onPauseRange } = props;
   const [serviceState, setServiceState] = useState<ServiceCenterState>();
   const [selectedServiceId, setSelectedServiceId] = useState('');
   const [language, setLanguage] = useState('en');
@@ -109,6 +110,7 @@ export function AudioTranscriptionPanel(props: AudioTranscriptionPanelProps) {
   const [reusableChunks, setReusableChunks] = useState<AsrChunk[]>([]);
   const [currentTask, setCurrentTask] = useState<AsrTask>();
   const [transcript, setTranscript] = useState<TranscriptDocument>();
+  const [translationOpen, setTranslationOpen] = useState(false);
   const [candidate, setCandidate] = useState<TranscriptDocument>();
   const [candidateTask, setCandidateTask] = useState<AsrTask>();
   const [running, setRunning] = useState(false);
@@ -203,9 +205,21 @@ export function AudioTranscriptionPanel(props: AudioTranscriptionPanelProps) {
   const coveredRanges = useMemo<AsrMediaRange[]>(() => {
     if (!transcript) return [];
     const out: AsrMediaRange[] = [];
-    for (const s of transcript.segments) for (const m of s.media) out.push({ assetId: m.assetId, ...(m.assetVersion !== undefined ? { assetVersion: m.assetVersion } : {}), startMs: m.startMs, endMs: m.endMs });
+    for (const s of transcript.segments) for (const m of s.media) out.push({
+      assetId: m.assetId, ...(m.assetVersion !== undefined ? { assetVersion: m.assetVersion } : {}), startMs: m.startMs, endMs: m.endMs,
+      ...(m.bookId !== undefined ? { bookId: m.bookId } : transcript.bookId ? { bookId: transcript.bookId } : {}),
+      ...(m.structureRevision !== undefined ? { structureRevision: m.structureRevision } : structureRevision !== undefined ? { structureRevision } : {}),
+      ...(m.chapterId !== undefined ? { chapterId: m.chapterId } : {}),
+      ...(m.chapterOrder !== undefined ? { chapterOrder: m.chapterOrder } : {}),
+      ...(m.rangeId !== undefined ? { rangeId: m.rangeId } : {}),
+      ...(m.rangeOccurrence !== undefined ? { rangeOccurrence: m.rangeOccurrence } : {}),
+      ...(transcript.language !== undefined ? { language: transcript.language } : {}),
+      ...(s.provenance.serviceId !== undefined ? { serviceId: s.provenance.serviceId } : {}),
+      ...(s.provenance.modelId !== undefined ? { modelId: s.provenance.modelId } : {}),
+      transcriptDocumentId: transcript.id, segmentId: s.id,
+    });
     return out;
-  }, [transcript]);
+  }, [transcript, structureRevision]);
   const estimatedPlan = useMemo(() => {
     if (!selectedBinding) return undefined;
     const res = planAsrChunks({
@@ -282,6 +296,9 @@ export function AudioTranscriptionPanel(props: AudioTranscriptionPanelProps) {
       SCOPE_PARTIAL_OVERLAP_CONFIRM_REQUIRED: ['所选范围与已有片段部分重叠，已保留完整旧片段并阻止破坏性替换；请扩大到覆盖完整旧片段的范围重新识别并确认', 'Selected range partially overlaps an existing segment; full old segment preserved and destructive replacement blocked. Expand range to cover full segment and confirm'],
       CANDIDATE_OUT_OF_SCOPE: ['候选片段超出选定范围，已拒绝应用', 'Candidate segment extends outside selected scope; application rejected'],
       SCOPE_CONSERVATION_VIOLATION: ['替换会破坏选定范围外内容，已中止', 'Replacement would alter content outside selected scope; aborted'],
+      PROTECTED_SEGMENT_CONFLICT_REQUIRES_REVIEW: ['候选片段覆盖或横跨已确认/人工修订保护片段，无可信切点；已阻止自动应用，请缩小重识别范围或保留旧译文并人工比较', 'Candidate overlaps or spans protected confirmed/manual segments without a reliable cut point; automatic application blocked. Narrow the range or compare manually'],
+      MULTI_ANCHOR_PROTECTED_CONFLICT: ['多锚点候选片段与受保护片段冲突，已阻止自动应用', 'Multi-anchor candidate conflicts with protected segments; automatic application blocked'],
+      CANDIDATE_CONFLICTS_PROTECTED: ['候选片段与受保护片段冲突，未自动加入正文', 'Candidate conflicts with protected segments and was not auto-added'],
       CANCELLED: ['任务已取消', 'Cancelled'],
       TRANSCRIPT_CONFLICT: ['转写版本冲突，请重新载入', 'Transcript revision conflict; reload required'],
       AUDIO_CHUNK_TOO_LARGE: ['音频分块过大', 'Audio chunk too large'],
@@ -542,6 +559,24 @@ export function AudioTranscriptionPanel(props: AudioTranscriptionPanelProps) {
           )}
         </p>
       </div>
+      <div className="awActions">
+        <button aria-label="Open transcript translation workspace" disabled={!transcript} onClick={() => setTranslationOpen(true)}>
+          {t('翻译校订转写（双语工作区）', 'Translate corrected transcript')}
+        </button>
+        {translationOpen && transcript && (
+          <button aria-label="Close transcript translation workspace" onClick={() => setTranslationOpen(false)}>{t('收起翻译工作区', 'Close translation workspace')}</button>
+        )}
+      </div>
+      {translationOpen && transcript && (
+        <Suspense fallback={<p className="awNote">{t('正在加载双语翻译工作区…', 'Loading bilingual translation workspace…')}</p>}>
+          <LazyTranslationWorkspace
+            t={t}
+            owner={owner}
+            source={{ kind: 'corrected_transcript', bookId, title: bookTitle, transcript }}
+            onClose={() => setTranslationOpen(false)}
+          />
+        </Suspense>
+      )}
       <div className="awTrGrid">
         <label>
           {t('识别服务', 'ASR service')}
@@ -690,7 +725,7 @@ export function AudioTranscriptionPanel(props: AudioTranscriptionPanelProps) {
         <div className="awTrCandidate" aria-label="ASR re-recognition candidate">
           <h4>{t('重新识别候选（尚未替换）', 'Re-recognition candidate (not applied yet)')}</h4>
           <p className="awNote">
-            {t('候选段：', 'Candidate segments: ')}{candidate.segments.length} · {t('将保留的已确认/人工片段：', 'Protected confirmed/manual segments: ')}{candidateCompare?.preservedSegmentIds.length ?? 0} · {t('可替换未确认片段：', 'Replaceable unconfirmed segments: ')}{candidateCompare?.replaceableSegmentIds.length ?? 0} · {t('部分重叠需扩大范围：', 'Partial-overlap blocked: ')}{candidateCompare?.partialOverlapSegmentIds.length ?? 0} · {t('候选超出范围：', 'Out-of-scope candidates: ')}{candidateCompare?.candidateOutOfScopeIds.length ?? 0}
+            {t('候选段：', 'Candidate segments: ')}{candidate.segments.length} · {t('将保留的已确认/人工片段：', 'Protected confirmed/manual segments: ')}{candidateCompare?.preservedSegmentIds.length ?? 0} · {t('可替换未确认片段：', 'Replaceable unconfirmed segments: ')}{candidateCompare?.replaceableSegmentIds.length ?? 0} · {t('部分重叠需扩大范围：', 'Partial-overlap blocked: ')}{candidateCompare?.partialOverlapSegmentIds.length ?? 0} · {t('候选超出范围：', 'Out-of-scope candidates: ')}{candidateCompare?.candidateOutOfScopeIds.length ?? 0} · {t('与保护片段冲突将跳过：', 'Protected-conflict candidates skipped: ')}{candidateCompare?.protectedConflictCandidateIds.length ?? 0} · {t('与保护片段冲突需复核阻塞：', 'Protected-conflict candidates blocking: ')}{candidateCompare?.blockingProtectedConflictCandidateIds.length ?? 0}
           </p>
           <ul className="awTrList">
             {candidate.segments.slice(0, 10).map((s) => (

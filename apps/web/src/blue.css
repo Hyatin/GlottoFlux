@@ -1657,3 +1657,11 @@ body:has(.drawer) {
     scroll-padding-bottom: 180px;
   }
 }
+
+
+/* Keep the effective baseline desktop rail link sizing available after audio workspace CSS became lazy. */
+@media (min-width: 821px) {
+  .studio .rail a {
+    min-height: 44px !important;
+  }
+}

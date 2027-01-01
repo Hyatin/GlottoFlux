@@ -2,14 +2,10 @@ import { Timeline, Preferences, useOptions, Seconds } from './refine.tsx';
 import { display, clock, cues } from './reference.ts';
 import { Cover, Favorite, Navigation, Theme, Reader, Glyph, useView, sentences, starKey } from './blue.tsx';
 import { PrivateShelf } from './private.tsx';
-import { ServiceCenter } from './services.tsx';
-import { TextWorkspace } from './text-workspace.tsx';
-import { AudioWorkspace } from './audio-workspace.tsx';
 import { flatten, toTree } from './tree.ts';
 import { selected, privateKey } from './private.tsx';
 import { PublicDemoSource, LocalPrivateSource } from './content.ts';
 import { paged, windowFor } from './paging.ts';
-import { Account, Scopes } from './account.tsx';
 import {
   account,
   profile,
@@ -24,7 +20,7 @@ import {
   save,
   preference,
 } from './cloud.ts';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { type SpeechBook } from '@glottoflux/adapters';
 import type { Policy, Step, Selector, SwitchRequest, Range } from '@glottoflux/contracts';
@@ -33,11 +29,22 @@ import { Library } from './database.ts';
 import { countHost, Controller } from './controller.ts';
 import { Icon } from './art.tsx';
 import './style.css';
-import { Listening, Layers } from './listening.tsx';
 import './tokens.css';
 import './blue.css';
 import './refine.css';
 import { leaf } from '@glottoflux/contracts';
+
+// Phase II-5 lazy workspaces: heavy local/ASR/translation/service UIs load on demand and never rebuild a playing controller.
+const ServiceCenter = lazy(() => import('./services.tsx').then((m) => ({ default: m.ServiceCenter })));
+const TextWorkspace = lazy(() => import('./text-workspace.tsx').then((m) => ({ default: m.TextWorkspace })));
+const AudioWorkspace = lazy(() => import('./audio-workspace.tsx').then((m) => ({ default: m.AudioWorkspace })));
+const Listening = lazy(() => import('./listening.tsx').then((m) => ({ default: m.Listening })));
+const Layers = lazy(() => import('./listening.tsx').then((m) => ({ default: m.Layers })));
+const Account = lazy(() => import('./account.tsx').then((m) => ({ default: m.Account })));
+const Scopes = lazy(() => import('./account.tsx').then((m) => ({ default: m.Scopes })));
+function WorkspaceSuspense({ t }: { t: (zh: string, en: string) => string }) {
+  return <Suspense fallback={<p className="twNote" role="status">{t('正在按需加载工作区…', 'Loading workspace on demand…')}</p>} />;
+}
 
 const bookId = selected ?? (new URLSearchParams(location.search).get('book') === 'F-B' ? 'F-B' : 'F-A');
 const fc = account || selected ? 0 : Number(new URLSearchParams(location.search).get('fc'));
@@ -291,7 +298,7 @@ function Editor({ ctrl, t, jump }: { ctrl: Controller; t: T; jump: (i: number) =
           />
         </label>
       )}
-      <Layers {...{ p, set, t, primary }} />
+      <Suspense fallback={null}><Layers {...{ p, set, t, primary }} /></Suspense>
       <div className="row">
         <h3>{t('批量调整', 'Batch controls')}</h3>
         <span className="muted">{t('次数含首遍', 'Counts include first play')}</span>
@@ -570,14 +577,16 @@ function Editor({ ctrl, t, jump }: { ctrl: Controller; t: T; jump: (i: number) =
         <Icon name="check" />
         {t('应用策略', 'Apply plan')}
       </button>
-      <Listening
-        {...{ ctrl, t, p, set, when, keep }}
-        timing={retain}
-        changeTime={whenSet}
-        commit={(q, later) => apply(undefined, q, later)}
-        jump={jump}
-      />
-      <Scopes b={bookId} p={p} set={set} invalid={!!invalid} t={t} />
+      <Suspense fallback={null}>
+        <Listening
+          {...{ ctrl, t, p, set, when, keep }}
+          timing={retain}
+          changeTime={whenSet}
+          commit={(q, later) => apply(undefined, q, later)}
+          jump={jump}
+        />
+      </Suspense>
+      <Suspense fallback={null}><Scopes b={bookId} p={p} set={set} invalid={!!invalid} t={t} /></Suspense>
       <div className="foot" aria-live="polite">
         {t('当前', 'Active')} · {describe(c.activePolicy)}
       </div>
@@ -987,15 +996,17 @@ function App() {
         </div>
       ) : (
         authorized && (
-          <Account
-            pause={async () => {
-              if (ctrl && (ctrl.reviewing || ['playing', 'gap'].includes(ctrl.state.cp.status)))
-                await ctrl.pause();
-            }}
-            t={t}
-            status={status}
-            book={book?.manifest}
-          />
+          <Suspense fallback={null}>
+            <Account
+              pause={async () => {
+                if (ctrl && (ctrl.reviewing || ['playing', 'gap'].includes(ctrl.state.cp.status)))
+                  await ctrl.pause();
+              }}
+              t={t}
+              status={status}
+              book={book?.manifest}
+            />
+          </Suspense>
         )
       )}{' '}
     </header>
@@ -1009,25 +1020,31 @@ function App() {
         <main className="shell layout">
           <div className="left">
             {page === 'services' ? (
-              <ServiceCenter
-                t={t}
-                owner={account}
-                pausePlayback={async () => {
-                  if (ctrl && (ctrl.reviewing || ['playing', 'gap'].includes(ctrl.state.cp.status)))
-                    await ctrl.pause();
-                }}
-              />
+              <Suspense fallback={<WorkspaceSuspense t={t} />}>
+                <ServiceCenter
+                  t={t}
+                  owner={account}
+                  pausePlayback={async () => {
+                    if (ctrl && (ctrl.reviewing || ['playing', 'gap'].includes(ctrl.state.cp.status)))
+                      await ctrl.pause();
+                  }}
+                />
+              </Suspense>
             ) : page === 'texts' ? (
-              <TextWorkspace t={t} owner={account} />
+              <Suspense fallback={<WorkspaceSuspense t={t} />}>
+                <TextWorkspace t={t} owner={account} />
+              </Suspense>
             ) : (
-              <AudioWorkspace
-                t={t}
-                owner={account}
-                pausePlayback={async () => {
-                  if (ctrl && (ctrl.reviewing || ['playing', 'gap'].includes(ctrl.state.cp.status)))
-                    await ctrl.pause();
-                }}
-              />
+              <Suspense fallback={<WorkspaceSuspense t={t} />}>
+                <AudioWorkspace
+                  t={t}
+                  owner={account}
+                  pausePlayback={async () => {
+                    if (ctrl && (ctrl.reviewing || ['playing', 'gap'].includes(ctrl.state.cp.status)))
+                      await ctrl.pause();
+                  }}
+                />
+              </Suspense>
             )}
           </div>
         </main>
@@ -1253,25 +1270,33 @@ function App() {
       <main className="shell layout">
         <div className="left">
           {page === 'services' && (
-            <ServiceCenter
-              t={t}
-              owner={account}
-              pausePlayback={async () => {
-                if (ctrl && (ctrl.reviewing || ['playing', 'gap'].includes(ctrl.state.cp.status)))
-                  await ctrl.pause();
-              }}
-            />
+            <Suspense fallback={<WorkspaceSuspense t={t} />}>
+              <ServiceCenter
+                t={t}
+                owner={account}
+                pausePlayback={async () => {
+                  if (ctrl && (ctrl.reviewing || ['playing', 'gap'].includes(ctrl.state.cp.status)))
+                    await ctrl.pause();
+                }}
+              />
+            </Suspense>
           )}
-          {page === 'texts' && <TextWorkspace t={t} owner={account} />}
+          {page === 'texts' && (
+            <Suspense fallback={<WorkspaceSuspense t={t} />}>
+              <TextWorkspace t={t} owner={account} />
+            </Suspense>
+          )}
           {page === 'audio' && (
-            <AudioWorkspace
-              t={t}
-              owner={account}
-              pausePlayback={async () => {
-                if (ctrl && (ctrl.reviewing || ['playing', 'gap'].includes(ctrl.state.cp.status)))
-                  await ctrl.pause();
-              }}
-            />
+            <Suspense fallback={<WorkspaceSuspense t={t} />}>
+              <AudioWorkspace
+                t={t}
+                owner={account}
+                pausePlayback={async () => {
+                  if (ctrl && (ctrl.reviewing || ['playing', 'gap'].includes(ctrl.state.cp.status)))
+                    await ctrl.pause();
+                }}
+              />
+            </Suspense>
           )}
           {page === 'home' && (
             <section className="landing">

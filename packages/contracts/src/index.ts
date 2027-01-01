@@ -14,3 +14,4 @@ export * from './service-center.ts';
 
 export * from './asr.ts';
 export * from './alignment-assist.ts';
+export * from './translation.ts';

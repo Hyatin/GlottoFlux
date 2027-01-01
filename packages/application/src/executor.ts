@@ -72,6 +72,14 @@ export type ServiceExecuteRequest = Readonly<{
   text?: string;
   sourceLanguage?: string;
   targetLanguage?: string;
+  translationSegments?: readonly Readonly<{
+    id: Id;
+    text: string;
+    context?: string;
+    glossary?: readonly Readonly<{ source: string; target: string; status: string; category: string }>[];
+  }>[];
+  translationMode?: 'structured' | 'plain';
+  contextId?: string;
   language?: string;
   voiceRef?: Id;
   rate?: number;
@@ -266,6 +274,12 @@ function serviceRequest(req: ServiceExecuteRequest): Result<ServiceCapabilityReq
           text: req.text,
           sourceLanguage: req.sourceLanguage,
           targetLanguage: req.targetLanguage,
+          ...(req.translationSegments?.length ? { segments: req.translationSegments } : {}),
+          ...(req.translationMode ? { mode: req.translationMode } : req.translationSegments?.length ? { mode: 'structured' as const } : {}),
+          ...(req.promptVersion ? { promptVersion: req.promptVersion } : {}),
+          ...(req.glossaryVersion ? { glossaryVersion: req.glossaryVersion } : {}),
+          ...(req.contextId ? { contextId: req.contextId } : {}),
+          ...(req.parameters ? { parameters: req.parameters } : {}),
         },
       };
     case 'asr':
@@ -334,7 +348,13 @@ function validateReceipt(receipt: unknown): ServiceCostReceipt | undefined {
 function validateResult(capability: Capability, result: ServiceCapabilityResult): boolean {
   if (result.capability !== capability) return false;
   if (result.costReceipt !== undefined && !validateReceipt(result.costReceipt)) return false;
-  if (result.capability === 'translation') return typeof result.text === 'string' && result.text.length > 0;
+  if (result.capability === 'translation') {
+    if (typeof result.text !== 'string') return false;
+    if (result.segments !== undefined) {
+      return Array.isArray(result.segments) && result.segments.every((x) => typeof x.id === 'string' && x.id.length > 0 && typeof x.text === 'string');
+    }
+    return result.text.length > 0;
+  }
   if (result.capability === 'asr') {
     if (typeof result.transcript !== 'string' || !Array.isArray(result.segments)) return false;
     return result.segments.every((s) => typeof s.text === 'string' && Number.isFinite(s.startMs) && Number.isFinite(s.endMs) && s.startMs >= 0 && s.endMs >= s.startMs);
@@ -421,6 +441,9 @@ function requestFingerprint(
       parameters: req.parameters ?? null,
       promptVersion: req.promptVersion ?? null,
       glossaryVersion: req.glossaryVersion ?? null,
+      translationSegments: req.translationSegments ?? null,
+      translationMode: req.translationMode ?? null,
+      contextId: req.contextId ?? null,
     },
   };
   return hash128(canonicalJson(material));

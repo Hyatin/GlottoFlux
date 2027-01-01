@@ -87,16 +87,6 @@
   }
 }
 
-@media (min-width: 821px) {
-  .studio .rail {
-    gap: 4px;
-    padding-top: 100px;
-    padding-bottom: 16px;
-  }
-  .studio .rail a {
-    min-height: 44px !important;
-  }
-}
 
 /* Phase II-4 transcription workspace (Hyatin light-blue design system) */
 .awTranscription {

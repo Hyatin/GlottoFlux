@@ -41,7 +41,12 @@
     "test:asr-store": "node scripts/asr-store-accept.mjs",
     "test:asr-r": "node scripts/asr-r-accept.mjs",
     "test:asr-guard": "node scripts/asr-task-perf-guard-regression.mjs",
-    "test:asr-quality": "node --experimental-transform-types scripts/asr-quality-probe.mjs"
+    "test:asr-quality": "node --experimental-transform-types scripts/asr-quality-probe.mjs",
+    "test:r4": "node scripts/r4-accept.mjs",
+    "test:translation": "node scripts/translation-accept.mjs",
+    "test:translation-sources": "node scripts/translation-sources-accept.mjs",
+    "test:translation-perf": "node --expose-gc --experimental-transform-types scripts/translation-perf.mjs",
+    "test:ui-size": "node scripts/ui-size-perf.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.58.2",

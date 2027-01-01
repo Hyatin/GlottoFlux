@@ -71,3 +71,4 @@ BASELINE 为建立开发基线而选定的可逆工程决策，并非逐项所�
 - [032 资产身份、恢复与存储完整性](0032-asset-identity-recovery-integrity.md) · II-3-R2 staging 所有权状态机、稳定媒体进度身份与 CAS、流式全量替换身份与恢复测量
 - [033 原声音频识别与转写校订](0033-original-audio-asr-transcription.md) · II-4.0–4.4 四类执行环境、有界分块任务、ASR 适配器与真实本地识别、转写校订与多对多锚点、人工/ASR 时间信任分离
 - [034 有界媒体提取与 ASR 事务存储](0034-bounded-media-extraction-and-asr-transaction.md) · II-4-R/II-4B 逻辑顺序/保守去重/范围守恒/强制重识别、MP3 帧切片懒加载、v2 原子事务存储与原文辅助对齐候选
+- [035 双语翻译领域与本地优先工作区](0035-translation-workspace-and-providers.md) · II-5.0–5.4 翻译分层/有界任务/术语表上下文/原子译文存储/回环协议适配器；本轮真实外发授权为零，真实本地翻译 BLOCKED

@@ -1183,6 +1183,46 @@ function createChatLikeAdapter(options: ChatLikeOptions): ServiceAdapter {
             return fromServiceError(makeError('EMPTY_TRANSLATION'));
           return { ok: true, value: { capability: 'translation', text: parsed.value.translatedText } };
         }
+        if (request.capability === 'translation' && request.segments && request.segments.length > 0) {
+          if (!isRecord(request)) return fromServiceError(makeError('INVALID_REQUEST'));
+          const batchPrompt = [
+            `Translate the following segments from ${request.sourceLanguage} to ${request.targetLanguage}.`,
+            'Return only strict JSON: {"segments":[{"id":"<same id>","text":"<translation>"}]}. Never change ids, omit segments, or add explanations.',
+            JSON.stringify({ segments: request.segments }),
+          ].join('\n');
+          const system = p.customPrompt ? `${p.customPrompt}\n\n${batchPrompt}` : batchPrompt;
+          const isOpenAi = options.endpointKind === 'openai';
+          const url = isOpenAi ? `${baseUrl}/chat/completions` : baseUrl;
+          const body = JSON.stringify({ model: model.id, messages: [{ role: 'user', content: system }], ...(p.customParams ? { params: p.customParams } : {}) });
+          const reply = await callWithRetries(
+            ctx.transport,
+            () => ({ url, method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(ctx.credential ? { Authorization: `Bearer ${ctx.credential}` } : {}), ...(ctx.taskId ? { 'Idempotency-Key': ctx.taskId } : {}) }, body }),
+            p, ctx, signal, { remote, requireCredential: options.credentialRequired },
+          );
+          if (!reply.ok) return fromServiceError(reply.error);
+          const parsed = parseJsonProtocol(reply.value);
+          if (!parsed.ok) return fromServiceError(parsed.error);
+          if (providerErrorInBody(parsed.value)) return fromServiceError(makeError('PROVIDER_ERROR'));
+          let text: string | undefined;
+          if (isRecord(parsed.value)) {
+            if (Array.isArray(parsed.value.choices)) {
+              const first = parsed.value.choices[0];
+              if (isRecord(first) && isRecord(first.message) && typeof first.message.content === 'string') text = first.message.content;
+            }
+            if (text === undefined && typeof parsed.value.text === 'string') text = parsed.value.text;
+          }
+          if (typeof text !== 'string' || !text.trim()) return fromServiceError(makeError('EMPTY_TRANSLATION'));
+          const cleaned = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '');
+          let batchJson: unknown;
+          try { batchJson = JSON.parse(cleaned); } catch { return fromServiceError(makeError('INVALID_PROTOCOL')); }
+          if (!isRecord(batchJson) || !Array.isArray(batchJson.segments)) return fromServiceError(makeError('INVALID_RESPONSE'));
+          const rows: Array<{ id: string; text: string }> = [];
+          for (const row of batchJson.segments) {
+            if (!isRecord(row) || typeof row.id !== 'string' || typeof row.text !== 'string') return fromServiceError(makeError('INVALID_RESPONSE'));
+            rows.push({ id: row.id, text: row.text });
+          }
+          return { ok: true, value: { capability: 'translation', text: rows.map((r) => r.text).join('\n'), segments: rows } };
+        }
         const prompt = mapRequestToTextCapability(request);
         if (!prompt) return fromServiceError(makeError('UNSUPPORTED_CAPABILITY'));
         const system = p.customPrompt ? `${p.customPrompt}\n\n${prompt}` : prompt;
@@ -1235,6 +1275,120 @@ function createChatLikeAdapter(options: ChatLikeOptions): ServiceAdapter {
       } finally {
         cancel.cleanup(ctx.taskId);
       }
+    },
+    cancel: (taskId) => cancel.cancel(taskId),
+  });
+  return adapter;
+}
+
+/**
+ * Project-local translation HTTP protocol adapter (loopback only).
+ * Structured mode: POST /translate {segments:[{id,text,context,glossary}]} -> {segments:[{id,text}]}.
+ * Plain mode (profile.customParams.protocol === 'plain'): POST /translate plain {text} -> {text}.
+ * Never calls real external providers; loopback endpoint required.
+ */
+export function createLocalTranslationServiceAdapter(): ServiceAdapter {
+  const cancel = new CancelRegistry();
+  const adapter = callAdapter('local-translation-http', {
+    providerId: 'glottoflux-local-translation',
+    connection: 'local',
+    capabilities: ['translation'],
+    validateConfig(profile) {
+      const base = validateProfileWithAdapter(adapter, profile);
+      if (!base.ok) return base;
+      const url = endpointBase(base.value);
+      if (!url || !loopbackEndpoint(url)) return fail('INVALID_ENDPOINT_URL', 'endpointUrl', 'LOOPBACK_ONLY');
+      return { ok: true, value: undefined };
+    },
+    estimateCost(profile, input) { return commonEstimateCost(profile, input); },
+    checkLanguages(profile, capability, pair) {
+      const base = validateProfileWithAdapter(adapter, profile);
+      if (!base.ok) return base;
+      return commonCheckLanguages(base.value, capability, pair);
+    },
+    async testConnection(profile, ctx) {
+      const checkedAt = ctx.nowMs();
+      const base = validateProfileWithAdapter(adapter, profile);
+      if (!base.ok) return { status: 'unconfigured', checkedAt, error: normalizeServiceError(base.error), checks: checksForError(normalizeServiceError(base.error)) };
+      const p = base.value;
+      const runtimeError = checkRuntime(p, ctx, { remote: false, requireCredential: false });
+      if (runtimeError) return { status: errorStatus(runtimeError), checkedAt, error: runtimeError, checks: checksForError(runtimeError) };
+      const baseUrl = endpointBase(p);
+      if (!baseUrl || !loopbackEndpoint(baseUrl)) return { status: 'unconfigured', checkedAt, error: makeError('INVALID_ENDPOINT_URL'), checks: checksForError(makeError('INVALID_ENDPOINT_URL')) };
+      if (!ctx.transport) return { status: 'not_tested', checkedAt, note: 'transport_unavailable', checks: { network: false, protocol: false, execution: 'not_run' } };
+      const response = await callWithRetries(ctx.transport, () => ({ url: `${baseUrl}/health`, method: 'GET', headers: { Accept: 'application/json' } }), p, ctx, new AbortController().signal, { remote: false, requireCredential: false });
+      const finishedAt = ctx.nowMs();
+      if (!response.ok) return { status: errorStatus(response.error), checkedAt: finishedAt, error: response.error, checks: checksForError(response.error) };
+      const parsed = parseJsonProtocol(response.value);
+      if (!parsed.ok) return { status: errorStatus(parsed.error), checkedAt: finishedAt, error: parsed.error, checks: { network: true, protocol: false, execution: 'not_run' } };
+      const body = parsed.value;
+      const caps = isRecord(body) && Array.isArray(body.capabilities) ? body.capabilities : [];
+      if (!isRecord(body) || body.ok !== true || !caps.includes('translation')) {
+        const error = makeError('INVALID_PROTOCOL');
+        return { status: 'unavailable', checkedAt: finishedAt, error, checks: { network: true, protocol: false, execution: 'not_run' } };
+      }
+      return { status: 'available', checkedAt: finishedAt, capabilities: [...p.capabilities], languages: [...p.languages], note: 'local-translation-http', checks: { network: true, protocol: true, capability: true, model: true, execution: 'not_run' } };
+    },
+    async execute(profile, request, ctx) {
+      const base = validateProfileWithAdapter(adapter, profile);
+      if (!base.ok) return fromServiceError(normalizeServiceError(base.error));
+      const p = base.value;
+      if (!p.capabilities.includes(request.capability)) return fromServiceError(makeError('UNSUPPORTED_CAPABILITY'));
+      if (request.capability !== 'translation') return fromServiceError(makeError('UNSUPPORTED_CAPABILITY'));
+      const runtimeError = checkRuntime(p, ctx, { remote: false, requireCredential: false });
+      if (runtimeError) return fromServiceError(runtimeError);
+      const baseUrl = endpointBase(p);
+      if (!baseUrl || !loopbackEndpoint(baseUrl)) return fromServiceError(makeError('INVALID_ENDPOINT_URL'));
+      if (!ctx.transport) return fromServiceError(makeError('NETWORK_ERROR'));
+      const model = selectedModel(p);
+      const signal = cancel.register(ctx.taskId, ctx.signal);
+      try {
+        if (signal.aborted) return cancelledResult();
+        const mode = request.mode ?? (p.customParams?.protocol === 'plain' ? 'plain' as const : 'structured');
+        const payload = JSON.stringify({
+          model: model?.id ?? 'mock-mt', sourceLanguage: request.sourceLanguage, targetLanguage: request.targetLanguage,
+          mode, text: request.text,
+          segments: request.segments ?? [{ id: request.contextId ?? 'single', text: request.text }],
+          ...(request.promptVersion ? { promptVersion: request.promptVersion } : {}),
+          ...(request.glossaryVersion ? { glossaryVersion: request.glossaryVersion } : {}),
+          ...(request.contextId ? { contextId: request.contextId } : {}),
+          params: p.customParams ?? {},
+        });
+        const reply = await callWithRetries(
+          ctx.transport,
+          () => ({ url: `${baseUrl}/translate`, method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(ctx.taskId ? { 'Idempotency-Key': ctx.taskId } : {}) }, body: payload }),
+          p, ctx, signal, { remote: false, requireCredential: false },
+        );
+        if (!reply.ok) return fromServiceError(reply.error);
+        const parsed = parseJsonProtocol(reply.value);
+        if (!parsed.ok) return fromServiceError(parsed.error);
+        if (providerErrorInBody(parsed.value)) return fromServiceError(makeError('PROVIDER_ERROR'));
+        const body = parsed.value;
+        if (!isRecord(body)) return fromServiceError(makeError('INVALID_RESPONSE'));
+        if (mode === 'plain') {
+          const text = typeof body.text === 'string' ? body.text : typeof body.translation === 'string' ? body.translation : typeof body.translatedText === 'string' ? body.translatedText : undefined;
+          if (text === undefined) return fromServiceError(makeError('INVALID_RESPONSE'));
+          if (!text.trim()) return fromServiceError(makeError('EMPTY_TRANSLATION'));
+          return { ok: true, value: { capability: 'translation', text, ...(body.truncated === true ? { truncated: true } : {}), ...(typeof body.finishReason === 'string' ? { finishReason: body.finishReason } : {}) } };
+        }
+        const rows = Array.isArray(body.segments) ? body.segments : Array.isArray(body.translations) ? body.translations : undefined;
+        if (!rows) return fromServiceError(makeError('INVALID_RESPONSE'));
+        const segments: Array<{ id: string; text: string }> = [];
+        for (const row of rows) {
+          if (!isRecord(row) || typeof row.id !== 'string' || typeof row.text !== 'string') return fromServiceError(makeError('INVALID_RESPONSE'));
+          segments.push({ id: row.id, text: row.text });
+        }
+        const textOut = segments.map((r) => r.text).join('\n');
+        return {
+          ok: true, value: {
+            capability: 'translation', text: textOut, segments,
+            ...(body.truncated === true ? { truncated: true } : {}),
+            ...(typeof body.finishReason === 'string' ? { finishReason: body.finishReason } : {}),
+            ...(typeof body.requestId === 'string' ? { requestId: body.requestId } : {}),
+            ...(isRecord(body.usage) ? { usage: { ...(typeof body.usage.characters === 'number' ? { characters: body.usage.characters } : {}), ...(typeof body.usage.tokens === 'number' ? { tokens: body.usage.tokens } : {}), ...(typeof body.usage.requests === 'number' ? { requests: body.usage.requests } : {}) } } : {}),
+          },
+        };
+      } finally { cancel.cleanup(ctx.taskId); }
     },
     cancel: (taskId) => cancel.cancel(taskId),
   });
@@ -1717,6 +1871,7 @@ export function createDefaultAdapterRegistry(): import('./service-center.ts').Ad
   for (const adapter of [
     createLocalTestAdapter(),
     createLocalAsrServiceAdapter(),
+    createLocalTranslationServiceAdapter(),
     createMyMemoryServiceAdapter(),
     createBrowserNativeAdapter(),
     createOpenAiCompatibleAdapter(),
