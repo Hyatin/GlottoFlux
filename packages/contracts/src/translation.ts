@@ -20,6 +20,50 @@ export type TranslationLanguageRole = 'source' | 'target_learning' | 'native' | 
 
 export type TranslationCostState = 'free' | 'estimated' | 'reserved' | 'confirmed' | 'estimated_only' | 'uncertain' | 'released';
 
+export type TranslationDispatchState = 'not_sent' | 'sent' | 'response_received' | 'committed' | 'outcome_uncertain';
+
+/** Stable structured operation identity (matches BudgetLedger operation shape). */
+export type TranslationOperationIdentity = Readonly<{ issuer: string; scope: string; sequence: number }>;
+
+/** Task/range-bound authorization. Never inherited unverified after service/scope/config changes. */
+export type TranslationAuthorizationBinding = Readonly<{
+  id: Id;
+  version: number;
+  owner: Id;
+  workspace: Id;
+  taskId: Id;
+  providerId: Id;
+  serviceId: Id;
+  serviceVersion: Id;
+  adapterId?: Id;
+  endpointIdentity: Id;
+  modelId?: Id;
+  modelVersion?: Id;
+  purpose: 'translate' | 'retranslate' | 'candidate_compare';
+  bookId: Id;
+  sourceRevision: number;
+  selectionFingerprint: Id;
+  sourceLanguage: string;
+  targetLanguage: string;
+  fields: readonly string[];
+  contextId?: Id;
+  contextFingerprint?: Id;
+  glossaryVersion?: Id;
+  glossaryFingerprint?: Id;
+  promptVersion: Id;
+  paramsVersion: Id;
+  protocol: 'structured' | 'plain';
+  costKind: 'free' | 'free_quota' | 'metered' | 'unknown';
+  budgetBookLimitMinor?: number | null;
+  budgetDayLimitMinor?: number | null;
+  budgetMonthLimitMinor?: number | null;
+  createdAt: number;
+  expiresAt: number;
+  revoked: boolean;
+  revokedAt?: number;
+  revokeReason?: Id;
+}>;
+
 export type TranslationSegmentStatus =
   | 'pending'
   | 'queued'
@@ -151,6 +195,8 @@ export type TranslationDocument = Readonly<{
   segments: readonly TranslationSegment[];
   undoStack?: readonly TranslationUndoEntry[];
   importedFrom?: Id;
+  /** Set when the linked source book/transcript was removed locally; derived translation remains exportable. */
+  sourceUnavailableAt?: number;
   /** Source/original content is never mutated by translation. */
   originalTextUnchanged: true;
 }>;
@@ -197,6 +243,8 @@ export type TranslationServiceBinding = Readonly<{
   cost?: ServiceCost;
   licenseRef?: Id;
   protocol?: 'structured' | 'plain';
+  adapterId?: Id;
+  endpointIdentity?: Id;
 }>;
 
 export type TranslationBatchItem = Readonly<{
@@ -242,6 +290,10 @@ export type TranslationBatch = Readonly<{
   attempts: number;
   errorCode?: Id;
   executionId?: Id;
+  executionOwner?: Id;
+  executionFence?: number;
+  dispatchState?: TranslationDispatchState;
+  operation?: TranslationOperationIdentity;
   startedAt?: number;
   completedAt?: number;
   result?: TranslationBatchResult;
@@ -295,6 +347,19 @@ export type TranslationTask = Readonly<{
   updatedAt: number;
   sourceRevision: number;
   operationId?: Id;
+  /** Task execution ownership lease (TR-R02). Valid leases are never reset by observer tabs. */
+  executionOwner?: Id;
+  executionFence?: number;
+  leaseExpiresAt?: number;
+  heartbeatAt?: number;
+  /** Stable operation identity issuer/scope and next sequence (TR-R06). */
+  operationIssuer?: Id;
+  operationScope?: Id;
+  nextOperationSequence?: number;
+  authorization?: TranslationAuthorizationBinding;
+  replanRevision?: number;
+  /** Lightweight progress summary used by normalized task headers (full task keeps batches). */
+  batchSummary?: TranslationBatchSummary;
   waitReason?: Id;
   errorCode?: Id;
   cancelledAt?: number;
@@ -303,6 +368,10 @@ export type TranslationTask = Readonly<{
   originalTextUnchanged: true;
 }>;
 
+export type TranslationBatchSummary = Readonly<{
+  totalBatches: number; doneBatches: number; failedBatches: number; pendingBatches: number; processingBatches: number;
+  reusedBatches?: number; serviceCalls?: number; totalSegments?: number; translatedSegments?: number; reusedSegments?: number;
+}>;
 export type TranslationTaskStats = Readonly<{
   totalBatches: number;
   doneBatches: number;

@@ -7,5 +7,6 @@
   "dependencies": {
     "@glottoflux/core": "0.0.0",
     "@glottoflux/contracts": "0.0.0"
-  }
+  },
+  "sideEffects": false
 }

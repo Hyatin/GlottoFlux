@@ -16,7 +16,7 @@ import assert from 'node:assert/strict';
 
 const port = Number(process.env.GF_TRANSLATION_SOURCES_PORT ?? 4311);
 const url = `http://127.0.0.1:${port}`;
-const out = resolve(process.env.GF_TRANSLATION_SOURCES_OUT ?? 'docs/evidence/phase-ii-5/translation-sources');
+const out = resolve(process.env.GF_TRANSLATION_SOURCES_OUT ?? 'docs/evidence/phase-ii-5/translation-sources-r5');
 await mkdir(out, { recursive: true });
 const tmpRoot = resolve(process.env.GF_TMP_ROOT ?? 'test-results/tmp');
 await mkdir(tmpRoot, { recursive: true });
@@ -128,7 +128,7 @@ async function translationDb() {
     const dbs = indexedDB.databases ? await indexedDB.databases() : [];
     if (!dbs.some((d) => d.name === dbName)) return { exists: false, tasks: [], documents: [], segmentsByDoc: {} };
     const db = await new Promise((ok, bad) => { const r = indexedDB.open(dbName); r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error); });
-    const names = ['segments', 'tasks', 'documents'].filter((n) => db.objectStoreNames.contains(n));
+    const names = ['segments', 'taskHeaders', 'batches', 'tasks', 'documents'].filter((n) => db.objectStoreNames.contains(n));
     const tx = db.transaction(names, 'readonly'); const reqs = {};
     for (const n of names) reqs[n] = tx.objectStore(n).getAll();
     await new Promise((ok) => { tx.oncomplete = ok; tx.onabort = ok; });
@@ -136,7 +136,9 @@ async function translationDb() {
     const byDoc = {};
     for (const w of reqs.segments?.result ?? []) (byDoc[w.docId] ??= []).push(w.segment);
     for (const k of Object.keys(byDoc)) byDoc[k].sort((a, b) => a.ordinal - b.ordinal);
-    return { exists: true, tasks: reqs.tasks?.result ?? [], documents: reqs.documents?.result ?? [], segmentsByDoc: byDoc };
+    const headers = reqs.taskHeaders?.result ?? []; const batchRows = reqs.batches?.result ?? [];
+    const tasks = headers.length ? headers.map((h) => ({ ...h, batches: batchRows.filter((b) => b.taskId === h.id) })) : (reqs.tasks?.result ?? []);
+    return { exists: true, tasks, documents: reqs.documents?.result ?? [], segmentsByDoc: byDoc };
   });
 }
 async function waitTranslation(pred, timeout = 20000) {
@@ -147,7 +149,7 @@ async function waitTranslation(pred, timeout = 20000) {
     if (task && pred(task, last)) return { task, db: last };
     await delay(150);
   }
-  throw Error('TRANSLATION_WAIT_TIMEOUT ' + JSON.stringify(last?.tasks?.slice(-1)).slice(0, 500) + ' ui=' + JSON.stringify(await page.locator('.trwError').allInnerTexts().catch(() => [])));
+  throw Error('TRANSLATION_WAIT_TIMEOUT ' + JSON.stringify((last?.tasks ?? []).map((t) => ({ id: t.id, state: t.state, waitReason: t.waitReason, intent: t.intent, purpose: t.purpose, updatedAt: t.updatedAt })).slice(0, 10)) + ' ui=' + JSON.stringify(await page.locator('.trwError').allInnerTexts().catch(() => [])));
 }
 async function asrDb() {
   return page.evaluate(async () => {
@@ -211,7 +213,8 @@ try {
   await shot('01-epub-bilingual');
   pass('EPUB imported -> translation workspace -> bilingual segments persisted', `${epubSegs.length} segments`);
   // Remote/unknown-cost service is clearly not shown as free, requires separate consent + paid authorization,
-  // and respects cross-tab local-only toggle without sending anything externally (loopback mock remains 0 calls for this path).
+  // and still obeys the persistent owner budget policy (TR-R06 default allowPaid/allowUnknownCost=false)
+  // plus cross-tab local-only revocation. Nothing is sent externally; loopback mock calls remain unchanged.
   const callsBeforeRemote = (await mockState()).calls;
   await selectContaining(page.getByLabel('Translation service', { exact: true }), 'Loopback Chat Mock');
   await page.getByLabel('Force retranslate').uncheck();
@@ -248,11 +251,13 @@ try {
   await delay(200);
   await page.getByLabel('Resume translation').click();
   const budgetWait = await waitTranslation((t) => t.id === localBlocked.task.id && t.state === 'waiting_budget', 15000);
-  assert.equal(budgetWait.task.waitReason, 'OPERATION_IDENTITY_REQUIRED', JSON.stringify(budgetWait.task));
+  // TR-R06: structured operation identity is now attached, so the remaining pre-transport hold is the
+  // persistent budget owner policy (allowPaid defaults false); no provider request may be sent.
+  assert.equal(budgetWait.task.waitReason, 'PAID_NOT_AUTHORIZED', JSON.stringify(budgetWait.task));
   const callsAfterRemote = (await mockState()).calls;
   assert.equal(callsAfterRemote, callsBeforeRemote, 'no provider request before explicit paid operation identity');
   await shot('02-remote-cost-and-localonly-gate');
-  pass('unknown-cost remote preview never free; consent+paid gate; cross-tab local-only revocation and budget hold before transport', `task=${budgetWait.task.state}/${budgetWait.task.waitReason} callsUnchanged=${callsAfterRemote === callsBeforeRemote}`);
+  pass('unknown-cost remote preview never free; consent+paid gate; cross-tab local-only revocation and persistent budget hold before transport', `task=${budgetWait.task.state}/${budgetWait.task.waitReason} callsUnchanged=${callsAfterRemote === callsBeforeRemote}`);
   await pageB.close();
 
   // ---- Real local ASR corrected transcript -> translation workspace ----

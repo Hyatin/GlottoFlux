@@ -1,0 +1,93 @@
+{
+  "startedAt": "2027-01-01T23:50:00.699Z",
+  "browser": "156.0.8078.159",
+  "checks": [
+    {
+      "name": "guest synthetic translation data created (docs/segments/tasks/glossary/cache)",
+      "status": "PASS",
+      "detail": "{\"docs\":1,\"segments\":3,\"tasks\":1,\"cache\":3}"
+    },
+    {
+      "name": "TR-R01 account deletion erased A translation/glossary/candidate/cache/undo/late-response data; guest partition intact",
+      "status": "PASS",
+      "detail": "A_after={\"exists\":false,\"stores\":{},\"docs\":0,\"segments\":0,\"tasks\":0,\"cache\":0,\"glossaries\":0,\"candidates\":0} guest={\"docs\":1,\"segments\":3,\"glossaries\":1} translationDbs=[]"
+    },
+    {
+      "name": "TR-R01 account B isolated partition survives; logout retains persistent local translation data and clears session only",
+      "status": "PASS",
+      "detail": "{\"bBefore\":{\"authorizations\":1,\"batchItems\":0,\"batches\":1,\"cache\":3,\"candidates\":0,\"documents\":1,\"glossaries\":0,\"meta\":1,\"segments\":3,\"taskHeaders\":1,\"tasks\":0,\"undo\":0},\"bLogout\":{\"authorizations\":1,\"batchItems\":0,\"batches\":1,\"cache\":3,\"candidates\":0,\"documents\":1,\"glossaries\":0,\"meta\":1,\"segments\":3,\"taskHeaders\":1,\"tasks\":0,\"undo\":0}}"
+    },
+    {
+      "name": "TR-R02 active lease/fence persisted; observer tab mount did not reset or duplicate in-flight provider work",
+      "status": "PASS",
+      "detail": "{\"midTask\":{\"state\":\"processing\",\"owner\":\"trun-fe819d30-834c-48ff-9bf8-be9d04a67fae\",\"fence\":1,\"leaseExpiresAt\":1798847459433,\"processing\":1},\"callsDelta\":1}"
+    }
+  ],
+  "measurements": {
+    "accountA": {
+      "before": {
+        "authorizations": 2,
+        "batchItems": 1,
+        "batches": 2,
+        "cache": 4,
+        "candidates": 1,
+        "documents": 1,
+        "glossaries": 1,
+        "meta": 1,
+        "segments": 3,
+        "taskHeaders": 2,
+        "tasks": 0,
+        "undo": 2
+      },
+      "after": {},
+      "guestAfter": {
+        "docs": 1,
+        "segments": 3,
+        "glossaries": 1
+      },
+      "abook": true
+    },
+    "accountB": {
+      "before": {
+        "authorizations": 1,
+        "batchItems": 0,
+        "batches": 1,
+        "cache": 3,
+        "candidates": 0,
+        "documents": 1,
+        "glossaries": 0,
+        "meta": 1,
+        "segments": 3,
+        "taskHeaders": 1,
+        "tasks": 0,
+        "undo": 0
+      },
+      "afterLogout": {
+        "authorizations": 1,
+        "batchItems": 0,
+        "batches": 1,
+        "cache": 3,
+        "candidates": 0,
+        "documents": 1,
+        "glossaries": 0,
+        "meta": 1,
+        "segments": 3,
+        "taskHeaders": 1,
+        "tasks": 0,
+        "undo": 0
+      }
+    },
+    "twoTab": {
+      "midTask": {
+        "state": "processing",
+        "owner": "trun-fe819d30-834c-48ff-9bf8-be9d04a67fae",
+        "fence": 1,
+        "leaseExpiresAt": 1798847459433,
+        "processing": 1
+      },
+      "callsBefore": 5,
+      "callsAfter": 6
+    }
+  },
+  "status": "PASS"
+}

@@ -68,6 +68,8 @@ export type BudgetLedgerOptions = Readonly<{
   maxReceipts?: number;
   maxWatermarkKeys?: number;
   maxOutOfOrder?: number;
+  /** Optional synchronous persistence hook invoked after every state mutation (snapshot is bounded). */
+  onChange?: (snapshot: LedgerSnapshot) => void;
 }>;
 
 export const BUDGET_LEDGER_DEFAULTS = Object.freeze({
@@ -214,6 +216,7 @@ export class BudgetLedger {
   readonly #maxReceipts: number;
   readonly #maxWatermarkKeys: number;
   readonly #maxOutOfOrder: number;
+  readonly #onChange: ((snapshot: LedgerSnapshot) => void) | undefined;
 
   constructor(limits: BudgetLimits, options: BudgetLedgerOptions = {}) {
     const valid = validateBudgetLimits(limits);
@@ -223,6 +226,7 @@ export class BudgetLedger {
     this.#maxReceipts = options.maxReceipts ?? BUDGET_LEDGER_DEFAULTS.maxReceipts;
     this.#maxWatermarkKeys = options.maxWatermarkKeys ?? BUDGET_LEDGER_DEFAULTS.maxWatermarkKeys;
     this.#maxOutOfOrder = options.maxOutOfOrder ?? BUDGET_LEDGER_DEFAULTS.maxOutOfOrder;
+    this.#onChange = options.onChange;
     for (const n of [this.#maxHeld, this.#maxWatermarkKeys, this.#maxOutOfOrder])
       if (!Number.isSafeInteger(n) || n < 1) throw Error('INVALID_LEDGER_OPTIONS');
     if (!Number.isSafeInteger(this.#maxReceipts) || this.#maxReceipts < 0)
@@ -372,6 +376,11 @@ export class BudgetLedger {
   limits(): BudgetLimits {
     return this.#limits;
   }
+  #changed(): void {
+    if (this.#onChange) {
+      try { this.#onChange(this.snapshot()); } catch { /* persistence must not corrupt in-memory budget state */ }
+    }
+  }
   isZeroBudget(): boolean {
     return (
       this.#limits.bookLimitMinor === 0 ||
@@ -424,6 +433,7 @@ export class BudgetLedger {
       this.#monthSpent = 0;
       this.#daySpent = 0;
     } else throw Error('INVALID_BOUNDARY');
+    this.#changed();
   }
   resetDay(): void {
     this.rollover('day');
@@ -534,6 +544,7 @@ export class BudgetLedger {
         return { ok: false, error: { code: 'UNKNOWN_COST_NOT_ALLOWED' } };
       const reservation = makeReservation(null, false);
       commitOperation(reservation);
+      this.#changed();
       return { ok: true, value: { reservationId: reservation.id } };
     }
     const amount = req.estimate.amountMinor;
@@ -548,6 +559,7 @@ export class BudgetLedger {
     }
     const reservation = makeReservation(amount, true);
     commitOperation(reservation);
+    this.#changed();
     return { ok: true, value: { reservationId: reservation.id } };
   }
   settle(id: string, actualMinor: number | null): Result<{ spentMinor: number }> {
@@ -577,6 +589,7 @@ export class BudgetLedger {
     const receipt: Reservation = { ...r, state: 'settled', amountMinor: actual, known: true };
     this.#addReceipt(receipt);
     this.#completeOperation(receipt);
+    this.#changed();
     return { ok: true, value: { spentMinor: actual } };
   }
   lookup(id: string): Reservation | undefined {
@@ -594,6 +607,7 @@ export class BudgetLedger {
     if (r.state !== 'held' && r.state !== 'uncertain')
       return { ok: false, error: { code: 'RESERVATION_NOT_HELD', path: 'id' } };
     this.#held.set(id, { ...r, state: 'uncertain' });
+    this.#changed();
     return { ok: true, value: { uncertain: true } };
   }
 
@@ -619,6 +633,7 @@ export class BudgetLedger {
       const receipt: Reservation = { ...r, state: 'released' };
       this.#addReceipt(receipt);
       this.#completeOperation(receipt);
+      this.#changed();
       return { ok: true, value: { state: 'released' } };
     }
     if (decision.decision !== 'charged')
@@ -637,6 +652,7 @@ export class BudgetLedger {
     const receipt: Reservation = { ...r, state: 'released' };
     this.#addReceipt(receipt);
     this.#completeOperation(receipt);
+    this.#changed();
     return { ok: true, value: { released: true } };
   }
   /** Cancellation/revocation path: held reservations stop consuming budget. */

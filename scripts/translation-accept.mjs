@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 
 const port = Number(process.env.GF_TRANSLATION_PORT ?? 4310);
 const url = `http://127.0.0.1:${port}`;
-const out = resolve(process.env.GF_TRANSLATION_OUT ?? 'docs/evidence/phase-ii-5/translation-regression');
+const out = resolve(process.env.GF_TRANSLATION_OUT ?? 'docs/evidence/phase-ii-5/r5-translation-regression');
 await mkdir(out, { recursive: true });
 const tmpRoot = resolve(process.env.GF_TMP_ROOT ?? 'test-results/tmp');
 await mkdir(tmpRoot, { recursive: true });
@@ -108,12 +108,14 @@ async function translationDb() {
     const dbs = indexedDB.databases ? await indexedDB.databases() : [];
     if (!dbs.some((d) => d.name === dbName)) return { exists: false };
     const db = await new Promise((ok, bad) => { const r = indexedDB.open(dbName); r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error); });
-    const names = ['segments', 'tasks', 'documents', 'cache', 'glossaries', 'candidates'].filter((n) => db.objectStoreNames.contains(n));
+    const names = ['segments', 'taskHeaders', 'batches', 'batchItems', 'tasks', 'documents', 'cache', 'glossaries', 'candidates'].filter((n) => db.objectStoreNames.contains(n));
     const tx = db.transaction(names, 'readonly');
     const reqs = {};
     for (const n of names) reqs[n] = tx.objectStore(n).getAll();
     await new Promise((ok) => { tx.oncomplete = ok; tx.onabort = ok; });
-    const segs = reqs.segments?.result ?? []; const tasks = reqs.tasks?.result ?? []; const docs = reqs.documents?.result ?? [];
+    const segs = reqs.segments?.result ?? []; const docs = reqs.documents?.result ?? [];
+    const headers = reqs.taskHeaders?.result ?? []; const batchRows = reqs.batches?.result ?? []; const itemRows = reqs.batchItems?.result ?? [];
+    const tasks = headers.length ? headers.map((h) => ({ ...h, batches: batchRows.filter((b) => b.taskId === h.id).sort((a, b) => a.index - b.index).map((b) => ({ ...b, items: itemRows.filter((it) => it.taskId === h.id && it.batchId === b.id).sort((a, b) => a.index - b.index).map((it) => it.item) })) })) : (reqs.tasks?.result ?? []);
     const cache = reqs.cache?.result ?? []; const gloss = reqs.glossaries?.result ?? []; const cands = reqs.candidates?.result ?? [];
     db.close();
     const byDoc = {};
@@ -133,7 +135,8 @@ async function waitTaskState(pred, timeout = 20000) {
     if (err.some((e) => e.trim())) { /* keep waiting briefly for explicit errors only when terminal */ }
     await delay(150);
   }
-  throw Error('TASK_WAIT_TIMEOUT last=' + JSON.stringify(last?.tasks?.slice(-1)).slice(0, 500) + ' uiErr=' + JSON.stringify(await page.locator('.trwError').allInnerTexts().catch(() => [])));
+  const newest = last?.tasks ? [...last.tasks].sort((a, b) => b.updatedAt - a.updatedAt)[0] : undefined;
+  throw Error('TASK_WAIT_TIMEOUT state=' + JSON.stringify(newest ? { id: newest.id, state: newest.state, wait: newest.waitReason, err: newest.errorCode, intent: newest.intent, summary: newest.batchSummary, auth: newest.authorization ? { revoked: newest.authorization.revoked, purpose: newest.authorization.purpose } : null } : null) + ' batches=' + JSON.stringify(newest?.batches?.map((b) => ({ s: b.state, d: b.dispatchState, e: b.errorCode, ids: b.segmentIds, items: b.items?.map((it) => it.segmentId), op: b.operation }))) + ' uiErr=' + JSON.stringify(await page.locator('.trwError').allInnerTexts().catch(() => [])) + ' note=' + JSON.stringify(await page.locator('.trwNote').allInnerTexts().catch(() => [])));
 }
 
 const bookText = [

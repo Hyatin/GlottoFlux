@@ -1,0 +1,270 @@
+{
+  "startedAt": "2027-01-01T23:49:29.464Z",
+  "browser": "Chrome/156.0.8078.159",
+  "checks": [
+    {
+      "name": "local translation services added via AI Service Center UI",
+      "status": "PASS",
+      "detail": "mock=http://127.0.0.1:34043"
+    },
+    {
+      "name": "Chinese TXT novel imported locally",
+      "status": "PASS",
+      "detail": "book=text-0ec957a9-a858-42f0-a9b3-fd9cafb1b000"
+    },
+    {
+      "name": "preview shows chars/batches/cost/data flow before consent",
+      "status": "PASS",
+      "detail": "所选片段 5 · 待请求批次 2 · 显式失败批次 0 · 复用已有译文 0 · 受保护跳过 0 预计字符 63 · 预计 tokens 64 费用状态: 免费（服务声明，已确认 0） 费用未知或仅估算时绝不显示为免费。"
+    },
+    {
+      "name": "bilingual workspace produced segmented mock translations (no real provider)",
+      "status": "PASS",
+      "detail": "5 segments"
+    },
+    {
+      "name": "confirmed/manual segments protected during forced retranslation; only unprotected requested",
+      "status": "PASS",
+      "detail": "calls=2->4"
+    },
+    {
+      "name": "glossary add invalidates only affected segment locally without touching protected/others",
+      "status": "PASS",
+      "detail": "术语表已更新：仅 1 个受影响片段被标记（未受影响片段保持不变；已确认/人工译文仅提示复核，不会被覆盖）。 (1)"
+    },
+    {
+      "name": "candidate comparison does not overwrite; accept applies only unprotected segments",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "bilingual TXT and structured backup exported locally",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "structured backup import restores exact document/segments without losing protected translations",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "refresh/reopen restores persisted bilingual document",
+      "status": "PASS",
+      "detail": "片段 5 · 已译 5 · 缺失 0 · 已确认 1 · 人工编辑 1 · 待复核/过期 0/0 · 失败 0 · 导入 0"
+    },
+    {
+      "name": "offline produces explicit waiting_external; reconnect resume completes without repeat",
+      "status": "PASS",
+      "detail": "state=waiting_external"
+    },
+    {
+      "name": "429 Retry-After waiting state and switching pending batches to another service preserves done results",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "pause + browser restart resume without repeating done batches",
+      "status": "PASS",
+      "detail": "doneBefore=1 resumedCalls=2"
+    },
+    {
+      "name": "two-tab edit conflict detected; stale tab does not silently overwrite",
+      "status": "PASS",
+      "detail": "译文已被其他标签页更新，已重新载入，请确认后重试"
+    },
+    {
+      "name": "existing bilingual translation import into new language pair uses imported_translation layer",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "audio workspace remains reachable after translation flow (no audio host duplication asserted separately)",
+      "status": "PASS",
+      "detail": ""
+    }
+  ],
+  "network": [
+    {
+      "at": 1798847370306,
+      "url": "/assets/index-Dg8f7VJx.js"
+    },
+    {
+      "at": 1798847370328,
+      "url": "/assets/player-B5S7QMyt.js"
+    },
+    {
+      "at": 1798847370328,
+      "url": "/assets/client-_nb84ZsL.js"
+    },
+    {
+      "at": 1798847370328,
+      "url": "/assets/player-BbNAkTPB.css"
+    },
+    {
+      "at": 1798847370491,
+      "url": "/assets/account-CiI89bG7.js"
+    },
+    {
+      "at": 1798847370735,
+      "url": "/assets/listening-BJlNBZgK.js"
+    },
+    {
+      "at": 1798847370736,
+      "url": "/assets/listening-VEoemGkF.css"
+    },
+    {
+      "at": 1798847370939,
+      "url": "/assets/services-DzBrdJJs.js"
+    },
+    {
+      "at": 1798847370940,
+      "url": "/assets/service-transport-CtJ-1RAL.js"
+    },
+    {
+      "at": 1798847370940,
+      "url": "/assets/services-hTLwyLgc.css"
+    },
+    {
+      "at": 1798847372444,
+      "url": "/assets/text-workspace-HAaORFz-.js"
+    },
+    {
+      "at": 1798847372444,
+      "url": "/assets/text-workspace-B_0M5yQA.css"
+    },
+    {
+      "at": 1798847372984,
+      "url": "/assets/text-worker-Cri6gmVl.js"
+    },
+    {
+      "at": 1798847373216,
+      "url": "/assets/translation-workspace-CMl3B893.js"
+    },
+    {
+      "at": 1798847373216,
+      "url": "/assets/translation-store-MEF--w8H.js"
+    },
+    {
+      "at": 1798847373217,
+      "url": "/assets/translation-workspace-4jwfp-26.css"
+    },
+    {
+      "at": 1798847387315,
+      "url": "/assets/index-Dg8f7VJx.js"
+    },
+    {
+      "at": 1798847387316,
+      "url": "/assets/player-B5S7QMyt.js"
+    },
+    {
+      "at": 1798847387316,
+      "url": "/assets/client-_nb84ZsL.js"
+    },
+    {
+      "at": 1798847387316,
+      "url": "/assets/player-BbNAkTPB.css"
+    },
+    {
+      "at": 1798847387351,
+      "url": "/assets/account-CiI89bG7.js"
+    },
+    {
+      "at": 1798847387351,
+      "url": "/assets/text-workspace-HAaORFz-.js"
+    },
+    {
+      "at": 1798847387352,
+      "url": "/assets/text-workspace-B_0M5yQA.css"
+    },
+    {
+      "at": 1798847387478,
+      "url": "/assets/listening-BJlNBZgK.js"
+    },
+    {
+      "at": 1798847387478,
+      "url": "/assets/listening-VEoemGkF.css"
+    },
+    {
+      "at": 1798847387685,
+      "url": "/assets/translation-workspace-CMl3B893.js"
+    },
+    {
+      "at": 1798847387685,
+      "url": "/assets/translation-store-MEF--w8H.js"
+    },
+    {
+      "at": 1798847387685,
+      "url": "/assets/service-transport-CtJ-1RAL.js"
+    },
+    {
+      "at": 1798847387685,
+      "url": "/assets/translation-workspace-4jwfp-26.css"
+    },
+    {
+      "at": 1798847392663,
+      "url": "/assets/index-Dg8f7VJx.js"
+    },
+    {
+      "at": 1798847392690,
+      "url": "/assets/player-B5S7QMyt.js"
+    },
+    {
+      "at": 1798847392690,
+      "url": "/assets/client-_nb84ZsL.js"
+    },
+    {
+      "at": 1798847392690,
+      "url": "/assets/player-BbNAkTPB.css"
+    },
+    {
+      "at": 1798847392866,
+      "url": "/assets/account-CiI89bG7.js"
+    },
+    {
+      "at": 1798847393087,
+      "url": "/assets/text-workspace-HAaORFz-.js"
+    },
+    {
+      "at": 1798847393087,
+      "url": "/assets/text-workspace-B_0M5yQA.css"
+    },
+    {
+      "at": 1798847393279,
+      "url": "/assets/translation-workspace-CMl3B893.js"
+    },
+    {
+      "at": 1798847393279,
+      "url": "/assets/translation-store-MEF--w8H.js"
+    },
+    {
+      "at": 1798847393279,
+      "url": "/assets/service-transport-CtJ-1RAL.js"
+    },
+    {
+      "at": 1798847393280,
+      "url": "/assets/translation-workspace-4jwfp-26.css"
+    },
+    {
+      "at": 1798847399410,
+      "url": "/assets/audio-workspace-BZo8NQ0M.js"
+    },
+    {
+      "at": 1798847399410,
+      "url": "/assets/audio-workspace-DJG2fDJ2.css"
+    }
+  ],
+  "measurements": {
+    "mockState": {
+      "calls": 14
+    },
+    "translationDb": {
+      "documents": 2,
+      "segments": 10,
+      "tasks": 6,
+      "cache": 9,
+      "candidates": 1,
+      "glossaries": 1
+    }
+  },
+  "status": "PASS"
+}

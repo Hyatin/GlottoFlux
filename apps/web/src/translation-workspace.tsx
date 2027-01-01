@@ -11,14 +11,15 @@ import {
   invalidateTranslationSegmentsForGlossary, markTranslationSegmentNeedsReview, parseBilingualLines,
   pauseTranslationTask, planTranslationTask, resumeTranslationTask, restoreOriginalTranslationSegment,
   retryFailedTranslationBatches, switchTranslationTaskService, translationStats, undoTranslationEdit,
-  upsertGlossaryTerm,
+  upsertGlossaryTerm, createTranslationAuthorizationBinding, attachTranslationAuthorization, translationTaskStats,
 } from '@glottoflux/application';
 import {
   commitTranslationTaskPlan, getTranslationDocument, getTranslationTask, listTranslationCandidates,
   listTranslationGlossaries, listTranslationTasks, loadTranslationCache, mutateTranslationDocument,
   mutateTranslationTask, repairTranslationTasks, saveTranslationCandidate, saveTranslationDocument,
-  saveTranslationGlossary, translationStoreStats,
+  saveTranslationGlossary, translationStoreStats, saveTranslationAuthorization, revokeTranslationTaskAuthorization,
 } from './translation-store.ts';
+import { getTranslationBudgetLimits } from './budget-store.ts';
 import { runTranslationTaskLoop, translationBindingForProfile } from './translation-runner.ts';
 import { loadServiceCenter } from './service-store.ts';
 import './translation-workspace.css';
@@ -357,6 +358,17 @@ export function TranslationWorkspace({ t, owner, source, onClose }: TranslationW
     return created;
   }
 
+  function attachBinding(task: TranslationTask, profile: AiServiceProfile): TranslationTask {
+    const binding = createTranslationAuthorizationBinding({
+      task, owner, workspace: owner || 'guest',
+      ...(profile.endpointUrl !== undefined ? { endpointUrl: profile.endpointUrl } : {}),
+      ...(profile.endpointHost !== undefined ? { endpointHost: profile.endpointHost } : {}),
+      budgetLimits: getTranslationBudgetLimits(owner),
+      now: Date.now(),
+    });
+    return attachTranslationAuthorization(task, binding);
+  }
+
   async function refreshDocAndLists() {
     const fresh = await getTranslationDocument(owner, docId);
     if (fresh) setDoc(fresh);
@@ -437,11 +449,12 @@ export function TranslationWorkspace({ t, owner, source, onClose }: TranslationW
         setCurrentTask(final);
         setTasks((prev) => [final, ...prev.filter((x) => x.id !== final.id)]);
         if (opts.isCompare || final.purpose === 'compare_candidate' || final.intent === 'compare_candidate') {
-          await collectCandidateFromTask(final);
+          const fullFinal = (await getTranslationTask(owner, task.id)) ?? final;
+          await collectCandidateFromTask(fullFinal);
         }
       }
       await refreshDocAndLists();
-      const latest = final ? await getTranslationTask(owner, task.id) : undefined;
+      const latest = final ?? await getTranslationTask(owner, task.id);
       if (latest && latest.state === 'complete' && !opts.isCompare) {
         setNotice(t('翻译任务已完成；可继续编辑、确认、对比候选、局部重译或导出。', 'Translation task complete. You can edit, confirm, compare candidates, retranslate locally, or export.'));
       } else if (latest && latest.state.startsWith('waiting_')) {
@@ -468,7 +481,8 @@ export function TranslationWorkspace({ t, owner, source, onClose }: TranslationW
       const planned = await computePlan(selectedProfile);
       if (!planned.ok) { setError(mapError(planned.error.code, t)); return; }
       await ensureDocument();
-      const committed = await commitTranslationTaskPlan(owner, planned.value);
+      const authorizedTask = attachBinding(planned.value, selectedProfile);
+      const committed = await commitTranslationTaskPlan(owner, authorizedTask);
       if (!committed.ok) { setError(mapError(committed.error.code, t)); return; }
       setCurrentTask(committed.value.task);
       setTasks((prev) => [committed.value.task, ...prev.filter((x) => x.id !== committed.value.task.id)]);
@@ -490,7 +504,8 @@ export function TranslationWorkspace({ t, owner, source, onClose }: TranslationW
       const planned = await computePlan(candidateProfile, { intent: 'compare_candidate', purpose: 'compare_candidate' });
       if (!planned.ok) { setError(mapError(planned.error.code, t)); return; }
       await ensureDocument();
-      const committed = await commitTranslationTaskPlan(owner, planned.value);
+      const authorizedTask = attachBinding(planned.value, candidateProfile);
+      const committed = await commitTranslationTaskPlan(owner, authorizedTask);
       if (!committed.ok) { setError(mapError(committed.error.code, t)); return; }
       setCurrentTask(committed.value.task);
       setTasks((prev) => [committed.value.task, ...prev.filter((x) => x.id !== committed.value.task.id)]);
@@ -510,7 +525,8 @@ export function TranslationWorkspace({ t, owner, source, onClose }: TranslationW
       const planned = await computePlan(selectedProfile, { selectionOverride, intent: 'force_retranslate', purpose: 'retranslate' });
       if (!planned.ok) { setError(mapError(planned.error.code, t)); return; }
       await ensureDocument();
-      const committed = await commitTranslationTaskPlan(owner, planned.value);
+      const authorizedTask = attachBinding(planned.value, selectedProfile);
+      const committed = await commitTranslationTaskPlan(owner, authorizedTask);
       if (!committed.ok) { setError(mapError(committed.error.code, t)); return; }
       setCurrentTask(committed.value.task);
       setTasks((prev) => [committed.value.task, ...prev.filter((x) => x.id !== committed.value.task.id)]);
@@ -563,9 +579,50 @@ export function TranslationWorkspace({ t, owner, source, onClose }: TranslationW
   async function handleSwitchService() {
     const task = activeTask;
     if (!task || !switchProfile) return;
-    const r = await mutateTranslationTask(owner, task.id, (tk, now) => switchTranslationTaskService(tk, translationBindingForProfile(switchProfile), now));
-    if (r.ok) { setCurrentTask(r.value); setTasks((prev) => [r.value, ...prev.filter((x) => x.id !== r.value.id)]); setNotice(t('未完成批次已切换到新服务；已完成批次保留原服务版本与结果。', 'Pending batches switched; completed batches keep their original service version and result.')); }
-    else setError(mapError(r.error.code, t));
+    // Replan unfinished work for the new protocol/model/prompt/batch limits; completed batches keep original provenance.
+    const r = await mutateTranslationTask(owner, task.id, (tk, now) => switchTranslationTaskService(tk, translationBindingForProfile(switchProfile), now, { mode: forceRetranslate ? 'retranslate_unconfirmed' : 'continue_unfinished' }), Date.now(), { includeItems: true });
+    if (r.ok) {
+      let next = r.value;
+      if (consent) {
+        const { authorization: _oldAuth, ...taskWithoutAuth } = next; void _oldAuth;
+        const bindingTask: TranslationTask = taskWithoutAuth;
+        next = attachBinding(bindingTask, switchProfile);
+        await saveTranslationAuthorization(owner, task.id, next.authorization!);
+      }
+      setCurrentTask(next); setTasks((prev) => [next, ...prev.filter((x) => x.id !== next.id)]);
+      setError('');
+      setNotice(t('未完成批次已切换到新服务并重新规划（协议/模型/提示词/批次限制与复用键已更新，并重新核验授权）；已完成批次保留原服务版本与结果。', 'Pending batches switched and replanned for the new service (protocol/model/prompt/batch limits/reuse keys updated and re-authorized); completed batches keep original service version and result.'));
+    } else setError(mapError(r.error.code, t));
+  }
+  async function handleRevokeAuthorization() {
+    const task = activeTask;
+    if (!task) return;
+    const r = await revokeTranslationTaskAuthorization(owner, task.id, 'user_revoked', Date.now());
+    if (r.ok) {
+      abortRef.current?.abort();
+      setCurrentTask({ ...task, authorization: r.value });
+      setTasks((prev) => prev.map((x) => (x.id === task.id ? { ...x, authorization: r.value } : x)));
+      setNotice(t('已撤销当前任务授权；后续网络发送将被阻止，直到重新授权。', 'Current task authorization revoked; further sends are blocked until reauthorized.'));
+    } else setError(mapError(r.error.code, t));
+  }
+  async function handleReauthorizeCurrent() {
+    const task = activeTask;
+    if (!task) return;
+    const profile = translationServices.find((s) => s.id === task.service.serviceId) ?? selectedProfile;
+    if (!profile) { setError(mapError('NO_TRANSLATION_SERVICE', t)); return; }
+    if (!consent) { setError(t('请先确认数据流向与发送授权。', 'Confirm data flow and consent first.')); return; }
+    const binding = createTranslationAuthorizationBinding({
+      task, owner, workspace: owner || 'guest',
+      ...(profile.endpointUrl !== undefined ? { endpointUrl: profile.endpointUrl } : {}),
+      ...(profile.endpointHost !== undefined ? { endpointHost: profile.endpointHost } : {}),
+      budgetLimits: getTranslationBudgetLimits(owner), now: Date.now(),
+    });
+    const saved = await saveTranslationAuthorization(owner, task.id, binding);
+    if (saved.ok) {
+      const next = { ...task, authorization: binding };
+      setCurrentTask(next); setTasks((prev) => prev.map((x) => (x.id === task.id ? { ...x, authorization: binding } : x)));
+      setNotice(t('已为当前任务重新授权（范围与版本已重新绑定）。', 'Task reauthorized with freshly bound scope/versions.'));
+    } else setError(mapError(saved.error.code, t));
   }
 
   async function saveGlossaryChange(glossary: Glossary, changedTerms: readonly Readonly<{ source: string; variants?: readonly string[]; caseSensitive?: boolean }>[]) {
@@ -735,15 +792,10 @@ export function TranslationWorkspace({ t, owner, source, onClose }: TranslationW
   const safePage = Math.min(page, totalPages - 1);
   const pageSegments = orderedSegments.slice(safePage * pageSize, (safePage + 1) * pageSize);
   const selectedSegment = orderedSegments.find((s) => s.id === selectedSegmentId);
-  const taskStats = activeTask ? {
-    total: activeTask.batches.length,
-    done: activeTask.batches.filter((b) => b.state === 'done' || b.state === 'reused').length,
-    failed: activeTask.batches.filter((b) => b.state === 'failed').length,
-    pending: activeTask.batches.filter((b) => b.state === 'pending' || b.state === 'processing').length,
-    chars: activeTask.batches.reduce((n, b) => n + b.estimatedChars, 0),
-    tokens: activeTask.batches.reduce((n, b) => n + b.estimatedTokens, 0),
-    calls: activeTask.batches.reduce((n, b) => n + b.attempts, 0),
-  } : undefined;
+  const taskStats = activeTask ? (() => {
+    const s = translationTaskStats(activeTask);
+    return { total: s.totalBatches, done: s.doneBatches, failed: s.failedBatches, pending: s.pendingBatches + s.processingBatches, chars: s.estimatedChars, tokens: s.estimatedTokens, calls: s.serviceCalls };
+  })() : undefined;
   const previewItems = preview ? preview.batches.reduce((n, b) => n + b.segmentIds.length, 0) + (preview.reusedSegments?.length ?? 0) : 0;
   const previewRunnable = preview ? preview.batches.filter((b) => b.state === 'pending').length : 0;
   const previewFailed = preview ? preview.batches.filter((b) => b.state === 'failed').length : 0;
@@ -1152,7 +1204,11 @@ export function TranslationWorkspace({ t, owner, source, onClose }: TranslationW
                 <button type="button" aria-label="Pause translation" disabled={!['queued', 'processing', 'partially_complete'].includes(activeTask.state)} onClick={() => void handlePause()}>{t('暂停', 'Pause')}</button>
                 <button type="button" aria-label="Resume translation" disabled={busy === 'running' || !['queued', 'processing', 'paused', 'waiting_external', 'waiting_authorization', 'waiting_budget', 'waiting_review', 'failed', 'partially_complete'].includes(activeTask.state)} onClick={() => void handleResume()}>{t('继续/恢复', 'Resume')}</button>
                 <button type="button" aria-label="Cancel translation" disabled={!['queued', 'processing', 'paused', 'waiting_external', 'waiting_authorization', 'waiting_budget', 'waiting_review', 'partially_complete', 'failed'].includes(activeTask.state)} onClick={() => void handleCancel()}>{t('取消任务', 'Cancel task')}</button>
-                <button type="button" aria-label="Retry failed translation batches" disabled={busy === 'running' || !activeTask.batches.some((b) => b.state === 'failed')} onClick={() => void handleRetryFailed()}>{t('重试失败批次', 'Retry failed batches')}</button>
+                <button type="button" aria-label="Revoke translation authorization" disabled={!activeTask.authorization || activeTask.authorization.revoked} onClick={() => void handleRevokeAuthorization()}>{t('撤销任务授权', 'Revoke authorization')}</button>
+                {activeTask.authorization?.revoked && (
+                  <button type="button" aria-label="Reauthorize translation task" onClick={() => void handleReauthorizeCurrent()}>{t('重新授权当前任务', 'Reauthorize task')}</button>
+                )}
+                <button type="button" aria-label="Retry failed translation batches" disabled={busy === 'running' || (taskStats?.failed ?? 0) === 0} onClick={() => void handleRetryFailed()}>{t('重试失败批次', 'Retry failed batches')}</button>
               </div>
               <div className="trwSwitchService">
                 <label>{t('切换未完成批次服务', 'Switch pending batches to service')}

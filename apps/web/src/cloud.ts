@@ -8,6 +8,10 @@ import { credentialClearSession, eraseServiceData } from './service-store.ts';
 import { eraseTextData } from './text-store.ts';
 import { eraseAudioData } from './audio-store.ts';
 import { eraseAsrData } from './asr-store.ts';
+import {
+  abortOwnerInFlight, eraseOwnerPrivateData, markPendingEraseFailure, registerPrivateLifecycleHandler,
+  retryPendingPrivateErasures, runOwnerLogoutHooks,
+} from './private-lifecycle.ts';
 
 type Head = { b: string; edition: string; v: number; cursor: number; counters: string };
 type Profile = {
@@ -20,6 +24,20 @@ type Profile = {
 export const account = sessionStorage.getItem('gf-account') ?? '';
 const tab = sessionStorage.getItem('gf-tab') ?? crypto.randomUUID();
 sessionStorage.setItem('gf-tab', tab);
+// Unified owner-scoped private lifecycle registry: future TTS/assist tasks can register additional handlers.
+registerPrivateLifecycleHandler({ id: 'sessions', erase: (owner) => erase(owner) });
+registerPrivateLifecycleHandler({ id: 'services', erase: (owner) => eraseServiceData(owner) });
+registerPrivateLifecycleHandler({ id: 'text', erase: (owner) => eraseTextData(owner) });
+registerPrivateLifecycleHandler({ id: 'audio', erase: (owner) => eraseAudioData(owner) });
+registerPrivateLifecycleHandler({ id: 'asr', erase: (owner) => eraseAsrData(owner) });
+registerPrivateLifecycleHandler({ id: 'translation', erase: async (owner) => { const m = await import('./translation-store.ts'); await m.eraseTranslationData(owner); } });
+registerPrivateLifecycleHandler({ id: 'alignment', erase: async (owner) => { const m = await import('./alignment-store.ts'); await m.eraseAlignmentData(owner); } });
+try {
+  window.addEventListener('online', () => { void retryPendingPrivateErasures(); });
+  window.addEventListener('focus', () => { void retryPendingPrivateErasures(); });
+  setTimeout(() => { void retryPendingPrivateErasures(); }, 1500);
+} catch { /* non-browser test import */ }
+export async function retryPendingLocalErasures() { return retryPendingPrivateErasures(); }
 export let profile: Profile | undefined;
 export const channel = new BroadcastChannel('gf-auth');
 function leave() {
@@ -91,46 +109,24 @@ export async function exit(remove: boolean) {
     );
   }
   if (remove) {
+    abortOwnerInFlight(account, 'delete');
     channel.postMessage(account);
     localStorage.removeItem('gf-modes-'+account);
     for(const suffix of [".device",".study"])localStorage.removeItem("glottoflux.v1."+account+suffix)
-    try {
-      await erase(account);
-    } catch {
+    const result = await eraseOwnerPrivateData(account, { retries: 2, retryDelayMs: 150 });
+    if (!result.ok) {
+      markPendingEraseFailure(account, result.failed);
+      const names = result.failed.map((f) => f.id).join(', ');
       alert(
-        '账户已删除。关闭其他标签后清除本站状态缓存。请先备份游客书籍。 / Account deleted. Close other tabs and back up guest books before clearing site storage.',
+        `账户已删除，但本机部分私人数据仍被其他标签占用或清除失败（${names}）。关闭其他标签后将自动重试；如仍失败请清除站点数据。 / Account deleted, but some local private data could not be erased yet (${names}). Close other tabs to retry; clear site data if it persists.`,
       );
-    }
-    try {
-      await eraseServiceData(account);
-    } catch {
-      alert(
-        '账户已删除，但本机服务配置/凭据数据库仍被其他标签占用。关闭其他标签后清除站点数据。 / Account deleted, but local service config/credential storage is still open in another tab.',
-      );
-    }
-    try {
-      await eraseTextData(account);
-    } catch {
-      alert(
-        '账户已删除，但本机文本工作区数据库仍被其他标签占用。关闭其他标签后清除站点数据。 / Account deleted, but local text workspace storage is still open in another tab.',
-      );
-    }
-    try {
-      await eraseAudioData(account);
-    } catch {
-      alert(
-        '账户已删除，但本机音频工作区数据库仍被其他标签占用。关闭其他标签后清除站点数据。 / Account deleted, but local audio workspace storage is still open in another tab.',
-      );
-    }
-    try {
-      await eraseAsrData(account);
-    } catch {
-      alert(
-        '账户已删除，但本机转写任务数据库仍被其他标签占用。关闭其他标签后清除站点数据。 / Account deleted, but local ASR task storage is still open in another tab.',
-      );
+    } else {
+      try { localStorage.removeItem('gf-private-erase-pending:' + account); } catch { /* ignore */ }
     }
   } else {
-    // Logout clears session-only credentials; persistent account credentials stay inside the isolated account partition.
+    // Logout stops/isolates in-flight owner work and clears session-only credentials; persistent data stays.
+    await runOwnerLogoutHooks(account);
+    abortOwnerInFlight(account, 'logout');
     credentialClearSession(account);
   }
   leave();

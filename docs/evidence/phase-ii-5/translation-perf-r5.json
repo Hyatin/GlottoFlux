@@ -1,0 +1,664 @@
+{
+  "startedAt": "2027-01-01T23:36:34.696Z",
+  "node": "v24.24.0",
+  "status": "PASS",
+  "exitCode": 0,
+  "note": "Mock provider results are performance/protocol evidence only; they are NOT proof of real translation quality.",
+  "pureLogic": [
+    {
+      "fragments": 100,
+      "planMs": 14.49,
+      "batches": 5,
+      "chars": 2745,
+      "sourceChars": 892,
+      "estimatedTokens": 2261,
+      "costSummary": {
+        "state": "free",
+        "estimatedMinor": 0,
+        "reservedMinor": 0,
+        "confirmedMinor": 0,
+        "unknownNotFree": true
+      },
+      "rssBeforeMb": 200.6,
+      "rssAfterMb": 201.1,
+      "heapBeforeMb": 51.8,
+      "heapAfterMb": 53.9,
+      "maxSegmentsPerBatch": 20
+    },
+    {
+      "fragments": 1000,
+      "planMs": 30.02,
+      "batches": 50,
+      "chars": 30645,
+      "sourceChars": 9893,
+      "estimatedTokens": 22961,
+      "costSummary": {
+        "state": "free",
+        "estimatedMinor": 0,
+        "reservedMinor": 0,
+        "confirmedMinor": 0,
+        "unknownNotFree": true
+      },
+      "rssBeforeMb": 201.1,
+      "rssAfterMb": 201.1,
+      "heapBeforeMb": 52.2,
+      "heapAfterMb": 61.1,
+      "maxSegmentsPerBatch": 20
+    },
+    {
+      "fragments": 10000,
+      "planMs": 217.89,
+      "batches": 500,
+      "chars": 336331,
+      "sourceChars": 108894,
+      "estimatedTokens": 238754,
+      "costSummary": {
+        "state": "free",
+        "estimatedMinor": 0,
+        "reservedMinor": 0,
+        "confirmedMinor": 0,
+        "unknownNotFree": true
+      },
+      "rssBeforeMb": 209.1,
+      "rssAfterMb": 235.6,
+      "heapBeforeMb": 55.7,
+      "heapAfterMb": 69.9,
+      "maxSegmentsPerBatch": 20
+    },
+    {
+      "fragments": 100000,
+      "planMs": 1854.11,
+      "batches": 5000,
+      "chars": 3662912,
+      "sourceChars": 1188895,
+      "estimatedTokens": 2396685,
+      "costSummary": {
+        "state": "free",
+        "estimatedMinor": 0,
+        "reservedMinor": 0,
+        "confirmedMinor": 0,
+        "unknownNotFree": true
+      },
+      "rssBeforeMb": 296.5,
+      "rssAfterMb": 401.9,
+      "heapBeforeMb": 89.5,
+      "heapAfterMb": 187.9,
+      "maxSegmentsPerBatch": 20
+    }
+  ],
+  "browser": [
+    {
+      "fragments": 100,
+      "importMs": 506.12,
+      "firstOpenMs": 961.78,
+      "planMs": 88.65,
+      "runMs": 789.03,
+      "coldReopenMs": 1219.12,
+      "warmReopenMs": 75.65,
+      "previewText": "所选片段 100 · 待请求批次 10 · 显式失败批次 0 · 复用已有译文 0 · 受保护跳过 0 预计字符 892 · 预计 tokens 891 费用状态: 免费（服务声明，已确认 0） 费用未知或仅估算时绝不显示为免费。",
+      "plan": {
+        "batches": 10,
+        "chars": 892,
+        "estimatedTokens": 891
+      },
+      "actualMockCalls": 10,
+      "duplicateCalls": 0,
+      "idbOperations": {
+        "reads": 340,
+        "writes": 513,
+        "getAllReads": 46,
+        "puts": 503,
+        "deletes": 10
+      },
+      "idbOpsPerBatch": {
+        "reads": 34,
+        "writes": 51.3,
+        "getAllReads": 4.6
+      },
+      "storageGrowth": {
+        "navigatorUsageDeltaBytes": 589824,
+        "navigatorQuota": 10738388992,
+        "logicalBytes": 350942,
+        "categoryBytes": {
+          "taskHeaders": 3240,
+          "batches": 26475,
+          "batchItems": 60112,
+          "documents": 349,
+          "segments": 170767,
+          "undo": 2,
+          "cache": 89993,
+          "glossaries": 2,
+          "candidates": 2
+        },
+        "heapBefore": 11890308,
+        "heapAfter": 17704610
+      },
+      "batchCommitCycleMs": {
+        "count": 10,
+        "p50": 32,
+        "p95": 96,
+        "max": 96
+      },
+      "document": {
+        "docId": "text-22f811d3-5493-4a43-acbd-8ae227678808:orig:zh-Hans->en:r1",
+        "segments": 100,
+        "translated": 100,
+        "taskState": "complete"
+      },
+      "resource": {
+        "memAvailableMb": 2517.7,
+        "tempC": 51.25,
+        "swapUsedDeltaPages": 68,
+        "swapActivityPagesPer2s": 5.14,
+        "pageSizeBytes": 16384,
+        "chromiumRssMb": 1048.8,
+        "chromiumPids": 9,
+        "nodeRssMb": 256.5,
+        "nodeHeapUsedMb": 131.6
+      }
+    },
+    {
+      "fragments": 1000,
+      "importMs": 279.28,
+      "firstOpenMs": 318.56,
+      "planMs": 179.91,
+      "runMs": 3191.4,
+      "coldReopenMs": 1203.67,
+      "warmReopenMs": 61.07,
+      "previewText": "所选片段 1000 · 待请求批次 50 · 显式失败批次 0 · 复用已有译文 0 · 受保护跳过 0 预计字符 9893 · 预计 tokens 8991 费用状态: 免费（服务声明，已确认 0） 费用未知或仅估算时绝不显示为免费。",
+      "plan": {
+        "batches": 50,
+        "chars": 9893,
+        "estimatedTokens": 8991
+      },
+      "actualMockCalls": 50,
+      "duplicateCalls": 0,
+      "idbOperations": {
+        "reads": 2164,
+        "writes": 4524,
+        "getAllReads": 207,
+        "puts": 4504,
+        "deletes": 20
+      },
+      "idbOpsPerBatch": {
+        "reads": 43.28,
+        "writes": 90.48,
+        "getAllReads": 4.14
+      },
+      "storageGrowth": {
+        "navigatorUsageDeltaBytes": 5390336,
+        "navigatorQuota": 10743795712,
+        "logicalBytes": 3856651,
+        "categoryBytes": {
+          "taskHeaders": 6481,
+          "batches": 247880,
+          "batchItems": 719475,
+          "documents": 697,
+          "segments": 1890426,
+          "undo": 2,
+          "cache": 991686,
+          "glossaries": 2,
+          "candidates": 2
+        },
+        "heapBefore": 10618375,
+        "heapAfter": 30571734
+      },
+      "batchCommitCycleMs": {
+        "count": 50,
+        "p50": 29,
+        "p95": 46,
+        "max": 117
+      },
+      "document": {
+        "docId": "text-e9de416c-3e35-4c2d-8a1a-e5acbf12cc2e:orig:zh-Hans->en:r1",
+        "segments": 1000,
+        "translated": 1000,
+        "taskState": "complete"
+      },
+      "resource": {
+        "memAvailableMb": 2532.5,
+        "tempC": 50.15,
+        "swapUsedDeltaPages": 66,
+        "swapActivityPagesPer2s": 0.7,
+        "pageSizeBytes": 16384,
+        "chromiumRssMb": 1049.8,
+        "chromiumPids": 9,
+        "nodeRssMb": 264,
+        "nodeHeapUsedMb": 134.3
+      }
+    },
+    {
+      "fragments": 10000,
+      "importMs": 312.17,
+      "firstOpenMs": 421.11,
+      "planMs": 547.06,
+      "runMs": 32540.52,
+      "coldReopenMs": 1392.61,
+      "warmReopenMs": 114.31,
+      "previewText": "所选片段 10000 · 待请求批次 500 · 显式失败批次 0 · 复用已有译文 0 · 受保护跳过 0 预计字符 108894 · 预计 tokens 89991 费用状态: 免费（服务声明，已确认 0） 费用未知或仅估算时绝不显示为免费。",
+      "plan": {
+        "batches": 500,
+        "chars": 108894,
+        "estimatedTokens": 89991
+      },
+      "actualMockCalls": 500,
+      "duplicateCalls": 0,
+      "idbOperations": {
+        "reads": 21979,
+        "writes": 54134,
+        "getAllReads": 2462,
+        "puts": 45014,
+        "deletes": 9120
+      },
+      "idbOpsPerBatch": {
+        "reads": 43.96,
+        "writes": 108.27,
+        "getAllReads": 4.92
+      },
+      "storageGrowth": {
+        "navigatorUsageDeltaBytes": 45223936,
+        "navigatorQuota": 10789113856,
+        "logicalBytes": 31010574,
+        "categoryBytes": {
+          "taskHeaders": 9728,
+          "batches": 2493638,
+          "batchItems": 7483239,
+          "documents": 1046,
+          "segments": 19215988,
+          "undo": 2,
+          "cache": 1806929,
+          "glossaries": 2,
+          "candidates": 2
+        },
+        "heapBefore": 16138053,
+        "heapAfter": 117174029
+      },
+      "batchCommitCycleMs": {
+        "count": 500,
+        "p50": 31,
+        "p95": 43,
+        "max": 163
+      },
+      "document": {
+        "docId": "text-7c33a75a-4863-491f-854a-e44437a60e84:orig:zh-Hans->en:r1",
+        "segments": 10000,
+        "translated": 10000,
+        "taskState": "complete"
+      },
+      "resource": {
+        "memAvailableMb": 2296.8,
+        "tempC": 52.35,
+        "swapUsedDeltaPages": 28,
+        "swapActivityPagesPer2s": 5.41,
+        "pageSizeBytes": 16384,
+        "chromiumRssMb": 1247,
+        "chromiumPids": 10,
+        "nodeRssMb": 275.8,
+        "nodeHeapUsedMb": 130.6
+      }
+    }
+  ],
+  "resourceGuard": {
+    "pageSizeBytes": 16384,
+    "pageSizeSource": "getconf PAGESIZE",
+    "limits": {
+      "memAvailableMinMb": 1024,
+      "tempMaxC": 75,
+      "diskFreeMinBytes": 5368709120,
+      "swapActivityMaxPagesPerWindow": 512,
+      "swapActivityWindowMs": 2000
+    },
+    "checks": [
+      {
+        "label": "start",
+        "at": "2027-01-01T23:36:34.698Z",
+        "violation": null,
+        "memAvailableMb": 2607.1,
+        "tempC": 50.15,
+        "diskFreeMb": 139064,
+        "swapUsedPages": 341003,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityWindowMs": 115,
+        "pageSizeBytes": 16384
+      },
+      {
+        "label": "pure-before-100",
+        "at": "2027-01-01T23:36:34.698Z",
+        "violation": null,
+        "memAvailableMb": 2607.1,
+        "tempC": 50.15,
+        "diskFreeMb": 139064,
+        "swapUsedPages": 341003,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityWindowMs": 115,
+        "pageSizeBytes": 16384
+      },
+      {
+        "label": "pure-after-100",
+        "at": "2027-01-01T23:36:34.739Z",
+        "violation": null,
+        "memAvailableMb": 2607.1,
+        "tempC": 50.15,
+        "diskFreeMb": 139064,
+        "swapUsedPages": 341003,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityWindowMs": 115,
+        "pageSizeBytes": 16384
+      },
+      {
+        "label": "pure-before-1000",
+        "at": "2027-01-01T23:36:34.739Z",
+        "violation": null,
+        "memAvailableMb": 2607.1,
+        "tempC": 50.15,
+        "diskFreeMb": 139064,
+        "swapUsedPages": 341003,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityWindowMs": 115,
+        "pageSizeBytes": 16384
+      },
+      {
+        "label": "pure-after-1000",
+        "at": "2027-01-01T23:36:34.799Z",
+        "violation": null,
+        "memAvailableMb": 2607.1,
+        "tempC": 50.15,
+        "diskFreeMb": 139064,
+        "swapUsedPages": 341003,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityWindowMs": 115,
+        "pageSizeBytes": 16384
+      },
+      {
+        "label": "pure-before-10000",
+        "at": "2027-01-01T23:36:34.800Z",
+        "violation": null,
+        "memAvailableMb": 2607.1,
+        "tempC": 50.15,
+        "diskFreeMb": 139064,
+        "swapUsedPages": 341003,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityWindowMs": 115,
+        "pageSizeBytes": 16384
+      },
+      {
+        "label": "pure-after-10000",
+        "at": "2027-01-01T23:36:35.078Z",
+        "violation": null,
+        "memAvailableMb": 2607.1,
+        "tempC": 50.15,
+        "diskFreeMb": 139064,
+        "swapUsedPages": 341003,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityWindowMs": 115,
+        "pageSizeBytes": 16384
+      },
+      {
+        "label": "pure-before-100000",
+        "at": "2027-01-01T23:36:35.078Z",
+        "violation": null,
+        "memAvailableMb": 2607.1,
+        "tempC": 50.15,
+        "diskFreeMb": 139064,
+        "swapUsedPages": 341003,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityWindowMs": 115,
+        "pageSizeBytes": 16384
+      },
+      {
+        "label": "browser-start",
+        "at": "2027-01-01T23:36:38.100Z",
+        "violation": null,
+        "memAvailableMb": 2240.4,
+        "tempC": 52.9,
+        "diskFreeMb": 139063,
+        "swapUsedPages": 341003,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityWindowMs": 3387,
+        "pageSizeBytes": 16384
+      },
+      {
+        "label": "browser-before-scale-100",
+        "at": "2027-01-01T23:36:39.506Z",
+        "violation": null,
+        "memAvailableMb": 2167.6,
+        "tempC": 51.8,
+        "diskFreeMb": 139063,
+        "swapUsedPages": 341003,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityWindowMs": 1421,
+        "pageSizeBytes": 16384
+      },
+      {
+        "label": "browser-100-before",
+        "at": "2027-01-01T23:36:39.520Z",
+        "violation": null,
+        "memAvailableMb": 2167.6,
+        "tempC": 51.8,
+        "diskFreeMb": 139063,
+        "swapUsedPages": 341003,
+        "swapUsedDeltaPages": 0,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityWindowMs": 1421,
+        "pageSizeBytes": 16384
+      },
+      {
+        "label": "browser-100-after",
+        "at": "2027-01-01T23:37:14.183Z",
+        "violation": null,
+        "memAvailableMb": 2517.7,
+        "tempC": 51.25,
+        "diskFreeMb": 139063,
+        "swapUsedPages": 341071,
+        "swapUsedDeltaPages": 68,
+        "swapActivityPagesPer2s": 5.14,
+        "swapActivityWindowMs": 34650,
+        "pageSizeBytes": 16384
+      },
+      {
+        "label": "browser-after-scale-100",
+        "at": "2027-01-01T23:37:14.184Z",
+        "violation": null,
+        "memAvailableMb": 2517.7,
+        "tempC": 51.25,
+        "diskFreeMb": 139063,
+        "swapUsedPages": 341071,
+        "swapUsedDeltaPages": 68,
+        "swapActivityPagesPer2s": 5.14,
+        "swapActivityWindowMs": 34650,
+        "pageSizeBytes": 16384
+      },
+      {
+        "label": "browser-before-scale-1000",
+        "at": "2027-01-01T23:37:14.184Z",
+        "violation": null,
+        "memAvailableMb": 2517.7,
+        "tempC": 51.25,
+        "diskFreeMb": 139063,
+        "swapUsedPages": 341071,
+        "swapUsedDeltaPages": 68,
+        "swapActivityPagesPer2s": 5.14,
+        "swapActivityWindowMs": 34650,
+        "pageSizeBytes": 16384
+      },
+      {
+        "label": "browser-1000-before",
+        "at": "2027-01-01T23:37:14.201Z",
+        "violation": null,
+        "memAvailableMb": 2517.7,
+        "tempC": 51.25,
+        "diskFreeMb": 139063,
+        "swapUsedPages": 341071,
+        "swapUsedDeltaPages": 68,
+        "swapActivityPagesPer2s": 5.14,
+        "swapActivityWindowMs": 34650,
+        "pageSizeBytes": 16384
+      },
+      {
+        "label": "browser-1000-after",
+        "at": "2027-01-01T23:38:20.242Z",
+        "violation": null,
+        "memAvailableMb": 2532.5,
+        "tempC": 50.15,
+        "diskFreeMb": 139059,
+        "swapUsedPages": 341069,
+        "swapUsedDeltaPages": 66,
+        "swapActivityPagesPer2s": 0.7,
+        "swapActivityWindowMs": 66076,
+        "pageSizeBytes": 16384
+      },
+      {
+        "label": "browser-after-scale-1000",
+        "at": "2027-01-01T23:38:20.243Z",
+        "violation": null,
+        "memAvailableMb": 2532.5,
+        "tempC": 50.15,
+        "diskFreeMb": 139059,
+        "swapUsedPages": 341069,
+        "swapUsedDeltaPages": 66,
+        "swapActivityPagesPer2s": 0.7,
+        "swapActivityWindowMs": 66076,
+        "pageSizeBytes": 16384
+      },
+      {
+        "label": "browser-before-scale-10000",
+        "at": "2027-01-01T23:38:20.243Z",
+        "violation": null,
+        "memAvailableMb": 2532.5,
+        "tempC": 50.15,
+        "diskFreeMb": 139059,
+        "swapUsedPages": 341069,
+        "swapUsedDeltaPages": 66,
+        "swapActivityPagesPer2s": 0.7,
+        "swapActivityWindowMs": 66076,
+        "pageSizeBytes": 16384
+      },
+      {
+        "label": "browser-10000-before",
+        "at": "2027-01-01T23:38:20.258Z",
+        "violation": null,
+        "memAvailableMb": 2532.5,
+        "tempC": 50.15,
+        "diskFreeMb": 139059,
+        "swapUsedPages": 341069,
+        "swapUsedDeltaPages": 66,
+        "swapActivityPagesPer2s": 0.7,
+        "swapActivityWindowMs": 66076,
+        "pageSizeBytes": 16384
+      },
+      {
+        "label": "browser-10000-after",
+        "at": "2027-01-01T23:39:57.491Z",
+        "violation": null,
+        "memAvailableMb": 2296.8,
+        "tempC": 52.35,
+        "diskFreeMb": 139059,
+        "swapUsedPages": 341031,
+        "swapUsedDeltaPages": 28,
+        "swapActivityPagesPer2s": 5.41,
+        "swapActivityWindowMs": 97248,
+        "pageSizeBytes": 16384
+      },
+      {
+        "label": "browser-after-scale-10000",
+        "at": "2027-01-01T23:39:57.492Z",
+        "violation": null,
+        "memAvailableMb": 2296.8,
+        "tempC": 52.35,
+        "diskFreeMb": 139059,
+        "swapUsedPages": 341031,
+        "swapUsedDeltaPages": 28,
+        "swapActivityPagesPer2s": 5.41,
+        "swapActivityWindowMs": 97248,
+        "pageSizeBytes": 16384
+      },
+      {
+        "label": "final",
+        "at": "2027-01-01T23:39:58.469Z",
+        "violation": null,
+        "memAvailableMb": 2662.8,
+        "tempC": 50.7,
+        "diskFreeMb": 139064,
+        "swapUsedPages": 341031,
+        "swapUsedDeltaPages": 28,
+        "swapActivityPagesPer2s": 0,
+        "swapActivityWindowMs": 990,
+        "pageSizeBytes": 16384
+      }
+    ],
+    "violations": [],
+    "independentWorker": true,
+    "independentWorkerSnapshot": {
+      "ready": true,
+      "violation": null,
+      "memAvailableMb": 2661.8,
+      "tempC": 50.7,
+      "diskFreeMb": 139064,
+      "swapActivityPagesPer2s": 0,
+      "swapActivityRawDeltaPages": 0,
+      "swapActivityWindowMs": 1002,
+      "swapUsedDeltaPages": 0
+    }
+  },
+  "buildSize": {},
+  "topProcessesAtEnd": [
+    {
+      "pid": 1107889,
+      "comm": "MainThread",
+      "rssKb": 1036704,
+      "swapKb": 509216
+    },
+    {
+      "pid": 1866356,
+      "comm": "python",
+      "rssKb": 613888,
+      "swapKb": 0
+    },
+    {
+      "pid": 785786,
+      "comm": "MainThread",
+      "rssKb": 335456,
+      "swapKb": 119744
+    },
+    {
+      "pid": 664962,
+      "comm": "claude",
+      "rssKb": 337744,
+      "swapKb": 20640
+    },
+    {
+      "pid": 1108409,
+      "comm": "python",
+      "rssKb": 287344,
+      "swapKb": 0
+    },
+    {
+      "pid": 1965070,
+      "comm": "MainThread",
+      "rssKb": 285440,
+      "swapKb": 0
+    },
+    {
+      "pid": 1643501,
+      "comm": "chromium",
+      "rssKb": 186032,
+      "swapKb": 43728
+    },
+    {
+      "pid": 1641257,
+      "comm": "chromium",
+      "rssKb": 178176,
+      "swapKb": 48160
+    }
+  ]
+}

@@ -334,6 +334,11 @@ export async function deleteTextBook(owner: string, bookId: string): Promise<voi
     for (const k of chKeys) if (String(k).startsWith(bookId + '|')) tx.objectStore('chapters').delete(k);
     for (const k of orKeys) if (String(k).startsWith(bookId + '|')) tx.objectStore('originals').delete(k);
   });
+  // Derived translations are preserved and marked as detached from the deleted source book (export remains available).
+  try {
+    const mod = await import('./translation-store.ts');
+    await mod.markTranslationDocumentSourceUnavailable(owner, bookId);
+  } catch { /* translation store may not exist for this owner */ }
 }
 
 export type ChapterEditResult = Readonly<{

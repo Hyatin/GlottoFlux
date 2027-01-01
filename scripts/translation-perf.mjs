@@ -162,6 +162,18 @@ try {
   perfBrowser = browser;
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   perfContext = context;
+  await context.addInitScript(() => {
+    const C = () => (window.__gfIdb ??= { reads: 0, writes: 0, getAllReads: 0, puts: 0, deletes: 0 });
+    try {
+      const sp = IDBObjectStore.prototype;
+      const wrapR = (name) => { const o = sp[name]; if (!o || o.__gf) return; const w = function (...a) { const c = C(); c.reads++; if (name === 'getAll' || name === 'getAllKeys') c.getAllReads++; return o.apply(this, a); }; w.__gf = true; sp[name] = w; };
+      const wrapW = (name) => { const o = sp[name]; if (!o || o.__gf) return; const w = function (...a) { const c = C(); c.writes++; if (name === 'put') c.puts++; if (name === 'delete') c.deletes++; return o.apply(this, a); }; w.__gf = true; sp[name] = w; };
+      for (const n of ['get', 'getAll', 'getAllKeys', 'getKey', 'openCursor']) if (sp[n]) wrapR(n);
+      for (const n of ['put', 'delete', 'add', 'clear']) if (sp[n]) wrapW(n);
+      const ip = IDBIndex.prototype;
+      for (const n of ['get', 'getAll', 'getAllKeys', 'getKey', 'openCursor']) { const o = ip[n]; if (!o || o.__gf) continue; const w = function (...a) { const c = C(); c.reads++; if (n === 'getAll' || n === 'getAllKeys') c.getAllReads++; return o.apply(this, a); }; w.__gf = true; ip[n] = w; }
+    } catch { /* ignore */ }
+  });
   const page = await context.newPage();
   page.setDefaultTimeout(30000);
   await delay(200);
@@ -204,11 +216,12 @@ try {
     await page.locator('.textWorkspace h1').waitFor();
     if (await page.locator('.trw').count()) await page.getByLabel('Close translation workspace').click().catch(() => {});
     const title = `Perf Scale Book ${fragments}`;
+    const textFile = resolve(tmpRoot, `${title}.txt`);
+    await writeFile(textFile, text, 'utf8');
     await page.getByRole('button', { name: /导入书籍/ }).click();
-    await page.locator('.twTabs [role="tab"]', { hasText: '粘贴纯文本' }).click();
-    await page.getByLabel('Pasted text').fill(text);
-    await page.getByLabel('Text title').fill(title);
+    await page.locator('.twTabs [role="tab"]', { hasText: 'TXT / EPUB 文件' }).click();
     const importT0 = performance.now();
+    await page.getByLabel('Text import files').setInputFiles(textFile);
     await page.getByRole('button', { name: '解析并预览', exact: true }).click();
     await page.locator('.twPreview').waitFor({ timeout: 30000 });
     await page.getByLabel('Confirm text import').click();
@@ -236,29 +249,37 @@ try {
     const planMs = Number((performance.now() - planT0).toFixed(2));
     const previewText = await page.locator('.trwPreview').innerText();
     await page.getByLabel('Confirm translation data flow and consent').check();
+    await page.evaluate(() => { window.__gfIdb = { reads: 0, writes: 0, getAllReads: 0, puts: 0, deletes: 0 }; });
     const runT0 = performance.now();
     await page.getByLabel('Start translation').click();
     await page.waitForFunction(() => document.querySelector('.trwTaskBox strong')?.textContent === 'complete', null, { timeout: 120000 });
     const runMs = Number((performance.now() - runT0).toFixed(2));
+    const idbOps = await page.evaluate(() => ({ ...(window.__gfIdb ?? {}) }));
     await delay(250);
     const dbInfo = await page.evaluate(async (docNeedle) => {
       const dbName = 'GlottoFlux.translation.guest';
       const db = await new Promise((ok, bad) => { const r = indexedDB.open(dbName); r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error); });
-      const names = ['tasks', 'documents', 'segments', 'undo', 'cache', 'glossaries', 'candidates'];
+      const names = ['taskHeaders', 'batches', 'batchItems', 'tasks', 'documents', 'segments', 'undo', 'cache', 'glossaries', 'candidates'];
       const tx = db.transaction(names, 'readonly'); const reqs = {};
       for (const n of names) reqs[n] = tx.objectStore(n).getAll();
       await new Promise((ok) => { tx.oncomplete = ok; tx.onabort = ok; });
       db.close();
-      const tasks = reqs.tasks?.result ?? []; const docs = reqs.documents?.result ?? [];
+      const headers = reqs.taskHeaders?.result ?? []; const batchRows = reqs.batches?.result ?? [];
+      const docs = reqs.documents?.result ?? [];
       const segs = reqs.segments?.result ?? [];
       const doc = [...docs].sort((a, b) => b.updatedAt - a.updatedAt).find((d) => d.id.includes(docNeedle));
-      const task = [...tasks].sort((a, b) => b.updatedAt - a.updatedAt)[0];
+      const task = [...headers].sort((a, b) => b.updatedAt - a.updatedAt)[0];
+      const taskBatches = batchRows.filter((b) => task && b.taskId === task.id).sort((a, b) => a.index - b.index);
       const docSegs = segs.filter((w) => doc && w.docId === doc.id);
-      const logicalBytes = new Blob([JSON.stringify({ tasks, docs, segs, undos: reqs.undo?.result ?? [], cache: reqs.cache?.result ?? [], gloss: reqs.glossaries?.result ?? [], cands: reqs.candidates?.result ?? [] })]).size;
+      const enc = new TextEncoder();
+      const catBytes = {};
+      for (const [k, v] of Object.entries({ taskHeaders: headers, batches: batchRows, batchItems: reqs.batchItems?.result ?? [], documents: docs, segments: segs, undo: reqs.undo?.result ?? [], cache: reqs.cache?.result ?? [], glossaries: reqs.glossaries?.result ?? [], candidates: reqs.candidates?.result ?? [] })) catBytes[k] = enc.encode(JSON.stringify(v)).length;
+      const logicalBytes = Object.values(catBytes).reduce((a, b) => a + b, 0);
       return {
+        categoryBytes: catBytes,
         docId: doc?.id, documents: docs.length, taskId: task?.id, taskState: task?.state,
         segmentsInDoc: docSegs.length, translated: docSegs.filter((w) => w.segment?.targetText?.trim()).length,
-        batches: task?.batches?.map((b) => ({ state: b.state, attempts: b.attempts, startedAt: b.startedAt, completedAt: b.completedAt, segmentCount: b.segmentIds.length, chars: b.estimatedChars, tokens: b.estimatedTokens })) ?? [],
+        batches: taskBatches.map((b) => ({ state: b.state, attempts: b.attempts, startedAt: b.startedAt, completedAt: b.completedAt, segmentCount: b.segmentIds.length, chars: b.estimatedChars, tokens: b.estimatedTokens })),
         logicalBytes,
       };
     }, bookId);
@@ -302,7 +323,9 @@ try {
       previewText: previewText.replace(/\s+/g, ' ').slice(0, 240),
       plan: { batches: dbInfo.batches.length, chars: dbInfo.batches.reduce((n, b) => n + b.chars, 0), estimatedTokens: dbInfo.batches.reduce((n, b) => n + b.tokens, 0) },
       actualMockCalls: requests.length, duplicateCalls,
-      storageGrowth: { navigatorUsageDeltaBytes: storageAfter.usage - storageBefore.usage, navigatorQuota: storageAfter.quota, logicalBytes: dbInfo.logicalBytes, heapBefore: storageBefore.heap, heapAfter: storageAfter.heap },
+      idbOperations: idbOps,
+      idbOpsPerBatch: { reads: Number((idbOps.reads / Math.max(1, dbInfo.batches.length)).toFixed(2)), writes: Number((idbOps.writes / Math.max(1, dbInfo.batches.length)).toFixed(2)), getAllReads: Number((idbOps.getAllReads / Math.max(1, dbInfo.batches.length)).toFixed(2)) },
+      storageGrowth: { navigatorUsageDeltaBytes: storageAfter.usage - storageBefore.usage, navigatorQuota: storageAfter.quota, logicalBytes: dbInfo.logicalBytes, categoryBytes: dbInfo.categoryBytes, heapBefore: storageBefore.heap, heapAfter: storageAfter.heap },
       batchCommitCycleMs: { count: batchDurations.length, p50: percentile(batchDurations, 50), p95: percentile(batchDurations, 95), max: batchDurations.length ? Number(batchDurations[batchDurations.length - 1].toFixed(2)) : null },
       document: { docId: dbInfo.docId, segments: dbInfo.segmentsInDoc, translated: dbInfo.translated, taskState: dbInfo.taskState },
       resource: {
@@ -313,11 +336,11 @@ try {
     };
   }
 
-  for (const fragments of [100, 1000]) {
+  for (const fragments of [100, 1000, 10000]) {
     guardCheckpoint(`browser-before-scale-${fragments}`);
     const row = await browserRow(fragments);
     report.browser.push(row);
-    console.log('BROWSER', fragments, JSON.stringify({ planMs: row.planMs, runMs: row.runMs, batches: row.plan.batches, actualMockCalls: row.actualMockCalls, duplicateCalls: row.duplicateCalls, logicalBytes: row.storageGrowth.logicalBytes, commitP50: row.batchCommitCycleMs.p50, commitP95: row.batchCommitCycleMs.p95, coldReopenMs: row.coldReopenMs, warmReopenMs: row.warmReopenMs, heapAfterMb: row.storageGrowth.heapAfter ? Number((row.storageGrowth.heapAfter / 1048576).toFixed(1)) : null }));
+    console.log('BROWSER', fragments, JSON.stringify({ planMs: row.planMs, runMs: row.runMs, batches: row.plan.batches, actualMockCalls: row.actualMockCalls, duplicateCalls: row.duplicateCalls, logicalBytes: row.storageGrowth.logicalBytes, commitP50: row.batchCommitCycleMs.p50, commitP95: row.batchCommitCycleMs.p95, coldReopenMs: row.coldReopenMs, warmReopenMs: row.warmReopenMs, idbPerBatch: row.idbOpsPerBatch, heapAfterMb: row.storageGrowth.heapAfter ? Number((row.storageGrowth.heapAfter / 1048576).toFixed(1)) : null }));
     guardCheckpoint(`browser-after-scale-${fragments}`);
   }
   await context.close();
@@ -332,7 +355,7 @@ try {
   report.exitCode = outcome.exitCode;
   report.resourceGuard.violations = outcome.violations;
   report.topProcessesAtEnd = topProcessDiagnostics();
-  await writeFile(resolve(outDir, 'translation-perf.json'), JSON.stringify(report, null, 2));
+  await writeFile(resolve(outDir, 'translation-perf-r5.json'), JSON.stringify(report, null, 2));
   if (outcome.exitCode !== 0) {
     console.error('TRANSLATION PERF', report.status, JSON.stringify(outcome.violations));
     process.exitCode = outcome.exitCode;
@@ -344,7 +367,7 @@ try {
   report.error = String(e?.stack ?? e).slice(0, 3000);
   report.resourceGuard.violations = evaluatePerfGuard(checks).violations;
   console.error('TRANSLATION PERF FAILED', report.error);
-  await writeFile(resolve(outDir, 'translation-perf.json'), JSON.stringify(report, null, 2)).catch(() => {});
+  await writeFile(resolve(outDir, 'translation-perf-r5.json'), JSON.stringify(report, null, 2)).catch(() => {});
   process.exitCode = 1;
 } finally {
   try { await perfContext?.close(); } catch { /* ignore */ }

@@ -22,7 +22,9 @@ const report = {
   startedAt: new Date().toISOString(), browser: '',
   baseline: {
     source: 'recorded before Phase II-5 lazy-loading work (player chunk reported as ~677.60 kB raw / ~209.92 kB gzip)',
-    playerChunkRawKb: 677.60, playerChunkGzipKb: 209.92,
+    playerChunkRawBytes: 677600, playerChunkGzipBytes: 209920,
+    playerChunkRawKbDecimal: 677.60, playerChunkGzipKbDecimal: 209.92,
+    unitNote: 'baseline numbers are decimal kB as printed by Vite (bytes/1000); KiBI is bytes/1024. Compare with identical method.',
   },
   chunks: [],
   phases: {},
@@ -33,7 +35,8 @@ const report = {
   status: '',
 };
 const pass = (name, detail = '') => { report.checks.push({ name, status: 'PASS', detail }); console.log('PASS', name, detail); };
-const kb = (n) => Number((n / 1024).toFixed(2));
+const kib = (n) => Number((n / 1024).toFixed(2));
+const kbDec = (n) => Number((n / 1000).toFixed(2));
 
 // ---- Chunk inventory ----
 const assetDir = resolve('apps/web/dist/assets');
@@ -41,9 +44,9 @@ const files = (await readdir(assetDir)).filter((f) => /\.(js|css)$/.test(f));
 for (const f of files) {
   const raw = await readFile(resolve(assetDir, f));
   const gz = f.endsWith('.js') ? gzipSync(raw) : null;
-  report.chunks.push({ file: f, type: f.endsWith('.js') ? 'js' : 'css', rawKb: kb(raw.length), ...(gz ? { gzipKb: kb(gz.length) } : {}) });
+  report.chunks.push({ file: f, type: f.endsWith('.js') ? 'js' : 'css', rawBytes: raw.length, rawKiB: kib(raw.length), rawKbDecimal: kbDec(raw.length), ...(gz ? { gzipBytes: gz.length, gzipKiB: kib(gz.length), gzipKbDecimal: kbDec(gz.length) } : {}) });
 }
-report.chunks.sort((a, b) => b.rawKb - a.rawKb);
+report.chunks.sort((a, b) => b.rawBytes - a.rawBytes);
 const playerChunk = report.chunks.find((c) => /^player-.*\.js$/.test(c.file));
 assert(playerChunk, 'player chunk missing');
 report.playerChunk = playerChunk;
@@ -52,16 +55,21 @@ const indexHtml = await readFile(resolve('apps/web/dist/index.html'), 'utf8');
 const entryFiles = [...indexHtml.matchAll(/\/?\.?\/?assets\/([^"']+\.js)/g)].map((m) => m[1]);
 report.entryFilesFromHtml = entryFiles;
 const initialChunks = report.chunks.filter((c) => c.type === 'js' && (entryFiles.includes(c.file) || /^client-/.test(c.file) || /^player-/.test(c.file)));
+const rawBytesTotal = initialChunks.reduce((n, c) => n + c.rawBytes, 0);
+const gzipBytesTotal = initialChunks.reduce((n, c) => n + (c.gzipBytes ?? 0), 0);
 report.initialJs = {
   files: initialChunks.map((c) => c.file),
-  rawKb: Number(initialChunks.reduce((n, c) => n + c.rawKb, 0).toFixed(2)),
-  gzipKb: Number(initialChunks.reduce((n, c) => n + (c.gzipKb ?? 0), 0).toFixed(2)),
-  playerChunkRawKb: playerChunk.rawKb, playerChunkGzipKb: playerChunk.gzipKb,
-  playerChunkRawDeltaPct: Number((((playerChunk.rawKb - 677.60) / 677.60) * 100).toFixed(1)),
-  playerChunkGzipDeltaPct: Number(((((playerChunk.gzipKb ?? 0) - 209.92) / 209.92) * 100).toFixed(1)),
-  lazyChunks: report.chunks.filter((c) => c.type === 'js' && /^(asr-audio|listening|account|text-workspace|translation-workspace|services|audio-workspace)-/.test(c.file)).map((c) => ({ file: c.file, rawKb: c.rawKb, gzipKb: c.gzipKb })),
+  rawBytes: rawBytesTotal, rawKiB: kib(rawBytesTotal), rawKbDecimal: kbDec(rawBytesTotal), gzipKiB: kib(gzipBytesTotal), gzipKbDecimal: kbDec(gzipBytesTotal),
+  // legacy aliases kept but explicitly binary KiB
+  rawKb: kib(rawBytesTotal), gzipKb: kib(gzipBytesTotal),
+  playerChunkRawBytes: playerChunk.rawBytes, playerChunkGzipBytes: playerChunk.gzipBytes,
+  playerChunkRawKiB: playerChunk.rawKiB, playerChunkGzipKiB: playerChunk.gzipKiB,
+  playerChunkRawKbDecimal: playerChunk.rawKbDecimal, playerChunkGzipKbDecimal: playerChunk.gzipKbDecimal,
+  playerChunkRawDeltaPctDecimal: Number((((playerChunk.rawBytes - 677600) / 677600) * 100).toFixed(1)),
+  playerChunkGzipDeltaPctDecimal: Number(((((playerChunk.gzipBytes ?? 0) - 209920) / 209920) * 100).toFixed(1)),
+  lazyChunks: report.chunks.filter((c) => c.type === 'js' && /^(asr-audio|listening|account|text-workspace|translation-workspace|alignment-workspace|translation-store|alignment-store|services|audio-workspace)-/.test(c.file)).map((c) => ({ file: c.file, rawKiB: c.rawKiB, rawKbDecimal: c.rawKbDecimal, gzipKiB: c.gzipKiB, gzipKbDecimal: c.gzipKbDecimal })),
 };
-pass('chunk inventory', `player=${playerChunk.rawKb}kB/gzip ${playerChunk.gzipKb}kB, initial JS=${report.initialJs.rawKb}kB/gzip ${report.initialJs.gzipKb}kB`);
+pass('chunk inventory', `player=${playerChunk.rawKiB}KiB (${playerChunk.rawKbDecimal}kB decimal)/gzip ${playerChunk.gzipKiB}KiB (${playerChunk.gzipKbDecimal}kB), initial JS=${report.initialJs.rawKiB}KiB (${report.initialJs.rawKbDecimal}kB)/gzip ${report.initialJs.gzipKiB}KiB (${report.initialJs.gzipKbDecimal}kB)`);
 
 // ---- Static server with gzip transfer ----
 const server = createServer(async (req, res) => {
@@ -258,7 +266,7 @@ try {
   report.error = String(e instanceof Error ? e.stack ?? e.message : e).slice(0, 3000);
   console.error('FAIL', report.error);
 } finally {
-  await writeFile(resolve(outDir, 'ui-build-perf.json'), JSON.stringify(report, null, 2));
+  await writeFile(resolve(outDir, 'ui-build-perf-r5.json'), JSON.stringify(report, null, 2));
   try { await browser?.close(); } catch { /* ignore */ }
   await new Promise((ok) => server.close(ok));
   console.log('STATUS', report.status);

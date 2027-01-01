@@ -1,11 +1,12 @@
 import type {
-  Glossary, GlossaryTerm, GlossaryTermCategory, GlossaryTermStatus, ResolvedGlossaryTerm,
+  Id, Glossary, GlossaryTerm, GlossaryTermCategory, GlossaryTermStatus, ResolvedGlossaryTerm,
   Result, ServiceCost, TranslationBatch, TranslationBatchItem, TranslationBatchPolicy,
   TranslationBatchResult, TranslationBatchValidation, TranslationCandidate, TranslationContextPolicy,
   TranslationDocument, TranslationProvenance, TranslationReusedSegment,
   TranslationSegment, TranslationSelection, TranslationServiceBinding, TranslationSourceSegment,
   TranslationSourceKind, TranslationTask, TranslationTaskCostSummary, TranslationTaskIntent,
   TranslationTaskState, TranslationTaskStats, TranslationTargetSourceKind, TranslationUndoEntry, TranslationUndoChange, TranscriptDocument,
+  TranslationAuthorizationBinding, TranslationDispatchState, TranslationOperationIdentity,
 } from '@glottoflux/contracts';
 
 function fail(code: string, detail?: string): { ok: false; error: { code: string; detail?: string } } {
@@ -530,6 +531,187 @@ export function translationSegmentReuseKey(input: Readonly<{
   ]));
 }
 
+// ---------------------------------------------------------------------------
+// Task/range-bound authorization (TR-R04)
+// ---------------------------------------------------------------------------
+export function translationEndpointIdentity(input: Readonly<{
+  providerId: string; connection: string; endpointUrl?: string; endpointHost?: string;
+}>): Id {
+  const url = (input.endpointUrl ?? '').trim().replace(/\/+$/, '');
+  const host = (input.endpointHost ?? '').trim().toLowerCase();
+  return 'ep-' + hash128(JSON.stringify([input.providerId, input.connection, url, host]));
+}
+export function translationSelectionFingerprint(task: Pick<TranslationTask, 'bookId' | 'documentId' | 'sourceKind' | 'selection' | 'sourceLanguage' | 'targetLanguage' | 'sourceRevision'>): Id {
+  return 'tsel-' + hash128(JSON.stringify([
+    task.bookId, task.documentId, task.sourceKind, task.selection,
+    task.sourceLanguage, task.targetLanguage, task.sourceRevision,
+  ]));
+}
+export function translationTaskPurpose(task: Pick<TranslationTask, 'purpose' | 'intent'>): TranslationAuthorizationBinding['purpose'] {
+  if (task.purpose === 'compare_candidate' || task.intent === 'compare_candidate') return 'candidate_compare';
+  if (task.purpose === 'retranslate' || task.intent === 'force_retranslate') return 'retranslate';
+  return 'translate';
+}
+export function translationAuthorizationFingerprint(binding: TranslationAuthorizationBinding): Id {
+  const { id: _id, createdAt: _ca, expiresAt: _ea, revoked: _rv, revokedAt: _ra, revokeReason: _rr, ...scope } = binding;
+  void _id; void _ca; void _ea; void _rv; void _ra; void _rr;
+  return 'taf-' + hash128(JSON.stringify(scope));
+}
+export function createTranslationAuthorizationBinding(input: Readonly<{
+  task: TranslationTask;
+  owner: string;
+  workspace?: string;
+  endpointUrl?: string;
+  endpointHost?: string;
+  adapterId?: string;
+  fields?: readonly string[];
+  budgetLimits?: Readonly<{ bookLimitMinor: number | null; dayLimitMinor: number | null; monthLimitMinor: number | null }>;
+  now: number;
+  ttlMs?: number;
+  version?: number;
+}>): TranslationAuthorizationBinding {
+  const task = input.task;
+  const fields = input.fields ?? [
+    'source_text', 'target_language',
+    ...(task.contextPolicy.mode !== 'none' && task.contextPolicy.maxContextChars > 0 ? ['context'] : []),
+    ...(task.contextPolicy.includeGlossaryTerms ? ['glossary_terms'] : []),
+  ];
+  const selectionFingerprint = translationSelectionFingerprint(task);
+  const purpose = translationTaskPurpose(task);
+  const version = input.version ?? 1;
+  const endpointIdentity = (input.endpointUrl !== undefined || input.endpointHost !== undefined)
+    ? translationEndpointIdentity({
+        providerId: task.service.providerId, connection: task.service.connection,
+        ...(input.endpointUrl !== undefined ? { endpointUrl: input.endpointUrl } : {}),
+        ...(input.endpointHost !== undefined ? { endpointHost: input.endpointHost } : {}),
+      })
+    : task.service.endpointIdentity ?? translationEndpointIdentity({
+        providerId: task.service.providerId, connection: task.service.connection,
+      });
+  const id = 'ta-' + hash128(JSON.stringify([
+    task.id, purpose, task.service.serviceId, task.service.serviceVersion, task.service.providerId,
+    endpointIdentity, task.service.modelId ?? '', task.service.modelVersion ?? '',
+    task.sourceLanguage, task.targetLanguage, selectionFingerprint, task.sourceRevision, version,
+  ]));
+  const glossaryMaterial = [...new Set(task.batches.flatMap((b) => b.items.map((it) => `${it.segmentId}:${it.glossaryFingerprint}`)))].sort();
+  return {
+    id, version, owner: input.owner, workspace: input.workspace ?? (input.owner || 'guest'), taskId: task.id,
+    providerId: task.service.providerId, serviceId: task.service.serviceId, serviceVersion: task.service.serviceVersion,
+    ...(input.adapterId ?? task.service.adapterId ? { adapterId: input.adapterId ?? task.service.adapterId } : {}),
+    endpointIdentity,
+    ...(task.service.modelId !== undefined ? { modelId: task.service.modelId } : {}),
+    ...(task.service.modelVersion !== undefined ? { modelVersion: task.service.modelVersion } : {}),
+    purpose, bookId: task.bookId, sourceRevision: task.sourceRevision,
+    selectionFingerprint, sourceLanguage: task.sourceLanguage, targetLanguage: task.targetLanguage,
+    fields,
+    ...(task.batches[0]?.items[0]?.contextId ? { contextId: task.batches[0].items[0].contextId } : {}),
+    ...(task.batches[0]?.contextFingerprint ? { contextFingerprint: task.batches[0].contextFingerprint } : {}),
+    ...(task.glossaryVersion ? { glossaryVersion: task.glossaryVersion } : {}),
+    glossaryFingerprint: 'gvf-' + hash128(JSON.stringify([task.glossaryVersion ?? '', ...glossaryMaterial])),
+    promptVersion: task.service.promptVersion, paramsVersion: task.service.paramsVersion,
+    protocol: task.service.protocol ?? 'structured',
+    costKind: task.service.cost?.kind ?? 'free',
+    ...(input.budgetLimits ? {
+      budgetBookLimitMinor: input.budgetLimits.bookLimitMinor,
+      budgetDayLimitMinor: input.budgetLimits.dayLimitMinor,
+      budgetMonthLimitMinor: input.budgetLimits.monthLimitMinor,
+    } : {}),
+    createdAt: input.now, expiresAt: input.now + Math.max(1000, input.ttlMs ?? 12 * 60 * 60 * 1000),
+    revoked: false,
+  };
+}
+export function attachTranslationAuthorization(task: TranslationTask, binding: TranslationAuthorizationBinding): TranslationTask {
+  return { ...task, authorization: binding, revision: task.revision + 1, updatedAt: binding.createdAt };
+}
+export function revokeTranslationAuthorization(binding: TranslationAuthorizationBinding, reason: string, now: number): TranslationAuthorizationBinding {
+  return { ...binding, revoked: true, revokedAt: now, revokeReason: reason, version: binding.version + 1 };
+}
+export type TranslationAuthorizationRuntime = Readonly<{
+  owner: string;
+  workspace?: string;
+  now: number;
+  endpointUrl?: string;
+  endpointHost?: string;
+  endpointIdentity?: string;
+  providerId?: string;
+  serviceId?: string;
+  serviceVersion?: string;
+  modelId?: string;
+  modelVersion?: string;
+  promptVersion?: string;
+  paramsVersion?: string;
+  protocol?: 'structured' | 'plain';
+  serviceCostKind?: 'free' | 'free_quota' | 'metered' | 'unknown';
+  enabled?: boolean;
+  localOnly?: boolean;
+  remote?: boolean;
+  accountActive?: boolean;
+  authorizationError?: string;
+  identity?: string;
+  credentialRequired?: boolean;
+  credentialPresent?: boolean;
+  credentialRevoked?: boolean;
+  budgetLimits?: Readonly<{ bookLimitMinor: number | null; dayLimitMinor: number | null; monthLimitMinor: number | null }>;
+  contextFingerprint?: string;
+  glossaryVersion?: string;
+  glossaryFingerprint?: string;
+  selectionFingerprint?: string;
+}>;
+export function validateTranslationAuthorization(
+  task: TranslationTask,
+  binding: TranslationAuthorizationBinding,
+  runtime: TranslationAuthorizationRuntime,
+): Result<{ binding: TranslationAuthorizationBinding }> {
+  if (binding.revoked) return fail('TRANSLATION_AUTHORIZATION_REVOKED');
+  if (runtime.now >= binding.expiresAt) return fail('TRANSLATION_AUTHORIZATION_EXPIRED');
+  if (runtime.identity !== undefined && runtime.identity !== binding.owner) return fail('IDENTITY_CHANGED');
+  if (runtime.owner !== binding.owner) return fail('IDENTITY_CHANGED');
+  if ((runtime.workspace ?? (runtime.owner || 'guest')) !== binding.workspace) return fail('IDENTITY_CHANGED');
+  if (runtime.accountActive === false) return fail('ACCOUNT_INACTIVE');
+  if (runtime.authorizationError) return fail(runtime.authorizationError);
+  if (binding.taskId !== task.id) return fail('TRANSLATION_AUTHORIZATION_SCOPE_MISMATCH', 'taskId');
+  if (binding.bookId !== task.bookId || binding.sourceRevision !== task.sourceRevision) return fail('TRANSLATION_AUTHORIZATION_SCOPE_MISMATCH', 'book_range');
+  if (binding.selectionFingerprint !== translationSelectionFingerprint(task)) return fail('TRANSLATION_AUTHORIZATION_SCOPE_MISMATCH', 'selection');
+  if (runtime.selectionFingerprint !== undefined && runtime.selectionFingerprint !== binding.selectionFingerprint) return fail('TRANSLATION_AUTHORIZATION_SCOPE_MISMATCH', 'selection');
+  if (binding.purpose !== translationTaskPurpose(task)) return fail('TRANSLATION_AUTHORIZATION_SCOPE_MISMATCH', 'purpose');
+  if (binding.sourceLanguage !== task.sourceLanguage || binding.targetLanguage !== task.targetLanguage) return fail('TRANSLATION_AUTHORIZATION_SCOPE_MISMATCH', 'languages');
+  if (binding.providerId !== task.service.providerId || binding.serviceId !== task.service.serviceId || binding.serviceVersion !== task.service.serviceVersion) return fail('TRANSLATION_AUTHORIZATION_SERVICE_CHANGED', 'service');
+  if (binding.modelId !== task.service.modelId || binding.modelVersion !== task.service.modelVersion) return fail('TRANSLATION_AUTHORIZATION_SERVICE_CHANGED', 'model');
+  if (binding.promptVersion !== task.service.promptVersion || binding.paramsVersion !== task.service.paramsVersion) return fail('TRANSLATION_AUTHORIZATION_SERVICE_CHANGED', 'prompt_params');
+  if (binding.protocol !== (task.service.protocol ?? 'structured')) return fail('TRANSLATION_AUTHORIZATION_SERVICE_CHANGED', 'protocol');
+  if (binding.costKind !== (task.service.cost?.kind ?? 'free')) return fail('TRANSLATION_AUTHORIZATION_SERVICE_CHANGED', 'cost');
+  if (runtime.providerId !== undefined && runtime.providerId !== binding.providerId) return fail('TRANSLATION_AUTHORIZATION_SERVICE_CHANGED', 'provider');
+  if (runtime.serviceId !== undefined && runtime.serviceId !== binding.serviceId) return fail('TRANSLATION_AUTHORIZATION_SERVICE_CHANGED', 'service_id');
+  if (runtime.serviceVersion !== undefined && runtime.serviceVersion !== binding.serviceVersion) return fail('SERVICE_VERSION_CHANGED');
+  if (runtime.modelId !== undefined && runtime.modelId !== binding.modelId) return fail('TRANSLATION_AUTHORIZATION_SERVICE_CHANGED', 'model');
+  if (runtime.modelVersion !== undefined && runtime.modelVersion !== binding.modelVersion) return fail('TRANSLATION_AUTHORIZATION_SERVICE_CHANGED', 'model_version');
+  if (runtime.promptVersion !== undefined && runtime.promptVersion !== binding.promptVersion) return fail('TRANSLATION_AUTHORIZATION_SERVICE_CHANGED', 'prompt');
+  if (runtime.paramsVersion !== undefined && runtime.paramsVersion !== binding.paramsVersion) return fail('TRANSLATION_AUTHORIZATION_SERVICE_CHANGED', 'params');
+  if (runtime.protocol !== undefined && runtime.protocol !== binding.protocol) return fail('TRANSLATION_AUTHORIZATION_SERVICE_CHANGED', 'protocol');
+  if (runtime.serviceCostKind !== undefined && runtime.serviceCostKind !== binding.costKind) return fail('TRANSLATION_AUTHORIZATION_SERVICE_CHANGED', 'cost');
+  if (runtime.enabled === false) return fail('SERVICE_DISABLED');
+  if (runtime.localOnly === true && runtime.remote === true) return fail('LOCAL_ONLY_BLOCKED');
+  if (runtime.credentialRevoked === true) return fail('CREDENTIAL_REVOKED');
+  if (runtime.credentialRequired === true && runtime.credentialPresent === false) return fail('AUTH_REQUIRED');
+  const endpointIdentity = runtime.endpointIdentity ?? (
+    runtime.endpointUrl !== undefined || runtime.endpointHost !== undefined
+      ? translationEndpointIdentity({ providerId: binding.providerId, connection: task.service.connection, ...(runtime.endpointUrl !== undefined ? { endpointUrl: runtime.endpointUrl } : {}), ...(runtime.endpointHost !== undefined ? { endpointHost: runtime.endpointHost } : {}) })
+      : undefined
+  );
+  if (endpointIdentity !== undefined && endpointIdentity !== binding.endpointIdentity) return fail('TRANSLATION_AUTHORIZATION_ENDPOINT_CHANGED');
+  if (runtime.budgetLimits) {
+    const b = runtime.budgetLimits;
+    const bound = [binding.budgetBookLimitMinor ?? null, binding.budgetDayLimitMinor ?? null, binding.budgetMonthLimitMinor ?? null];
+    if (binding.budgetBookLimitMinor !== undefined || binding.budgetDayLimitMinor !== undefined || binding.budgetMonthLimitMinor !== undefined) {
+      if (b.bookLimitMinor !== bound[0] || b.dayLimitMinor !== bound[1] || b.monthLimitMinor !== bound[2]) return fail('TRANSLATION_AUTHORIZATION_BUDGET_CHANGED');
+    }
+  }
+  if (runtime.contextFingerprint !== undefined && binding.contextFingerprint !== undefined && runtime.contextFingerprint !== binding.contextFingerprint) return fail('TRANSLATION_AUTHORIZATION_CONTEXT_CHANGED');
+  if (runtime.glossaryVersion !== undefined && binding.glossaryVersion !== undefined && runtime.glossaryVersion !== binding.glossaryVersion) return fail('TRANSLATION_AUTHORIZATION_GLOSSARY_CHANGED');
+  if (runtime.glossaryFingerprint !== undefined && runtime.glossaryFingerprint !== binding.glossaryFingerprint) return fail('TRANSLATION_AUTHORIZATION_GLOSSARY_CHANGED');
+  return { ok: true, value: { binding } };
+}
+
 export const DEFAULT_TRANSLATION_BATCH_POLICY: TranslationBatchPolicy = Object.freeze({
   maxSegmentsPerBatch: 20, maxCharsPerBatch: 1200, maxEstimatedTokensPerBatch: 1000, maxRequestBodyBytes: 16 * 1024,
   maxConcurrency: 1, chapterBoundary: 'hard', naturalParagraphBoundary: false, sentenceBoundary: true,
@@ -901,6 +1083,16 @@ function validateTranslationTexts(
 // ---------------------------------------------------------------------------
 export function translationTaskStats(task: TranslationTask): TranslationTaskStats {
   const reusedSegments = task.reusedSegments?.length ?? 0;
+  if (task.batches.length === 0 && task.batchSummary) {
+    const s = task.batchSummary;
+    return {
+      totalBatches: s.totalBatches, doneBatches: s.doneBatches, failedBatches: s.failedBatches,
+      pendingBatches: s.pendingBatches, processingBatches: s.processingBatches,
+      totalSegments: s.totalSegments ?? 0, translatedSegments: s.translatedSegments ?? 0,
+      reusedSegments: s.reusedSegments ?? reusedSegments, serviceCalls: s.serviceCalls ?? 0,
+      estimatedChars: 0, estimatedTokens: 0,
+    };
+  }
   let done = 0, failed = 0, pending = 0, processing = 0, serviceCalls = 0, totalSegments = 0, translatedSegments = 0, estimatedChars = 0, estimatedTokens = 0;
   for (const b of task.batches) {
     totalSegments += b.segmentIds.length; estimatedChars += b.estimatedChars; estimatedTokens += b.estimatedTokens;
@@ -979,22 +1171,23 @@ export function requeueTranslationBatch(task: TranslationTask, batchId: string, 
   if (idx < 0) return fail('TRANSLATION_BATCH_NOT_FOUND');
   const b = task.batches[idx]!;
   if (b.state === 'done' || b.state === 'reused') return fail('TRANSLATION_BATCH_STATE_INVALID', b.state);
-  const { executionId: _ex, startedAt: _st, errorCode: _er, ...restB } = b; void _ex; void _st; void _er;
-  const batches = task.batches.map((x, i) => (i === idx ? { ...restB, state: 'pending' as const } : x));
+  const { executionId: _ex, executionOwner: _eo, executionFence: _ef, startedAt: _st, errorCode: _er, operation: _op, ...restB } = b; void _ex; void _eo; void _ef; void _st; void _er; void _op;
+  const batches = task.batches.map((x, i) => (i === idx ? { ...restB, state: 'pending' as const, dispatchState: 'not_sent' as const } : x));
   const next = { ...task, batches };
   const preserve = preserveState ? task.state : undefined;
   return { ok: true, value: { ...next, state: deriveTranslationState(next, preserve), revision: task.revision + 1, updatedAt: now } };
 }
 export function pauseTranslationTask(task: TranslationTask, now: number): Result<TranslationTask> {
   if (task.state === 'cancelled' || task.state === 'complete') return fail('INVALID_TRANSLATION_TASK_TRANSITION', task.state);
-  const batches = task.batches.map((b) => (b.state === 'processing' ? (({ executionId: _ex, startedAt: _st, ...rest }) => { void _ex; void _st; return { ...rest, state: 'pending' as const }; })(b) : b));
-  return { ok: true, value: { ...task, batches, state: 'paused', revision: task.revision + 1, updatedAt: now } };
+  const batches = task.batches.map((b) => (b.state === 'processing' ? (({ executionId: _ex, executionOwner: _eo, executionFence: _ef, startedAt: _st, operation: _op, ...rest }) => { void _ex; void _eo; void _ef; void _st; void _op; return { ...rest, state: 'pending' as const, dispatchState: 'not_sent' as const }; })(b) : b));
+  const { executionOwner: _eo, executionFence: _ef, leaseExpiresAt: _le, heartbeatAt: _hb, ...restTask } = task; void _eo; void _ef; void _le; void _hb;
+  return { ok: true, value: { ...restTask, batches, state: 'paused', revision: task.revision + 1, updatedAt: now } };
 }
 export function resumeTranslationTask(task: TranslationTask, now: number): Result<TranslationTask> {
   if (!['paused', 'waiting_external', 'waiting_authorization', 'waiting_budget', 'waiting_review', 'failed', 'partially_complete'].includes(task.state))
     return fail('INVALID_TRANSLATION_TASK_TRANSITION', task.state);
   const batches = task.batches.map((b) => (
-    b.state === 'processing' ? (({ executionId: _ex, startedAt: _st, ...rest }) => { void _ex; void _st; return { ...rest, state: 'pending' as const }; })(b)
+    b.state === 'processing' ? (({ executionId: _ex, executionOwner: _eo, executionFence: _ef, startedAt: _st, operation: _op, ...rest }) => { void _ex; void _eo; void _ef; void _st; void _op; return { ...rest, state: 'pending' as const, dispatchState: 'not_sent' as const }; })(b)
     : task.state === 'failed' && b.state === 'failed' ? (({ errorCode: _er, ...rest }) => { void _er; return { ...rest, state: 'pending' as const }; })(b)
     : b
   ));
@@ -1012,29 +1205,390 @@ export function retryFailedTranslationBatches(task: TranslationTask, now: number
   let changed = false;
   const batches = task.batches.map((b) => {
     if (b.state !== 'failed') return b;
+    if (b.errorCode === 'OUTCOME_UNCERTAIN' || b.dispatchState === 'outcome_uncertain') {
+      // Sent unknown-cost operation must be explicitly reconciled before any resend.
+      return b;
+    }
     changed = true;
-    const { errorCode: _er, executionId: _ex, ...rest } = b; void _er; void _ex;
-    return { ...rest, state: 'pending' as const };
+    const { errorCode: _er, executionId: _ex, operation: _op, dispatchState: _ds, ...rest } = b; void _er; void _ex; void _op; void _ds;
+    return { ...rest, state: 'pending' as const, dispatchState: 'not_sent' as const };
   });
   if (!changed) return fail('NO_FAILED_TRANSLATION_BATCHES');
   const next = { ...task, batches };
   const { waitReason: _w, errorCode: _e, ...rest } = next; void _w; void _e;
   return { ok: true, value: { ...rest, state: deriveTranslationState(next), revision: task.revision + 1, updatedAt: now } };
 }
-export function switchTranslationTaskService(task: TranslationTask, service: TranslationServiceBinding, now: number): Result<TranslationTask> {
-  if (task.state === 'cancelled' || task.state === 'complete') return fail('INVALID_TRANSLATION_TASK_TRANSITION', task.state);
-  const batches = task.batches.map((b) => {
-    if (b.state === 'done' || b.state === 'reused') return b; // completed batches keep result/provenance
+export type TranslationReplanMode = 'continue_unfinished' | 'retranslate_unconfirmed' | 'candidate_compare';
+export type TranslationReplanOptions = Readonly<{
+  mode?: TranslationReplanMode;
+  policy?: Partial<TranslationBatchPolicy>;
+  contextPolicy?: Partial<TranslationContextPolicy>;
+  glossaries?: readonly Glossary[];
+  sourceSegments?: readonly TranslationSourceSegment[];
+  now?: number;
+  authorization?: TranslationAuthorizationBinding;
+  taskId?: string;
+}>;
+
+function batchCostStateForService(service: TranslationServiceBinding, chars: number, tokens: number, requests: number, previous?: TranslationTaskCostSummary): TranslationTaskCostSummary {
+  const next = estimateTranslationTaskCost(service, { characters: chars, tokens, requests });
+  if (previous && previous.confirmedMinor !== undefined && previous.confirmedMinor > 0 && next.state === 'free') {
+    return { ...next, state: 'confirmed', confirmedMinor: previous.confirmedMinor, ...(previous.currency ? { currency: previous.currency } : {}) };
+  }
+  if (previous && previous.state === 'uncertain' && next.state !== 'uncertain') {
+    return { ...next, state: 'uncertain', reason: previous.reason ?? 'previous_uncertain_cost_pending', unknownNotFree: true };
+  }
+  return next;
+}
+function rebuildBatchItemsForService(
+  task: TranslationTask,
+  items: readonly TranslationBatchItem[],
+  service: TranslationServiceBinding,
+  contextPolicy: TranslationContextPolicy,
+  glossaries: readonly Glossary[] | undefined,
+  sourceSegments: readonly TranslationSourceSegment[] | undefined,
+): TranslationBatchItem[] {
+  const resolved = glossaries ? resolveEffectiveGlossary(glossaries, { sourceLanguage: task.sourceLanguage, targetLanguage: task.targetLanguage }) : [];
+  const byId = new Map((sourceSegments ?? []).map((s) => [s.id, s]));
+  const promptVersion = service.promptVersion;
+  const paramsVersion = service.paramsVersion;
+  const strategy = 'paragraph_context_full_translation_v1';
+  return items.map((item) => {
+    const seg = byId.get(item.segmentId);
+    let contextText = item.contextText;
+    let contextId = item.contextId;
+    let relevantTerms = item.relevantTerms;
+    let glossaryFingerprint = item.glossaryFingerprint;
+    if (seg) {
+      const ctx = buildBoundedTranslationContext(sourceSegments ?? [seg], seg, contextPolicy, resolved);
+      contextText = ctx.contextText;
+      contextId = ctx.contextId;
+      relevantTerms = ctx.relevantTerms.map((r) => ({ source: r.term.source, target: r.term.target, status: r.term.status, category: r.term.category }));
+      glossaryFingerprint = contextPolicy.includeGlossaryTerms ? ctx.relevantTermsFingerprint : 'none';
+    } else if (glossaries && contextPolicy.includeGlossaryTerms) {
+      const matched = computeRelevantGlossaryTerms(item.sourceText, resolved);
+      relevantTerms = matched.map((r) => ({ source: r.term.source, target: r.term.target, status: r.term.status, category: r.term.category }));
+      glossaryFingerprint = relevantGlossaryFingerprint(matched);
+    }
+    const minimal: TranslationSourceSegment = seg ?? {
+      id: item.segmentId, bookId: task.bookId, chapterIndex: 0, paragraphIndex: 0, sentenceIndex: 0, ordinal: 0,
+      sourceKind: task.sourceKind, sourceText: item.sourceText, sourceHash: item.sourceHash, sourceRevision: task.sourceRevision,
+      charCount: item.sourceText.length, tokenEstimate: estimateTranslationTokens(item.sourceText), startOffset: 0, endOffset: item.sourceText.length, paragraphKey: '0:0',
+    };
+    const reuseKey = translationSegmentReuseKey({
+      sourceSegment: minimal, sourceLanguage: task.sourceLanguage, targetLanguage: task.targetLanguage,
+      service, promptVersion, paramsVersion, strategy, contextId,
+      relevantGlossaryFingerprint: contextPolicy.includeGlossaryTerms ? glossaryFingerprint : 'none',
+      sourceRevision: task.sourceRevision,
+    });
+    return { ...item, contextText, contextId, relevantTerms, glossaryFingerprint, reuseKey };
+  }).sort((a, b) => {
+    const sa = byId.get(a.segmentId), sb = byId.get(b.segmentId);
+    if (sa && sb) return sa.ordinal - sb.ordinal;
+    return 0;
+  });
+}
+function buildReplannedBatches(
+  task: TranslationTask,
+  taskId: string,
+  revision: number,
+  items: readonly TranslationBatchItem[],
+  service: TranslationServiceBinding,
+  policy: TranslationBatchPolicy,
+): TranslationBatch[] {
+  const mode = service.protocol === 'plain' ? 'plain' : 'structured';
+  const maxSegments = mode === 'plain' ? 1 : policy.maxSegmentsPerBatch;
+  const batches: TranslationBatch[] = [];
+  let current: TranslationBatchItem[] = [];
+  let curChars = 0, curTokens = 0, curBytes = 0;
+  const flush = () => {
+    if (!current.length) return;
+    const index = batches.length;
+    const batchItems = current;
+    const itemChars = batchItems.reduce((n, x) => n + x.sourceText.length + x.contextText.length + x.relevantTerms.reduce((m, t) => m + t.source.length + t.target.length, 0), 0);
+    const itemTokens = batchItems.reduce((n, x) => {
+      const segText = x.sourceText;
+      return n + estimateTranslationTokens(segText) + estimateTranslationTokens(x.contextText) + x.relevantTerms.length * 4;
+    }, 0);
+    const itemBytes = utf8Bytes(JSON.stringify(batchItems.map((x) => ({ id: x.segmentId, text: x.sourceText, context: x.contextText, terms: x.relevantTerms }))));
+    const sourceFingerprint = 'sf-' + hash128(JSON.stringify(batchItems.map((x) => [x.segmentId, x.sourceHash, x.contextId, x.glossaryFingerprint, x.sourceText.length])));
+    const contextFingerprint = 'cf-' + hash128(JSON.stringify(batchItems.map((x) => x.contextId)));
     const reuseKey = 'tbr-' + hash128(JSON.stringify({
-      keys: b.items.map((x) => x.reuseKey), mode: service.protocol === 'plain' ? 'plain' : 'structured',
-      sourceLanguage: b.sourceLanguage, targetLanguage: b.targetLanguage,
+      keys: batchItems.map((x) => x.reuseKey), mode, sourceLanguage: task.sourceLanguage, targetLanguage: task.targetLanguage,
       service: [service.serviceId, service.serviceVersion, service.providerId, service.modelId ?? '', service.modelVersion ?? '', service.connection, service.environment],
       promptVersion: service.promptVersion, paramsVersion: service.paramsVersion, strategy: task.sourceKind,
     }));
-    return { ...b, reuseKey, mode: service.protocol === 'plain' ? 'plain' as const : 'structured' as const };
-  });
-  const next = { ...task, service, batches };
-  return { ok: true, value: { ...next, state: deriveTranslationState(next), revision: task.revision + 1, updatedAt: now } };
+    batches.push({
+      id: `${taskId}:r${revision}:b${index}`, index, taskId, segmentIds: batchItems.map((x) => x.segmentId), items: batchItems,
+      sourceLanguage: task.sourceLanguage, targetLanguage: task.targetLanguage, mode,
+      sourceFingerprint, reuseKey, contextFingerprint,
+      ...(service.glossaryVersion !== undefined ? { glossaryVersion: service.glossaryVersion } : {}),
+      promptVersion: service.promptVersion, paramsVersion: service.paramsVersion,
+      estimatedChars: itemChars, estimatedTokens: itemTokens, requestBodyBytes: itemBytes,
+      state: 'pending', attempts: 0, dispatchState: 'not_sent',
+    });
+    current = []; curChars = 0; curTokens = 0; curBytes = 0;
+  };
+  for (const item of items) {
+    const itemChars = item.sourceText.length + item.contextText.length + item.relevantTerms.reduce((n, t) => n + t.source.length + t.target.length, 0);
+    const itemTokens = estimateTranslationTokens(item.sourceText) + estimateTranslationTokens(item.contextText) + item.relevantTerms.length * 4;
+    const itemBytes = utf8Bytes(JSON.stringify({ id: item.segmentId, text: item.sourceText, context: item.contextText, terms: item.relevantTerms }));
+    if (itemChars > policy.maxCharsPerBatch || itemTokens > policy.maxEstimatedTokensPerBatch || itemBytes > policy.maxRequestBodyBytes) {
+      flush();
+      batches.push({
+        id: `${taskId}:r${revision}:b${batches.length}`, index: batches.length, taskId, segmentIds: [item.segmentId], items: [item],
+        sourceLanguage: task.sourceLanguage, targetLanguage: task.targetLanguage, mode,
+        sourceFingerprint: 'sf-' + hash128(JSON.stringify([item.segmentId, item.sourceHash, item.contextId])),
+        reuseKey: 'tbr-' + hash128(JSON.stringify([item.reuseKey, mode, service.serviceId])),
+        contextFingerprint: 'cf-' + hash128(item.contextId),
+        ...(service.glossaryVersion !== undefined ? { glossaryVersion: service.glossaryVersion } : {}),
+        promptVersion: service.promptVersion, paramsVersion: service.paramsVersion,
+        estimatedChars: itemChars, estimatedTokens: itemTokens, requestBodyBytes: itemBytes,
+        state: 'failed', attempts: 0, errorCode: 'SEGMENT_EXCEEDS_PROVIDER_LIMIT', dispatchState: 'not_sent',
+      });
+      continue;
+    }
+    const boundary = current.length > 0 && (
+      current.length >= maxSegments || curChars + itemChars > policy.maxCharsPerBatch ||
+      curTokens + itemTokens > policy.maxEstimatedTokensPerBatch || curBytes + itemBytes > policy.maxRequestBodyBytes
+    );
+    if (boundary) flush();
+    current.push(item); curChars += itemChars; curTokens += itemTokens; curBytes += itemBytes;
+  }
+  flush();
+  return batches;
+}
+
+/**
+ * Replan unfinished work for a new service/model/protocol/context without touching completed results or protected text.
+ * Completed batches keep original provenance; the returned task drops prior authorization (must re-authorize).
+ */
+export function replanTranslationTask(
+  task: TranslationTask,
+  service: TranslationServiceBinding,
+  opts: TranslationReplanOptions = {},
+): Result<TranslationTask> {
+  const now = opts.now ?? Date.now();
+  const mode: TranslationReplanMode = opts.mode ?? 'continue_unfinished';
+  if (mode !== 'candidate_compare' && (task.state === 'cancelled' || task.state === 'complete')) {
+    return fail('INVALID_TRANSLATION_TASK_TRANSITION', task.state);
+  }
+  const normalizedService: TranslationServiceBinding = { ...service };
+  const policyResult = normalizeTranslationBatchPolicy(opts.policy ?? task.policy);
+  if (!policyResult.ok) return policyResult;
+  const policy = { ...policyResult.value, maxSegmentsPerBatch: normalizedService.protocol === 'plain' ? 1 : policyResult.value.maxSegmentsPerBatch };
+  const contextPolicy = normalizeTranslationContextPolicy(opts.contextPolicy ?? task.contextPolicy);
+  const protectedIds = new Set(task.skippedProtectedSegmentIds ?? []);
+  const existingProtected = new Set(task.skippedProtectedSegmentIds ?? []);
+  const allItems = task.batches.flatMap((b) => b.items);
+  let selectedItems: TranslationBatchItem[];
+  let keptBatches: TranslationBatch[];
+  if (mode === 'continue_unfinished') {
+    const pendingBatches = task.batches.filter((b) => b.state !== 'done' && b.state !== 'reused');
+    if (pendingBatches.some((b) => b.errorCode === 'OUTCOME_UNCERTAIN' || b.dispatchState === 'outcome_uncertain')) {
+      return fail('RECONCILIATION_REQUIRED', 'OUTCOME_UNCERTAIN');
+    }
+    selectedItems = pendingBatches.flatMap((b) => b.items).filter((it) => !protectedIds.has(it.segmentId));
+    keptBatches = task.batches.filter((b) => b.state === 'done' || b.state === 'reused');
+    if (!selectedItems.length) return fail('NO_UNFINISHED_TRANSLATION_BATCHES');
+  } else if (mode === 'retranslate_unconfirmed') {
+    const candidates = allItems.filter((it) => !protectedIds.has(it.segmentId));
+    if (!candidates.length) return fail('NO_RETRANSLATE_TRANSLATION_SEGMENTS');
+    selectedItems = candidates;
+    const selectedSet = new Set(selectedItems.map((i) => i.segmentId));
+    keptBatches = task.batches.filter((b) => (b.state === 'done' || b.state === 'reused') && b.items.length > 0 && b.items.every((it) => !selectedSet.has(it.segmentId) || existingProtected.has(it.segmentId)));
+  } else {
+    // candidate_compare: create an independent candidate task; never overwrite existing document results.
+    const candidates = allItems.filter((it) => !protectedIds.has(it.segmentId));
+    if (!candidates.length) return fail('NO_COMPARE_TRANSLATION_SEGMENTS');
+    selectedItems = candidates;
+    keptBatches = [];
+  }
+  const rebuiltItems = rebuildBatchItemsForService(task, selectedItems, normalizedService, contextPolicy, opts.glossaries, opts.sourceSegments);
+  const isCandidate = mode === 'candidate_compare';
+  const nextTaskId = isCandidate ? (opts.taskId ?? `${task.id}:candidate:${now}`) : task.id;
+  const revision = isCandidate ? 1 : (task.replanRevision ?? 0) + 1;
+  // Candidate tasks use fresh batch ids based on candidate task id; existing kept batches unchanged.
+  const newBatches = buildReplannedBatches(task, nextTaskId, revision, rebuiltItems, normalizedService, policy);
+  const kept = keptBatches.map((b) => ({
+    ...b,
+    // Completed results remain immutable and keep their original service provenance.
+  }));
+  const batches = [...kept, ...newBatches].map((b, i) => ({ ...b, index: i }));
+  const estimatedChars = newBatches.reduce((n, b) => n + b.estimatedChars, 0);
+  const estimatedTokens = newBatches.reduce((n, b) => n + b.estimatedTokens, 0);
+  const costSummary = batchCostStateForService(normalizedService, estimatedChars, estimatedTokens, newBatches.filter((b) => b.state !== 'failed').length, task.costSummary);
+  const baseNext: TranslationTask = {
+    ...task,
+    id: nextTaskId,
+    intent: isCandidate ? 'compare_candidate' : (mode === 'retranslate_unconfirmed' ? 'force_retranslate' : task.intent),
+    ...(isCandidate ? { purpose: 'compare_candidate' as const } : mode === 'retranslate_unconfirmed' ? { purpose: 'retranslate' as const } : task.purpose !== undefined ? { purpose: task.purpose } : {}),
+    policy, contextPolicy,
+    service: {
+      ...normalizedService,
+      promptVersion: normalizedService.promptVersion ?? task.service.promptVersion,
+      paramsVersion: normalizedService.paramsVersion ?? task.service.paramsVersion,
+      ...(normalizedService.glossaryVersion ?? task.glossaryVersion ? { glossaryVersion: normalizedService.glossaryVersion ?? task.glossaryVersion } : {}),
+    },
+    ...(normalizedService.glossaryVersion ?? task.glossaryVersion ? { glossaryVersion: normalizedService.glossaryVersion ?? task.glossaryVersion } : {}),
+    batches,
+    replanRevision: revision,
+    revision: isCandidate ? 1 : task.revision + 1,
+    updatedAt: now,
+    createdAt: isCandidate ? now : task.createdAt,
+    costSummary,
+    originalTextUnchanged: true,
+  };
+  const { authorization: _auth, executionOwner: _eo, executionFence: _ef, leaseExpiresAt: _le, heartbeatAt: _hb, waitReason: _wr, errorCode: _ec, cancelledAt: _ca, completedAt: _co, ...clean } = baseNext; void _auth; void _eo; void _ef; void _le; void _hb; void _wr; void _ec; void _ca; void _co;
+  const state = isCandidate ? (newBatches.length ? 'queued' : 'failed') : deriveTranslationState(clean as TranslationTask);
+  return {
+    ok: true,
+    value: {
+      ...clean,
+      state,
+      ...(opts.authorization && !isCandidate ? { authorization: opts.authorization } : {}),
+      ...(state === 'complete' ? { completedAt: now } : {}),
+    },
+  };
+}
+export function switchTranslationTaskService(
+  task: TranslationTask,
+  service: TranslationServiceBinding,
+  now: number,
+  opts: Omit<TranslationReplanOptions, 'now'> = {},
+): Result<TranslationTask> {
+  return replanTranslationTask(task, { ...service, promptVersion: service.promptVersion, paramsVersion: service.paramsVersion }, { ...opts, now });
+}
+export function validateTranslationTaskOwnership(
+  task: Pick<TranslationTask, 'executionOwner' | 'executionFence' | 'leaseExpiresAt'>,
+  ownerId: string,
+  fence: number,
+  now: number,
+): Result<true> {
+  if (!ownerId || !task.executionOwner || task.executionOwner !== ownerId) return fail('TASK_OWNERSHIP_LOST', task.executionOwner ?? 'none');
+  if ((task.executionFence ?? 0) !== fence) return fail('TASK_FENCE_MISMATCH', `${task.executionFence ?? 0}!=${fence}`);
+  if (task.leaseExpiresAt !== undefined && now >= task.leaseExpiresAt) return fail('TASK_LEASE_EXPIRED', String(task.leaseExpiresAt));
+  return { ok: true, value: true };
+}
+export function isTranslationTaskLeaseValid(task: Pick<TranslationTask, 'executionOwner' | 'leaseExpiresAt'>, now: number): boolean {
+  return Boolean(task.executionOwner) && task.leaseExpiresAt !== undefined && task.leaseExpiresAt > now;
+}
+export function heartbeatTranslationTask(
+  task: TranslationTask,
+  ownerId: string,
+  fence: number,
+  now: number,
+  leaseMs: number,
+): Result<TranslationTask> {
+  const own = validateTranslationTaskOwnership(task, ownerId, fence, now);
+  if (!own.ok) return own;
+  return { ok: true, value: { ...task, heartbeatAt: now, leaseExpiresAt: now + Math.max(1000, leaseMs), revision: task.revision + 1, updatedAt: now } };
+}
+function isPaidService(service: TranslationServiceBinding): boolean {
+  return service.cost?.kind === 'metered' || service.cost?.kind === 'unknown';
+}
+function nextOperationSequenceFor(task: TranslationTask): { issuer: string; scope: string; next: number } {
+  const issuer = task.operationIssuer ?? task.id;
+  const scope = task.operationScope ?? `${task.bookId}:${task.id}:${task.purpose ?? 'translate'}`;
+  const next = task.nextOperationSequence ?? 1;
+  return { issuer, scope, next };
+}
+export function claimTranslationBatchOwned(
+  task: TranslationTask,
+  batchId: string,
+  executionId: string,
+  ownerId: string,
+  leaseMs: number,
+  now: number,
+  opts: Readonly<{ allowTakeover?: boolean }> = {},
+): Result<Readonly<{ task: TranslationTask; duplicate: boolean; fence: number }>> {
+  if (!executionId || !ownerId) return fail('EXECUTION_ID_REQUIRED');
+  const idx = task.batches.findIndex((b) => b.id === batchId);
+  if (idx < 0) return fail('TRANSLATION_BATCH_NOT_FOUND', batchId);
+  const batch = task.batches[idx]!;
+  if (batch.state === 'done' || batch.state === 'reused') return { ok: true, value: { task, duplicate: true, fence: task.executionFence ?? 0 } };
+  if (batch.state === 'processing') {
+    if (batch.dispatchState === 'outcome_uncertain' || (isPaidService(task.service) && (batch.dispatchState === 'sent' || batch.dispatchState === 'response_received'))) {
+      return fail('BATCH_OUTCOME_UNCERTAIN', batchId);
+    }
+    if (isTranslationTaskLeaseValid(task, now) && task.executionOwner !== ownerId) return fail('TASK_LEASED_BY_OTHER', task.executionOwner ?? '');
+    if (!opts.allowTakeover) return fail('TRANSLATION_BATCH_ALREADY_CLAIMED', batchId);
+  }
+  if (batch.state !== 'pending') return fail('TRANSLATION_BATCH_NOT_PENDING', batch.state);
+  if (['cancelled', 'complete', 'paused', 'waiting_authorization', 'waiting_budget', 'waiting_external', 'waiting_review'].includes(task.state)) {
+    return fail('INVALID_TRANSLATION_TASK_TRANSITION', task.state);
+  }
+  if (task.state === 'processing' && task.executionOwner && task.executionOwner !== ownerId && isTranslationTaskLeaseValid(task, now)) {
+    return fail('TASK_LEASED_BY_OTHER', task.executionOwner);
+  }
+  const sameOwnerLease = task.executionOwner === ownerId && task.executionFence !== undefined && isTranslationTaskLeaseValid(task, now);
+  const fence = sameOwnerLease ? task.executionFence! : (task.executionFence ?? 0) + 1;
+  const opInfo = nextOperationSequenceFor(task);
+  let operation: TranslationOperationIdentity;
+  let nextSequence = opInfo.next;
+  if (batch.operation) operation = batch.operation;
+  else {
+    operation = { issuer: opInfo.issuer, scope: opInfo.scope, sequence: nextSequence };
+    nextSequence += 1;
+  }
+  const updatedBatch: TranslationBatch = {
+    ...batch, state: 'processing', attempts: batch.attempts + 1, executionId,
+    executionOwner: ownerId, executionFence: fence, dispatchState: 'not_sent', operation, startedAt: now,
+  };
+  const batches = task.batches.map((x, i) => (i === idx ? updatedBatch : x));
+  const { waitReason: _w, errorCode: _e, completedAt: _c, ...rest } = task; void _w; void _e; void _c;
+  return {
+    ok: true,
+    value: {
+      task: {
+        ...rest, batches, state: 'processing', revision: task.revision + 1, updatedAt: now,
+        executionOwner: ownerId, executionFence: fence, leaseExpiresAt: now + Math.max(1000, leaseMs), heartbeatAt: now,
+        operationIssuer: opInfo.issuer, operationScope: opInfo.scope, nextOperationSequence: nextSequence,
+      },
+      duplicate: false, fence,
+    },
+  };
+}
+export function markTranslationBatchDispatch(
+  task: TranslationTask,
+  batchId: string,
+  ownerId: string,
+  fence: number,
+  dispatchState: TranslationDispatchState,
+  now: number,
+  leaseMs = 30_000,
+): Result<TranslationTask> {
+  const own = validateTranslationTaskOwnership(task, ownerId, fence, now);
+  if (!own.ok) return own;
+  const idx = task.batches.findIndex((b) => b.id === batchId);
+  if (idx < 0) return fail('TRANSLATION_BATCH_NOT_FOUND', batchId);
+  const b = task.batches[idx]!;
+  if (b.state !== 'processing' || b.executionOwner !== ownerId || b.executionFence !== fence) return fail('TRANSLATION_BATCH_CLAIM_CONFLICT', batchId);
+  const prev = b.dispatchState ?? 'not_sent';
+  const allowed: Record<TranslationDispatchState, readonly TranslationDispatchState[]> = {
+    not_sent: ['sent', 'outcome_uncertain'],
+    sent: ['response_received', 'committed', 'outcome_uncertain'],
+    response_received: ['committed', 'outcome_uncertain'],
+    committed: [],
+    outcome_uncertain: [],
+  };
+  if (dispatchState !== prev && !allowed[prev].includes(dispatchState)) return fail('INVALID_DISPATCH_TRANSITION', `${prev}->${dispatchState}`);
+  const batches = task.batches.map((x, i) => (i === idx ? { ...x, dispatchState } : x));
+  return { ok: true, value: { ...task, batches, heartbeatAt: now, leaseExpiresAt: now + Math.max(1000, leaseMs), revision: task.revision + 1, updatedAt: now } };
+}
+export function markTranslationBatchOutcomeUncertain(
+  task: TranslationTask,
+  batchId: string,
+  now: number,
+): Result<TranslationTask> {
+  const idx = task.batches.findIndex((b) => b.id === batchId);
+  if (idx < 0) return fail('TRANSLATION_BATCH_NOT_FOUND', batchId);
+  const b = task.batches[idx]!;
+  const { executionId: _ex, ...restB } = b; void _ex;
+  const updated: TranslationBatch = { ...restB, state: 'failed', errorCode: 'OUTCOME_UNCERTAIN', dispatchState: 'outcome_uncertain' };
+  const batches = task.batches.map((x, i) => (i === idx ? updated : x));
+  const { executionOwner: _eo, executionFence: _ef, leaseExpiresAt: _le, heartbeatAt: _hb, ...rest } = task; void _eo; void _ef; void _le; void _hb;
+  return { ok: true, value: { ...rest, batches, state: 'waiting_review', waitReason: 'OUTCOME_UNCERTAIN', revision: task.revision + 1, updatedAt: now } };
 }
 /** Move an in-flight retryable/auth/budget/external failure into an explicit waiting state; batch is requeued for resume without losing completed work. */
 export function waitTranslationTask(
@@ -1046,29 +1600,42 @@ export function waitTranslationTask(
 ): Result<TranslationTask> {
   if (task.state === 'cancelled' || task.state === 'complete') return fail('INVALID_TRANSLATION_TASK_TRANSITION', task.state);
   const idx = task.batches.findIndex((b) => b.id === batchId);
-  if (idx < 0) return fail('TRANSLATION_BATCH_NOT_FOUND');
+  if (idx < 0) return fail('TRANSLATION_BATCH_NOT_FOUND', batchId);
   const b = task.batches[idx]!;
   if (b.state === 'done' || b.state === 'reused') return fail('TRANSLATION_BATCH_STATE_INVALID', b.state);
-  const { executionId: _ex, startedAt: _st, errorCode: _er, ...restB } = b; void _ex; void _st; void _er;
-  const batches = task.batches.map((x, i) => (i === idx ? { ...restB, state: 'pending' as const } : x));
+  const { executionId: _ex, executionOwner: _oo, executionFence: _ff, startedAt: _st, errorCode: _er, ...restB } = b; void _ex; void _oo; void _ff; void _st; void _er;
+  const batches = task.batches.map((x, i) => (i === idx ? { ...restB, state: 'pending' as const, dispatchState: 'not_sent' as const } : x));
+  const { executionOwner: _eo, executionFence: _ef, leaseExpiresAt: _le, heartbeatAt: _hb, ...rest } = task; void _eo; void _ef; void _le; void _hb;
   return {
     ok: true,
-    value: { ...task, batches, state: `waiting_${wait}` as TranslationTaskState, waitReason: reason, revision: task.revision + 1, updatedAt: now },
+    value: { ...rest, batches, state: `waiting_${wait}` as TranslationTaskState, waitReason: reason, revision: task.revision + 1, updatedAt: now },
   };
 }
-export function recoverInterruptedTranslationTask(task: TranslationTask, now: number): Result<TranslationTask> {
+export function recoverInterruptedTranslationTask(task: TranslationTask, now: number, opts: Readonly<{ force?: boolean; ignoreLease?: boolean }> = {}): Result<TranslationTask> {
   if (task.state === 'cancelled' || task.state === 'complete') return fail('INVALID_TRANSLATION_TASK_TRANSITION', task.state);
+  // Valid leases are never reset by observer tabs or fresh workspaces.
+  if (!opts.force && !opts.ignoreLease && isTranslationTaskLeaseValid(task, now)) return { ok: true, value: task };
   let changed = false;
+  let uncertain = false;
   const batches = task.batches.map((b) => {
     if (b.state !== 'processing') return b;
     changed = true;
-    const { executionId: _ex, startedAt: _st, ...rest } = b; void _ex; void _st;
-    return { ...rest, state: 'pending' as const };
+    if (isPaidService(task.service) && (b.dispatchState === 'sent' || b.dispatchState === 'response_received' || b.dispatchState === 'outcome_uncertain')) {
+      uncertain = true;
+      const { executionId: _ex, ...restB } = b; void _ex;
+      return { ...restB, state: 'failed' as const, errorCode: 'OUTCOME_UNCERTAIN', dispatchState: 'outcome_uncertain' as const };
+    }
+    const { executionId: _ex, executionOwner: _oo, executionFence: _ff, startedAt: _st, ...restB } = b; void _ex; void _oo; void _ff; void _st;
+    return { ...restB, state: 'pending' as const, dispatchState: 'not_sent' as const };
   });
   if (!changed && task.state !== 'processing') return { ok: true, value: task };
   const next = { ...task, batches };
-  const { waitReason: _w, errorCode: _e, ...rest } = next; void _w; void _e;
-  return { ok: true, value: { ...rest, state: deriveTranslationState(next), revision: task.revision + 1, updatedAt: now } };
+  const { executionOwner: _eo, executionFence: _ef, leaseExpiresAt: _le, heartbeatAt: _hb, waitReason: _wr, errorCode: _ec, ...rest } = next;
+  void _eo; void _ef; void _le; void _hb; void _wr; void _ec;
+  if (uncertain) {
+    return { ok: true, value: { ...rest, state: 'waiting_review', waitReason: 'OUTCOME_UNCERTAIN', revision: task.revision + 1, updatedAt: now } };
+  }
+  return { ok: true, value: { ...rest, state: deriveTranslationState(rest as TranslationTask), revision: task.revision + 1, updatedAt: now } };
 }
 export function nextRunnableTranslationBatches(task: TranslationTask, limit = 1): readonly TranslationBatch[] {
   if (['paused', 'cancelled', 'complete', 'waiting_authorization', 'waiting_budget', 'waiting_external', 'waiting_review'].includes(task.state)) return [];
