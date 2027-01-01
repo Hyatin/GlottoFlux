@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 
 const port = 4294;
 const url = `http://127.0.0.1:${port}`;
-const shots = resolve('docs/evidence/audio3');
+const shots = resolve(process.env.GF_AUDIO_OUT ?? 'docs/evidence/audio3r2/audio-regression');
 await mkdir(shots, { recursive: true });
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 async function setRange(p, label, value) {

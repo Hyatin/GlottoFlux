@@ -141,7 +141,9 @@ describe('A-R03/A-R04 hashing and replacement classification', () => {
     const { oldContentSha256: _oldHash, newContentSha256: _newHash, ...noHashes } = base;
     void _oldHash;
     void _newHash;
-    expect(classifyAudioReplacement({ ...noHashes, userConfirmedSameFile: true }).mode).toBe('relink_same_asset');
+    // AR-R03 revised contract: user assertion is not verified identity; existing old source keeps new version.
+    expect(classifyAudioReplacement({ ...noHashes, userConfirmedSameFile: true })).toMatchObject({ mode: 'replace_new_recording', identityEvidence: 'user_asserted_same_content' });
+    expect(classifyAudioReplacement({ ...noHashes, userConfirmedSameFile: true, oldMediaMissing: true }).mode).toBe('relink_user_asserted');
   });
 });
 

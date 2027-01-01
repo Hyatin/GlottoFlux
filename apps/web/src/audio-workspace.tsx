@@ -5,7 +5,7 @@ import {
   confirmSubtitleCues,
   correctSubtitleCue,
   naturalCompare,
-  normalizeMediaProgress,
+  restoreMediaProgress,
   sleepTimerExpired,
   subtitleCueAtIndex,
   subtitleCuePage,
@@ -23,6 +23,7 @@ import {
 import { listTextBooks, type TextBookMeta } from './text-store.ts';
 import {
   audioErrorCode,
+  claimAudioProgressOwnership,
   deleteAudioBook,
   getAudioAssets,
   getAudioBook,
@@ -46,6 +47,7 @@ import {
 import './audio-workspace.css';
 
 type T = (zh: string, en: string) => string;
+const AUDIO_WRITER_ID = typeof crypto !== 'undefined' && crypto.randomUUID ? 'tab-' + crypto.randomUUID() : 'tab-local';
 
 const LANG_OPTIONS = [
   ['zh-Hans', '简体中文'], ['zh-Hant', '繁體中文'], ['en', 'English'], ['ja', '日本語'], ['ko', '한국어'], ['fr', 'Français'], ['de', 'Deutsch'], ['es', 'Español'],
@@ -143,6 +145,8 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
   const [lastBoundaryMs, setLastBoundaryMs] = useState<number | null>(null);
   const [lastPersistAt, setLastPersistAt] = useState<number | null>(null);
   const [rangeSwitches, setRangeSwitches] = useState(0);
+  const [needsReview, setNeedsReview] = useState(false);
+  const [pendingReplace, setPendingReplace] = useState<{ file: File; detail?: string } | undefined>(undefined);
   const [replaceAssetId, setReplaceAssetId] = useState('');
   const [rangeLabel, setRangeLabel] = useState('');
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -167,10 +171,15 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
     audio?: HTMLAudioElement | undefined;
     objectUrl?: string | undefined;
     ready: boolean;
+    owned: boolean;
+    writerFence?: number | undefined;
+    progressRevision?: number | undefined;
+    rangeId?: string | undefined;
+    assetVersion?: string | undefined;
   };
   const runtimeRef = useRef<PlaybackRuntime>({
     chapters: [], assets: [], chapterIndex: 0, rangeIndex: 0,
-    rangeStartMs: 0, rangeEndMs: 0, offsetInRangeMs: 0, rate: 1, generation: 0, playing: false, ready: false,
+    rangeStartMs: 0, rangeEndMs: 0, offsetInRangeMs: 0, rate: 1, generation: 0, playing: false, ready: false, owned: false,
   });
   const playingRef = useRef(false);
   playingRef.current = playing;
@@ -343,20 +352,45 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
     const clamped = clampMediaProgress(chapter, rt.rangeIndex, currentRuntimeOffsetMs(), rt.rate);
     const ts = Math.max(Date.now(), lastPersistRef.current + 1);
     lastPersistRef.current = ts;
+    const currentRange = chapter.ranges[clamped.rangeIndex];
     return {
       bookId: rt.book.id,
       chapterIndex: rt.chapterIndex,
       chapterId: chapter.id,
       rangeIndex: clamped.rangeIndex,
+      rangeStartMs: currentRange?.startMs ?? rt.rangeStartMs,
+      rangeEndMs: currentRange?.endMs ?? rt.rangeEndMs,
+      ...(currentRange?.id ? { rangeId: currentRange.id } : {}),
       offsetInRangeMs: clamped.offsetInRangeMs,
       absoluteMediaMs: clamped.absoluteMediaMs,
       ...(clamped.assetId ? { assetId: clamped.assetId } : {}),
+      ...(rt.assetVersion ? { assetVersion: rt.assetVersion } : {}),
+      structureRevision: rt.book.structureRevision ?? 1,
       playbackRate: clamped.playbackRate,
+      ...(needsReview ? { needsReview: true } : {}),
+      ...(rt.progressRevision !== undefined ? { revision: rt.progressRevision } : {}),
+      ...(rt.writerFence !== undefined ? { writerFence: rt.writerFence, writerId: AUDIO_WRITER_ID } : {}),
       updatedAt: ts,
     };
   }
+  async function claimOwnership(): Promise<boolean> {
+    const rt = runtimeRef.current;
+    if (!rt.book) return false;
+    if (rt.owned && rt.writerFence !== undefined) return true;
+    const res = await claimAudioProgressOwnership(owner, rt.book.id, AUDIO_WRITER_ID);
+    if (!res.ok) {
+      if (mountedRef.current) setError(t('无法取得播放进度所有权：', 'Failed to claim progress ownership: ') + errLabel(res.error.code, t));
+      return false;
+    }
+    rt.owned = true;
+    rt.writerFence = res.writerFence;
+    rt.progressRevision = res.revision;
+    return true;
+  }
   function persistProgressNow(sync = false): Promise<void> {
-    const snap = snapshotProgress(runtimeRef.current);
+    const rt = runtimeRef.current;
+    if (!rt.book || !rt.owned) return Promise.resolve();
+    const snap = snapshotProgress(rt);
     if (!snap) return Promise.resolve();
     if (sync) setLastPersistAt(snap.updatedAt);
     const ownerCapture = owner;
@@ -364,7 +398,27 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
       .catch(() => {})
       .then(async () => {
         try {
-          await saveAudioProgress(ownerCapture, snap);
+          const res = await saveAudioProgress(ownerCapture, snap);
+          if (!res.ok) {
+            if (res.error.code === 'STALE_WRITER' || res.error.code === 'PROGRESS_CONFLICT') {
+              // Another tab took ownership or advanced the same progress; never overwrite it.
+              runtimeRef.current.owned = false;
+              runtimeRef.current.writerFence = undefined;
+              stopAudioForSwitch();
+              if (mountedRef.current) {
+                setNotice(t('另一标签页已更新播放进度；本标签页已停止以免覆盖。', 'Another tab updated media progress; this tab stopped to avoid overwriting it.'));
+                setError('');
+              }
+              return;
+            }
+            if (mountedRef.current) setError(t('保存媒体进度失败：', 'Failed to save media progress: ') + errLabel(res.error.code, t));
+            return;
+          }
+          const current = runtimeRef.current;
+          if (current.book?.id === snap.bookId) {
+            current.progressRevision = res.revision;
+            current.writerFence = res.writerFence;
+          }
         } catch (e) {
           if (mountedRef.current) setError(t('保存媒体进度失败：', 'Failed to save media progress: ') + errLabel(audioErrorCode(e), t));
         }
@@ -427,16 +481,27 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
     setError('');
     setView('player');
     void touchAudioBook(owner, bookId);
-    const ci = Math.max(0, Math.min(chs.length - 1, prog?.chapterIndex ?? 0));
+    const restored = restoreMediaProgress(prog, chs);
+    const ci = Math.max(0, Math.min(chs.length - 1, restored.chapterIndex));
     const chapter = chs[ci];
     if (!chapter) return;
-    const normalized = normalizeMediaProgress(prog, chapter);
+    runtimeRef.current.owned = false;
+    runtimeRef.current.writerFence = undefined;
+    runtimeRef.current.progressRevision = prog?.revision;
+    setNeedsReview(restored.needsReview || restored.unresolved === true);
+    if (restored.unresolved || restored.needsReview) {
+      setNotice(
+        restored.unresolved
+          ? t('原媒体进度指向的音源已不在当前结构中，进度待复核，未静默切换到其他音源。', 'Saved progress asset no longer exists in this structure; progress requires review and was not silently mapped to another asset.')
+          : t('媒体进度已按稳定音源身份迁移，部分结构变化需要复核。', 'Media progress migrated by stable media identity; some structural changes require review.'),
+      );
+    }
     setChapterIndex(ci);
-    setRangeIndex(normalized.rangeIndex);
-    setRate(normalized.playbackRate);
-    setCurrentMs(normalized.absoluteMediaMs);
-    setReaderOffsetForPlayback(normalized.offsetInRangeMs);
-    await loadRange(book, chs, as, ci, normalized.rangeIndex, normalized.offsetInRangeMs, false, normalized.playbackRate);
+    setRangeIndex(restored.rangeIndex);
+    setRate(restored.playbackRate);
+    setCurrentMs(restored.absoluteMediaMs);
+    setReaderOffsetForPlayback(restored.offsetInRangeMs);
+    await loadRange(book, chs, as, ci, restored.rangeIndex, restored.offsetInRangeMs, false, restored.playbackRate);
   }
   const readerOffsetRef = useRef(0);
   function setReaderOffsetForPlayback(v: number) {
@@ -477,6 +542,8 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
       return;
     }
     rt.assetId = asset.id;
+    rt.assetVersion = asset.contentSha256 ?? asset.storageKey;
+    rt.rangeId = range.id;
     rt.rangeStartMs = range.startMs;
     rt.rangeEndMs = range.endMs;
     setCurrentAsset(asset);
@@ -547,6 +614,8 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
   async function startPlaybackInternal(gen: number) {
     const rt = runtimeRef.current;
     if (gen !== audioGenRef.current || !rt.audio || !rt.book) return;
+    if (!(await claimOwnership())) return;
+    if (gen !== audioGenRef.current) return;
     await pausePlayback();
     if (gen !== audioGenRef.current || !rt.audio) return;
     rt.audio.playbackRate = rt.rate;
@@ -615,7 +684,7 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
       return;
     }
     rt.offsetInRangeMs = currentRuntimeOffsetMs();
-    await persistProgressNow(true);
+    if (rt.owned) await persistProgressNow(true);
     const media = rt.rangeStartMs + rt.offsetInRangeMs;
     stopAudioForSwitch();
     rt.offsetInRangeMs = currentRuntimeOffsetMs();
@@ -630,6 +699,8 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
     const book = rt.book;
     const chapter = rt.chapters[rt.chapterIndex];
     if (!book || !chapter) return;
+    if (!(await claimOwnership())) return;
+    setNeedsReview(false);
     // Locate by asset identity and range, not ambiguous global milliseconds.
     for (let ci = 0; ci < rt.chapters.length; ci++) {
       const c = rt.chapters[ci]!;
@@ -668,6 +739,7 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
     if (!book || !chapter) return;
     const next = rt.rangeIndex + delta;
     if (next < 0 || next >= chapter.ranges.length) return;
+    if (!(await claimOwnership())) return;
     await persistProgressNow(true);
     const wasPlaying = rt.playing;
     await loadRange(book, rt.chapters, rt.assets, rt.chapterIndex, next, 0, wasPlaying, rt.rate);
@@ -677,6 +749,7 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
     const book = rt.book;
     const chapter = rt.chapters[index];
     if (!book || !chapter) return;
+    if (!(await claimOwnership())) return;
     await persistProgressNow(true);
     const wasPlaying = rt.playing;
     stopAudioForSwitch();
@@ -685,6 +758,7 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
   }
   async function changeRate(v: number) {
     const rt = runtimeRef.current;
+    if (!(await claimOwnership())) return;
     rt.rate = v;
     setRate(v);
     if (rt.audio) rt.audio.playbackRate = v;
@@ -820,69 +894,92 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
       ),
     );
   }
-  async function replaceAssetFile(file: File) {
-    if (!playerBook) return;
-    const assetId = replaceAssetId || assets[0]?.id;
-    if (!assetId) return;
-    await persistProgressNow(true);
-    const tryReplace = (opts: { confirmIncompatible?: boolean; userConfirmedSameFile?: boolean }) =>
-      replaceAudioAssetFile(owner, playerBook.id, assetId, file, opts);
-    let r = await tryReplace({});
-    if (!r.ok && r.error.code === 'INCOMPATIBLE_REPLACEMENT_REQUIRES_CONFIRM') {
-      if (
-        confirm(
-          t(
-            '新音源时长/范围与现有内容不兼容。替换将创建新音源版本并缩放章节范围，媒体进度标记待核对；原音源保留可恢复。继续？',
-            'New audio duration/ranges are incompatible. Replacement creates a new asset version, rescales ranges and flags media progress for review; original is preserved. Continue?',
-          ),
-        )
-      )
-        r = await tryReplace({ confirmIncompatible: true });
-    }
-    if (!r.ok) {
-      if (r.error.code === 'FULL_IDENTITY_OR_CONFIRM_REQUIRED') {
-        if (
-          confirm(
-            t(
-              '大于 64MiB 的音源无法在不占内存的前提下直接比较完整内容；确认这是同一文件或受支持的新音源？',
-              'Audio over 64MiB cannot be fully hashed in memory; confirm this is the same file or a valid replacement?',
-            ),
-          )
-        )
-          r = await tryReplace({ userConfirmedSameFile: true, confirmIncompatible: true });
-      }
-      if (!r || !r.ok) {
-        setError(errLabel(r?.error.code ?? 'INVALID_REPLACEMENT_MEDIA', t) + (r?.error.detail ? ' · ' + r.error.detail : ''));
-        return;
-      }
-    }
-    const result = r;
-    const updatedAssets = await getAudioAssets(owner, playerBook.id);
-    const updatedChapters = await getAudioChapters(owner, playerBook.id);
-    const updatedBook = (await getAudioBook(owner, playerBook.id)) ?? playerBook;
-    const prog = await getAudioProgress(owner, playerBook.id);
+  async function applyReplaceOutcome(result: Extract<Awaited<ReturnType<typeof replaceAudioAssetFile>>, { ok: true }>) {
+    const currentBook = runtimeRef.current.book ?? playerBook;
+    if (!currentBook) return;
+    const updatedAssets = await getAudioAssets(owner, currentBook.id);
+    const updatedChapters = await getAudioChapters(owner, currentBook.id);
+    const updatedBook = (await getAudioBook(owner, currentBook.id)) ?? currentBook;
+    const prog = await getAudioProgress(owner, currentBook.id);
     setAssets(updatedAssets);
     setChapters(updatedChapters);
     setPlayerBook(updatedBook);
     setCurrentAsset(updatedAssets.find((a) => a.id === result.value.id) ?? result.value);
     setNotice(
       t(
-        `已替换/重新关联音源（${result.mode}）；原音源版本保留，章节范围/字幕/进度按兼容性迁移`,
-        `Audio source replaced/relinked (${result.mode}); original version preserved; ranges/subtitles/progress migrated by compatibility`,
+        `已替换/重新关联音源（${result.mode} · ${result.identityEvidence ?? 'unknown'}）；新版本保留旧原版，章节范围/字幕/进度按兼容性迁移`,
+        `Audio source replaced/relinked (${result.mode} · ${result.identityEvidence ?? 'unknown'}); new version preserves original; ranges/subtitles/progress migrated by compatibility`,
       ),
     );
-    const ci = Math.max(0, Math.min(updatedChapters.length - 1, prog?.chapterIndex ?? chapterIndex));
-    const chapter = updatedChapters[ci];
-    if (chapter) {
-      const norm = normalizeMediaProgress(prog, chapter);
-      setChapterIndex(ci);
-      setRangeIndex(norm.rangeIndex);
-      setRate(norm.playbackRate);
-      await loadRange(updatedBook, updatedChapters, updatedAssets, ci, norm.rangeIndex, norm.offsetInRangeMs, false, norm.playbackRate);
+    const restored = restoreMediaProgress(prog, updatedChapters);
+    runtimeRef.current.owned = false;
+    runtimeRef.current.writerFence = undefined;
+    runtimeRef.current.progressRevision = prog?.revision;
+    setNeedsReview(restored.needsReview || restored.unresolved === true);
+    setChapterIndex(Math.max(0, Math.min(updatedChapters.length - 1, restored.chapterIndex)));
+    setRangeIndex(restored.rangeIndex);
+    setRate(restored.playbackRate);
+    await loadRange(updatedBook, updatedChapters, updatedAssets, restored.chapterIndex, restored.rangeIndex, restored.offsetInRangeMs, false, restored.playbackRate);
+  }
+  async function replaceAssetFile(file: File) {
+    if (!playerBook) return;
+    const assetId = replaceAssetId || assets[0]?.id;
+    if (!assetId) return;
+    if (!(await claimOwnership())) return;
+    await persistProgressNow(true);
+    setPendingReplace(undefined);
+    setError('');
+    let r = await replaceAudioAssetFile(owner, playerBook.id, assetId, file, {});
+    if (!r.ok && (r.error.code === 'IDENTITY_CHOICE_REQUIRED' || r.error.code === 'IDENTITY_UNVERIFIED_OLD_EXISTS_KEEP_NEW_VERSION')) {
+      // Distinct identity operations: relink original vs replace different vs keep old + new version vs cancel.
+      // Never collapse same-file assertion and replacement into one confirmation.
+      setPendingReplace({ file, ...(r.error.detail ? { detail: r.error.detail } : {}) });
+      setNotice(t('源文件身份无法完整验证或与现有音源不同，请明确选择操作；不会自动删除旧音源。', 'Source identity is unverified or different; choose an explicit action. Old source is never auto-deleted.'));
+      return;
     }
+    if (!r.ok && r.error.code === 'INCOMPATIBLE_REPLACEMENT_REQUIRES_CONFIRM') {
+      if (
+        confirm(
+          t(
+            '新音源时长/范围与现有内容不兼容。将作为新音源版本并缩放章节范围、字幕/进度标记待复核；原音源保留。继续？',
+            'New audio duration/ranges are incompatible. It will be added as a new asset version with rescaled ranges and subtitles/progress flagged for review; original preserved. Continue?',
+          ),
+        )
+      )
+        r = await replaceAudioAssetFile(owner, playerBook.id, assetId, file, { action: 'confirm_incompatible' });
+    }
+    if (!r.ok) {
+      setError(errLabel(r.error.code, t) + (r.error.detail ? ' · ' + r.error.detail : ''));
+      return;
+    }
+    await applyReplaceOutcome(r);
+  }
+  async function resolvePendingReplace(action: 'relink_original' | 'replace_different' | 'keep_old_new_version' | 'cancel') {
+    const pending = pendingReplace;
+    if (!pending || !playerBook) return;
+    setPendingReplace(undefined);
+    if (action === 'cancel') {
+      setNotice(t('已取消音源变更；旧音源与进度保持不变。', 'Audio source change cancelled; old source and progress unchanged.'));
+      return;
+    }
+    const assetId = replaceAssetId || assets[0]?.id;
+    if (!assetId) return;
+    if (!(await claimOwnership())) return;
+    await persistProgressNow(true);
+    let r = await replaceAudioAssetFile(owner, playerBook.id, assetId, pending.file, { action });
+    if (!r.ok && r.error.code === 'INCOMPATIBLE_REPLACEMENT_REQUIRES_CONFIRM') {
+      if (confirm(t('新音源与现有范围不兼容，确认作为不兼容新版本继续？', 'New audio is range-incompatible; continue as incompatible new version?')))
+        r = await replaceAudioAssetFile(owner, playerBook.id, assetId, pending.file, { action: 'confirm_incompatible' });
+    }
+    if (!r.ok) {
+      setError(errLabel(r.error.code, t) + (r.error.detail ? ' · ' + r.error.detail : ''));
+      return;
+    }
+    await applyReplaceOutcome(r);
   }
   async function mergeNextChapter() {
     if (!playerBook) return;
+    if (!(await claimOwnership())) return;
     await persistProgressNow(true);
     const ok = await mergeStoredAudioChapters(owner, playerBook.id, chapterIndex);
     if (!ok) return;
@@ -895,15 +992,44 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
     if (updated) setPlayerBook(updated);
     setSubtitleTracks(await listSubtitleTracks(owner, playerBook.id));
     setNotice(t('已合并下一音频章节的范围引用（未复制音频）', 'Merged next audio chapter range references (no audio duplicated)'));
-    const ci = Math.max(0, Math.min(chs.length - 1, prog?.chapterIndex ?? chapterIndex));
+    const restored = restoreMediaProgress(prog, chs);
+    const ci = Math.max(0, Math.min(chs.length - 1, restored.chapterIndex));
     const chapter = chs[ci];
     if (chapter) {
-      const norm = normalizeMediaProgress(prog, chapter);
+      runtimeRef.current.owned = false;
+      runtimeRef.current.writerFence = undefined;
+      runtimeRef.current.progressRevision = prog?.revision;
+      setNeedsReview(restored.needsReview || restored.unresolved === true);
       setChapterIndex(ci);
-      setRangeIndex(norm.rangeIndex);
-      await loadRange(updated ?? playerBook, chs, assets, ci, norm.rangeIndex, norm.offsetInRangeMs, false, norm.playbackRate);
+      setRangeIndex(restored.rangeIndex);
+      await loadRange(updated ?? playerBook, chs, assets, ci, restored.rangeIndex, restored.offsetInRangeMs, false, restored.playbackRate);
     }
   }
+  async function mergePreviousChapter() {
+    if (!playerBook || runtimeRef.current.chapterIndex <= 0) return;
+    if (!(await claimOwnership())) return;
+    await persistProgressNow(true);
+    const ok = await mergeStoredAudioChapters(owner, playerBook.id, runtimeRef.current.chapterIndex - 1);
+    if (!ok) return;
+    const [chs, updated, prog] = await Promise.all([
+      getAudioChapters(owner, playerBook.id),
+      getAudioBook(owner, playerBook.id),
+      getAudioProgress(owner, playerBook.id),
+    ]);
+    setChapters(chs);
+    if (updated) setPlayerBook(updated);
+    setSubtitleTracks(await listSubtitleTracks(owner, playerBook.id));
+    setNotice(t('已合并上一音频章节（保留稳定范围/进度身份）', 'Merged previous audio chapter (stable range/progress identity preserved)'));
+    const restored = restoreMediaProgress(prog, chs);
+    runtimeRef.current.owned = false;
+    runtimeRef.current.writerFence = undefined;
+    runtimeRef.current.progressRevision = prog?.revision;
+    setNeedsReview(restored.needsReview || restored.unresolved === true);
+    setChapterIndex(restored.chapterIndex);
+    setRangeIndex(restored.rangeIndex);
+    await loadRange(updated ?? playerBook, chs, assets, restored.chapterIndex, restored.rangeIndex, restored.offsetInRangeMs, false, restored.playbackRate);
+  }
+
   async function backToLibrary() {
     await pausePlaybackLocal();
     await refreshLists();
@@ -964,6 +1090,7 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
           {t('原声默认仅保存在本机；未识别/未对齐时只记录独立媒体进度，不伪造句级语义锚点、双语对齐或可信学习进度。', 'Original audio stays local; without ASR/alignment only independent media progress is recorded; no fake sentence anchors, bilingual alignment or trusted learning progress.')}
         </p>
         {error && <p className="awError" role="alert">{error}</p>}
+        {needsReview && <p className="awWarn" role="status">{t('媒体进度待复核（结构或音源身份发生变化）；不会作为可信语义进度自动迁移。', 'Media progress requires review after structural/source identity change; it is never auto-migrated as trusted semantic progress.')}</p>}
         {rangeErrors.length > 0 && <p className="awWarn" role="alert">{rangeErrors.join(', ')}</p>}
         {missing && (
           <div className="awWarn">
@@ -1025,7 +1152,7 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
             <label>
               {t('变速', 'Rate')}
               <select aria-label="Audio playback rate" value={rate} onChange={(e) => void changeRate(Number(e.target.value))}>
-                {[0.5, 0.75, 1, 1.25, 1.5, 2].map((r) => (
+                {[0.5, 0.75, 1, 1.25, 1.5, 2, 2.5].map((r) => (
                   <option key={r} value={r}>{r}x</option>
                 ))}
               </select>
@@ -1052,6 +1179,7 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
             </select>
           </label>
           <div className="awActions">
+            <button aria-label="Merge previous audio chapter" onClick={() => void mergePreviousChapter()} disabled={chapterIndex <= 0}>{t('合并上一章（范围引用）', 'Merge previous chapter (range refs)')}</button>
             <button onClick={() => void mergeNextChapter()} disabled={chapterIndex >= chapters.length - 1}>{t('合并下一章（范围引用）', 'Merge next chapter (range refs)')}</button>
           </div>
           <div className="awActions">
@@ -1179,8 +1307,23 @@ export function AudioWorkspace({ t, owner, pausePlayback }: { t: T; owner: strin
                 {t('选择音频文件', 'Choose audio file')}
                 <input type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.aac,.ogg,.opus,.m4b" aria-label="Replace audio source" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void replaceAssetFile(f); }} />
               </label>
-              <small>{t('替换保留章节范围/字幕/媒体进度；原始新文件不可变。', 'Replacement preserves chapter ranges/subtitles/media progress; new original remains immutable.')}</small>
+              <small>{t('替换保留兼容范围/字幕/媒体进度；原始文件不可变，不同音源保留旧版；不兼容内容需明确确认。', 'Replacement preserves compatible ranges/subtitles/media progress; originals immutable and old version preserved; incompatible content requires explicit confirmation.')}</small>
             </div>
+            {pendingReplace && (
+              <div className="awWarn" role="group" aria-label={t('音源身份选择', 'Source identity choice')}>
+                <p>
+                  {t('待处理文件：', 'Pending file: ')} {pendingReplace.file.name} ({pendingReplace.file.size} bytes)
+                  {pendingReplace.detail ? ` · ${pendingReplace.detail}` : ''}
+                </p>
+                <p>{t('请选择明确操作（四选一）；取消不会改动旧音源。', 'Choose an explicit operation (one of four); cancel leaves the old source untouched.')}</p>
+                <div className="awActions">
+                  <button onClick={() => void resolvePendingReplace('relink_original')}>{t('重新关联原文件（仅源缺失时）', 'Relink original file (missing source only)')}</button>
+                  <button onClick={() => void resolvePendingReplace('replace_different')}>{t('替换为不同音源（新版本）', 'Replace with different source (new version)')}</button>
+                  <button onClick={() => void resolvePendingReplace('keep_old_new_version')}>{t('保留旧音源并增加新版本', 'Keep old source and add new version')}</button>
+                  <button onClick={() => void resolvePendingReplace('cancel')}>{t('取消', 'Cancel')}</button>
+                </div>
+              </div>
+            )}
             <ul className="awAssets">
               {assets.map((a) => (
                 <li key={a.id}>

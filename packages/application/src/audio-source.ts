@@ -30,7 +30,7 @@ export type AudioAsset = Readonly<{
   importedAt: number;
 }>;
 
-export type MediaRange = Readonly<{ assetId: string; startMs: number; endMs: number }>;
+export type MediaRange = Readonly<{ id?: string; assetId: string; startMs: number; endMs: number }>;
 export type AudioChapter = Readonly<{
   id: string;
   index: number;
@@ -131,6 +131,7 @@ export type AudioBookMeta = Readonly<{
     translationPending: true;
   }>;
   mediaProgress?: Readonly<{ chapterIndex: number; rangeIndex: number; positionMs: number }>;
+  structureRevision?: number;
   sourceIntegrity: 'complete';
   createdAt: number;
   updatedAt: number;
@@ -148,10 +149,20 @@ export type AudioMediaProgress = Readonly<{
   absoluteMediaMs: number;
   /** Identity of the asset containing the range (multi-file same timestamps are distinct). */
   assetId?: string;
+  assetVersion?: string;
+  rangeId?: string;
+  rangeStartMs?: number;
+  rangeEndMs?: number;
   chapterId?: string;
+  trackId?: string;
+  structureRevision?: number;
   playbackRate: number;
   updatedAt: number;
   needsReview?: boolean;
+  revision?: number;
+  writerId?: string;
+  writerFence?: number;
+  leaseUntil?: number;
 }>;
 
 export type AudioImportCandidate = Readonly<{
@@ -774,7 +785,7 @@ export function buildAudioBookStructure(
           index: chapters.length,
           title: c.title || `${asset.fileName} ${chapters.length + 1}`,
           ...(asset.language ? { language: asset.language } : {}),
-          ranges: [{ assetId: asset.id, startMs: Math.max(0, c.startMs), endMs: c.endMs }],
+          ranges: [{ id: `range-${chapters.length + 1}-0`, assetId: asset.id, startMs: Math.max(0, c.startMs), endMs: c.endMs }],
         });
       }
     } else {
@@ -784,7 +795,7 @@ export function buildAudioBookStructure(
         index: chapters.length,
         title: asset.fileName.replace(/\.[^.]+$/, '').slice(0, 160),
         ...(asset.language ? { language: asset.language } : {}),
-        ranges: [{ assetId: asset.id, startMs: 0, endMs: Math.max(0, d) }],
+        ranges: [{ id: `range-${chapters.length + 1}-0`, assetId: asset.id, startMs: 0, endMs: Math.max(0, d) }],
       });
     }
   }
@@ -826,12 +837,12 @@ export function splitAudioChapter(chapters: readonly AudioChapter[], index: numb
   if (!c) return [...chapters];
   const r = c.ranges[rangeIndex];
   if (!r || splitMs <= r.startMs || splitMs >= r.endMs) return [...chapters];
-  const left: AudioChapter = { ...c, ranges: [...c.ranges.slice(0, rangeIndex), { ...r, endMs: splitMs }, ...c.ranges.slice(rangeIndex + 1)] };
+  const left: AudioChapter = { ...c, ranges: [...c.ranges.slice(0, rangeIndex), { ...r, id: `${r.id ?? c.id + '-r' + rangeIndex}-a`, endMs: splitMs }, ...c.ranges.slice(rangeIndex + 1)] };
   const right: AudioChapter = {
     ...c,
     id: `${c.id}-b`,
     title: `${c.title} (2)`,
-    ranges: [{ ...r, startMs: splitMs }, ...c.ranges.slice(rangeIndex + 1)],
+    ranges: [{ ...r, id: `${r.id ?? c.id + '-r' + rangeIndex}-b`, startMs: splitMs }, ...c.ranges.slice(rangeIndex + 1)],
   };
   const out = chapters.map((x, i) => (i === index ? left : x));
   out.splice(index + 1, 0, right);
@@ -949,6 +960,111 @@ export function normalizeMediaProgress(
   return { ...clamped, needsReview };
 }
 
+export type RestoredMediaProgress = Readonly<{
+  chapterIndex: number;
+  rangeIndex: number;
+  assetId?: string;
+  rangeId?: string;
+  chapterId?: string;
+  rangeStartMs: number;
+  rangeEndMs: number;
+  offsetInRangeMs: number;
+  absoluteMediaMs: number;
+  playbackRate: number;
+  needsReview: boolean;
+  unresolved?: boolean;
+}>;
+
+export function restoreMediaProgress(
+  progress: Partial<AudioMediaProgress> | undefined,
+  chapters: readonly AudioChapter[],
+): RestoredMediaProgress {
+  const rate = typeof progress?.playbackRate === 'number' && Number.isFinite(progress.playbackRate) ? Math.max(0.25, Math.min(4, progress.playbackRate)) : 1;
+  const offsetRaw = typeof progress?.offsetInRangeMs === 'number' && Number.isFinite(progress.offsetInRangeMs) ? Math.max(0, progress.offsetInRangeMs) : 0;
+  if (!chapters.length)
+    return { chapterIndex: 0, rangeIndex: 0, rangeStartMs: 0, rangeEndMs: 0, offsetInRangeMs: 0, absoluteMediaMs: 0, playbackRate: rate, needsReview: true, unresolved: true };
+  const pickRange = (chapter: AudioChapter, chapterIndex: number, ri: number): RestoredMediaProgress | undefined => {
+    const range = chapter.ranges[ri];
+    if (!range) return undefined;
+    const off = Math.max(0, Math.min(Math.max(0, range.endMs - range.startMs), offsetRaw));
+    const clampChanged = off !== offsetRaw;
+    const absolute = range.startMs + off;
+    const legacyAbsoluteWrong =
+      typeof progress?.absoluteMediaMs === 'number' &&
+      Math.abs(progress.absoluteMediaMs - absolute) > 1 &&
+      Math.abs(progress.absoluteMediaMs - absolute * rate) > 1;
+    const needsReview = progress?.needsReview === true || clampChanged || legacyAbsoluteWrong;
+    return {
+      chapterIndex,
+      rangeIndex: ri,
+      assetId: range.assetId,
+      ...(range.id ? { rangeId: range.id } : {}),
+      chapterId: chapter.id,
+      rangeStartMs: range.startMs,
+      rangeEndMs: range.endMs,
+      offsetInRangeMs: off,
+      absoluteMediaMs: absolute,
+      playbackRate: rate,
+      needsReview,
+    };
+  };
+  const assetId = progress?.assetId;
+  if (assetId !== undefined) {
+    const candidates: RestoredMediaProgress[] = [];
+    if (progress?.rangeId) {
+      for (let ci = 0; ci < chapters.length; ci++) {
+        const c = chapters[ci]!;
+        const ri = c.ranges.findIndex((r) => r.id === progress.rangeId);
+        if (ri >= 0) {
+          const candidate = pickRange(c, ci, ri)!;
+          if (candidate.assetId === assetId) candidates.push(candidate);
+        }
+      }
+    }
+    if (!candidates.length) {
+      for (let ci = 0; ci < chapters.length; ci++) {
+        const c = chapters[ci]!;
+        for (let ri = 0; ri < c.ranges.length; ri++) {
+          const r = c.ranges[ri]!;
+          if (r.assetId !== assetId) continue;
+          const candidate = pickRange(c, ci, ri)!;
+          if (progress?.rangeStartMs === r.startMs && progress?.rangeEndMs === r.endMs) return candidate;
+          if (progress?.rangeIndex === ri && progress?.chapterIndex === ci) return candidate;
+          candidates.push(candidate);
+        }
+      }
+    }
+    if (candidates.length === 1) return candidates[0]!;
+    if (candidates.length > 1) {
+      const byBounds = candidates.find((c) => c.rangeStartMs + offsetRaw <= c.rangeEndMs && c.rangeStartMs + offsetRaw >= c.rangeStartMs);
+      const selected = candidates.find((c) => c.rangeStartMs === progress?.rangeStartMs && c.rangeEndMs === progress?.rangeEndMs) ?? byBounds ?? candidates[0]!;
+      return { ...selected, needsReview: true };
+    }
+    const hint = Math.max(0, Math.min(chapters.length - 1, progress?.chapterIndex ?? 0));
+    const ch = chapters[hint]!;
+    const ri = Math.max(0, Math.min(ch.ranges.length - 1, progress?.rangeIndex ?? 0));
+    const r = ch.ranges[ri]!;
+    return {
+      chapterIndex: hint,
+      rangeIndex: ri,
+      ...(r.id ? { rangeId: r.id } : {}),
+      chapterId: ch.id,
+      rangeStartMs: r.startMs,
+      rangeEndMs: r.endMs,
+      offsetInRangeMs: 0,
+      absoluteMediaMs: r.startMs,
+      playbackRate: rate,
+      needsReview: true,
+      unresolved: true,
+    };
+  }
+  const ci = Math.max(0, Math.min(chapters.length - 1, progress?.chapterIndex ?? 0));
+  const ch = chapters[ci]!;
+  const ri = Math.max(0, Math.min(ch.ranges.length - 1, progress?.rangeIndex ?? 0));
+  const result = pickRange(ch, ci, ri)!;
+  return { ...result, needsReview: result.needsReview || (progress?.chapterIndex !== undefined && progress.chapterIndex !== ci) };
+}
+
 export const AUDIO_CAPABILITY_MATRIX = Object.freeze({
   originalAudioImmutable: true,
   sentenceAudioDuplication: false,
@@ -1062,10 +1178,16 @@ export async function sha256TextStream(text: string): Promise<string> {
 
 export type AudioReplacementClassification =
   | 'relink_same_asset'
+  | 'relink_user_asserted'
   | 'replace_compatible_asset'
   | 'replace_new_recording'
   | 'replace_incompatible_content'
   | 'delete_source_asset';
+export type AudioIdentityEvidence =
+  | 'verified_same_content'
+  | 'user_asserted_same_content'
+  | 'different_content'
+  | 'unknown_identity';
 
 export function classifyAudioReplacement(input: Readonly<{
   oldDurationMs: number | null;
@@ -1080,24 +1202,50 @@ export function classifyAudioReplacement(input: Readonly<{
   oldMetadata?: AudioAsset['metadata'];
   newMetadata?: AudioAsset['metadata'];
   userConfirmedSameFile?: boolean;
-}>): Readonly<{ mode: AudioReplacementClassification; requiresConfirm: boolean; reason: string }> {
+  oldMediaMissing?: boolean;
+}>): Readonly<{ mode: AudioReplacementClassification; requiresConfirm: boolean; reason: string; identityEvidence: AudioIdentityEvidence }> {
+  const newHashKnown = Boolean(input.newContentSha256);
+  const oldHashKnown = Boolean(input.oldContentSha256);
+  let identityEvidence: AudioIdentityEvidence;
+  if (newHashKnown && oldHashKnown) {
+    identityEvidence = input.oldContentSha256 === input.newContentSha256 ? 'verified_same_content' : 'different_content';
+  } else if (input.userConfirmedSameFile === true) {
+    identityEvidence = 'user_asserted_same_content';
+  } else {
+    identityEvidence = 'unknown_identity';
+  }
   if (input.newDurationMs === null || !Number.isFinite(input.newDurationMs) || input.newDurationMs <= 0)
-    return { mode: 'replace_incompatible_content', requiresConfirm: true, reason: 'INVALID_DURATION' };
-  const sameHash =
-    Boolean(input.oldContentSha256 && input.newContentSha256 && input.oldContentSha256 === input.newContentSha256) ||
-    (input.userConfirmedSameFile === true && input.oldDurationMs === input.newDurationMs);
-  if (sameHash) return { mode: 'relink_same_asset', requiresConfirm: false, reason: 'FULL_CONTENT_IDENTITY_MATCH' };
+    return { mode: 'replace_incompatible_content', requiresConfirm: true, reason: 'INVALID_DURATION', identityEvidence };
+  if (identityEvidence === 'verified_same_content')
+    return { mode: 'relink_same_asset', requiresConfirm: false, reason: 'FULL_CONTENT_IDENTITY_MATCH', identityEvidence };
+  if (identityEvidence === 'different_content') {
+    const oldDur = input.oldDurationMs;
+    if (oldDur === null || oldDur <= 0)
+      return { mode: 'replace_incompatible_content', requiresConfirm: true, reason: 'OLD_DURATION_UNKNOWN', identityEvidence };
+    const tol = Math.max(2000, oldDur * 0.02);
+    if (input.maxRangeEndMs > input.newDurationMs || Math.abs(input.newDurationMs - oldDur) > tol)
+      return { mode: 'replace_incompatible_content', requiresConfirm: true, reason: 'DURATION_OR_RANGE_INCOMPATIBLE', identityEvidence };
+    const metadataChanged =
+      input.oldMetadata?.artist !== input.newMetadata?.artist ||
+      input.oldMetadata?.title !== input.newMetadata?.title ||
+      input.oldFormat !== input.newFormat ||
+      input.oldLanguage !== input.newLanguage;
+    return metadataChanged
+      ? { mode: 'replace_new_recording', requiresConfirm: false, reason: 'DIFFERENT_CONTENT_COMPATIBLE_NEW_IDENTITY', identityEvidence }
+      : { mode: 'replace_compatible_asset', requiresConfirm: false, reason: 'DIFFERENT_CONTENT_COMPATIBLE', identityEvidence };
+  }
+  if (identityEvidence === 'user_asserted_same_content' && input.oldMediaMissing === true)
+    return { mode: 'relink_user_asserted', requiresConfirm: false, reason: 'USER_ASSERTED_SAME_FILE_OLD_SOURCE_MISSING', identityEvidence };
   const oldDur = input.oldDurationMs;
   if (oldDur === null || oldDur <= 0)
-    return { mode: 'replace_incompatible_content', requiresConfirm: true, reason: 'OLD_DURATION_UNKNOWN' };
+    return { mode: 'replace_incompatible_content', requiresConfirm: true, reason: 'OLD_DURATION_UNKNOWN', identityEvidence };
   const tol = Math.max(2000, oldDur * 0.02);
   if (input.maxRangeEndMs > input.newDurationMs || Math.abs(input.newDurationMs - oldDur) > tol)
-    return { mode: 'replace_incompatible_content', requiresConfirm: true, reason: 'DURATION_OR_RANGE_INCOMPATIBLE' };
-  const metadataChanged =
-    input.oldMetadata?.artist !== input.newMetadata?.artist ||
-    input.oldMetadata?.title !== input.newMetadata?.title ||
-    input.oldFormat !== input.newFormat ||
-    input.oldLanguage !== input.newLanguage;
-  if (metadataChanged) return { mode: 'replace_new_recording', requiresConfirm: false, reason: 'DURATION_COMPATIBLE_NEW_IDENTITY' };
-  return { mode: 'replace_compatible_asset', requiresConfirm: false, reason: 'DURATION_COMPATIBLE' };
+    return { mode: 'replace_incompatible_content', requiresConfirm: true, reason: 'DURATION_OR_RANGE_INCOMPATIBLE', identityEvidence };
+  return {
+    mode: 'replace_new_recording',
+    requiresConfirm: false,
+    reason: identityEvidence === 'user_asserted_same_content' ? 'USER_ASSERTED_NOT_VERIFIED_KEEP_OLD_NEW_VERSION' : 'UNKNOWN_IDENTITY_KEEP_OLD_NEW_VERSION',
+    identityEvidence,
+  };
 }

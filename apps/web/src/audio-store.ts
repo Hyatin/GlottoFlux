@@ -7,6 +7,7 @@ import {
   naturalCompare,
   parseId3v2,
   parseSubtitle,
+  restoreMediaProgress,
   Sha256Stream,
   sortAudioFiles,
   validateSubtitleTrack,
@@ -198,54 +199,80 @@ async function writeOpfsFile(dir: OpfsDir, mediaKey: string, file: Blob, onProgr
 async function deleteMediaKey(owner: string, storage: AudioStorageKind, mediaKey: string): Promise<void> {
   if (storage === 'opfs') {
     const probe = await probeOpfs(owner);
-    if (probe.dir) {
-      try {
-        await probe.dir.removeEntry?.(mediaKey);
-      } catch {
-        /* missing already */
-      }
+    if (!probe.dir) throw Error('OPFS_UNAVAILABLE');
+    try {
+      await probe.dir.removeEntry?.(mediaKey);
+    } catch (e) {
+      const name = e && typeof e === 'object' ? String((e as { name?: string }).name ?? '') : '';
+      if (name !== 'NotFoundError') throw e;
     }
   }
+  await withTx(owner, ['blobs'], 'readwrite', async (tx) => {
+    await request(tx.objectStore('blobs').delete(mediaKey));
+  });
+}
+async function safeDeleteMediaKey(owner: string, storage: AudioStorageKind, mediaKey: string): Promise<void> {
   try {
-    await withTx(owner, ['blobs'], 'readwrite', async (tx) => {
-      await request(tx.objectStore('blobs').delete(mediaKey));
-    });
+    await deleteMediaKey(owner, storage, mediaKey);
   } catch {
-    /* ignore */
+    /* best-effort cleanup; staging markers keep failed cleanup retryable */
   }
 }
 
-type StagingMarker = { mediaKey: string; storage: AudioStorageKind; createdAt: number; operation: string };
+type StagingState = 'writing' | 'verifying' | 'committing' | 'committed' | 'cancelled' | 'failed' | 'abandoned';
+type StagingMarker = {
+  mediaKey: string;
+  storage: AudioStorageKind;
+  createdAt: number;
+  updatedAt?: number;
+  operation: string;
+  state?: StagingState;
+  ownerId?: string;
+  leaseUntil?: number;
+  fence?: number;
+};
+const STAGE_OWNER_ID = 'writer-' + crypto.randomUUID();
+const STAGE_LEASE_MS = 30_000;
+const STAGE_HEARTBEAT_MS = 10_000;
+const LEGACY_STAGE_GRACE_MS = 5 * 60_000;
+const MAX_STAGE_SCAN = 64;
+
 async function markStaging(owner: string, marker: StagingMarker): Promise<void> {
   await withTx(owner, ['staging'], 'readwrite', async (tx) => {
     await request(tx.objectStore('staging').put(marker, marker.mediaKey));
   });
 }
-async function clearStaging(owner: string, mediaKey: string): Promise<void> {
+async function renewStaging(owner: string, mediaKey: string, ownerId: string, fence: number, state: StagingState): Promise<void> {
+  await withTx(owner, ['staging'], 'readwrite', async (tx) => {
+    const store = tx.objectStore('staging');
+    const cur = await request<StagingMarker | undefined>(store.get(mediaKey));
+    if (!cur || cur.ownerId !== ownerId || (cur.fence ?? 0) !== fence) throw Error('STAGING_OWNERSHIP_LOST');
+    const now = Date.now();
+    const next: StagingMarker = { ...cur, state, updatedAt: now, leaseUntil: now + STAGE_LEASE_MS };
+    await request(store.put(next, mediaKey));
+  });
+}
+async function clearStagingIfFence(owner: string, mediaKey: string, ownerId: string, fence: number): Promise<void> {
   try {
     await withTx(owner, ['staging'], 'readwrite', async (tx) => {
-      await request(tx.objectStore('staging').delete(mediaKey));
+      const store = tx.objectStore('staging');
+      const cur = await request<StagingMarker | undefined>(store.get(mediaKey));
+      if (cur && cur.ownerId === ownerId && (cur.fence ?? 0) === fence) await request(store.delete(mediaKey));
     });
   } catch {
-    /* ignore */
+    /* retry later via cleanup */
   }
 }
 
-/** Cleanup interrupted/uncommitted media staged before metadata commit (bounded). */
-export async function cleanupStagedMedia(owner: string): Promise<number> {
-  let markers: StagingMarker[] = [];
-  try {
-    markers = await withTx(owner, ['staging'], 'readonly', (tx) => request<StagingMarker[]>(tx.objectStore('staging').getAll()));
-  } catch {
-    return 0;
-  }
-  let cleaned = 0;
-  for (const m of markers.slice(0, 256)) {
-    await deleteMediaKey(owner, m.storage, m.mediaKey);
-    await clearStaging(owner, m.mediaKey);
-    cleaned++;
-  }
-  return cleaned;
+/** Verify staging ownership/fence inside an atomic metadata transaction; aborts on lost ownership. */
+async function verifyStagingInTx(tx: IDBTransaction, staged: Pick<StagedMedia, 'mediaKey' | 'ownerId' | 'fence'>): Promise<void> {
+  const store = tx.objectStore('staging');
+  const cur = await request<StagingMarker | undefined>(store.get(staged.mediaKey));
+  if (!cur || cur.ownerId !== staged.ownerId || (cur.fence ?? 0) !== staged.fence)
+    throw Error('STAGING_OWNERSHIP_LOST');
+  // Committed marker is removed in the same metadata transaction; residual committed markers
+  // (from a crash window) would only be removed by cleanup without touching referenced media.
+  await request(store.delete(staged.mediaKey));
 }
 
 export type StagedMedia = Readonly<{
@@ -253,10 +280,102 @@ export type StagedMedia = Readonly<{
   storage: AudioStorageKind;
   storageKey: string;
   diagnostic?: string;
+  ownerId: string;
+  fence: number;
 }>;
 
+function assetMediaKeys(assets: readonly AudioAsset[]): Set<string> {
+  const out = new Set<string>();
+  for (const a of assets) out.add(mediaKeyOf(a));
+  return out;
+}
+
+/** Bounded ownership-aware recovery: never deletes active/owned/referenced staging media. */
+export async function cleanupStagedMedia(owner: string): Promise<number> {
+  const now = Date.now();
+  const claimed: Array<{ mediaKey: string; storage: AudioStorageKind; fence: number; ownerId: string }> = [];
+  let markerOnly = 0;
+  try {
+    await withTx(owner, ['staging', 'assets'], 'readwrite', async (tx) => {
+      const staging = tx.objectStore('staging');
+      const referenced = assetMediaKeys(await request<AudioAsset[]>(tx.objectStore('assets').getAll()));
+      const rows = await new Promise<StagingMarker[]>((ok, no) => {
+        const out: StagingMarker[] = [];
+        const r = staging.openCursor();
+        r.onsuccess = () => {
+          const c = r.result;
+          if (!c) return ok(out);
+          out.push(c.value as StagingMarker);
+          if (out.length >= MAX_STAGE_SCAN) return ok(out);
+          c.continue();
+        };
+        r.onerror = () => no(r.error);
+      });
+      for (const m of rows) {
+        const storage = m.storage ?? 'opfs';
+        const key = m.mediaKey;
+        if (referenced.has(key)) {
+          // Committed asset media must never be deleted; remove only the residual marker.
+          await request(staging.delete(key));
+          markerOnly++;
+          continue;
+        }
+        const state = m.state;
+        const fence = m.fence ?? 0;
+        if (state === 'committed') {
+          await request(staging.delete(key));
+          markerOnly++;
+          continue;
+        }
+        const activeState = state === 'writing' || state === 'verifying' || state === 'committing';
+        if (activeState) {
+          const lease = typeof m.leaseUntil === 'number' && Number.isFinite(m.leaseUntil) ? m.leaseUntil : (m.createdAt ?? now) + LEGACY_STAGE_GRACE_MS;
+          if (lease > now) continue; // active writer or legacy fresh marker: never clean
+        } else if (state === undefined) {
+          // Legacy marker without state: retain during grace window.
+          if ((m.createdAt ?? now) + LEGACY_STAGE_GRACE_MS > now) continue;
+        } else if (state !== 'cancelled' && state !== 'failed' && state !== 'abandoned') {
+          continue;
+        }
+        // Claim ownership atomically with a new fence; old writer's renew/commit will fail.
+        const claimOwner = STAGE_OWNER_ID;
+        const claimFence = fence + 1;
+        await request(
+          staging.put(
+            {
+              ...m,
+              storage,
+              state: 'abandoned',
+              ownerId: claimOwner,
+              fence: claimFence,
+              updatedAt: now,
+              leaseUntil: now + STAGE_LEASE_MS,
+            },
+            key,
+          ),
+        );
+        claimed.push({ mediaKey: key, storage, fence: claimFence, ownerId: claimOwner });
+      }
+    });
+  } catch {
+    return 0;
+  }
+  let cleaned = 0;
+  for (const c of claimed) {
+    try {
+      await deleteMediaKey(owner, c.storage, c.mediaKey);
+      await clearStagingIfFence(owner, c.mediaKey, c.ownerId, c.fence);
+      cleaned++;
+    } catch {
+      // Keep abandoned marker for safe retry on next recovery scan.
+    }
+  }
+  void markerOnly;
+  return cleaned;
+}
+
 /**
- * Stage media under a new independent key with bounded-memory streaming.
+ * Stage media under a new independent key with bounded-memory streaming and lease ownership.
  * Fallback to IDB Blob happens only for unsupported/unavailable OPFS; quota/abort/implementation
  * errors are surfaced instead of swallowed.
  */
@@ -283,7 +402,13 @@ export async function stageMedia(
     storageKey = mediaKey;
     diagnostic = `fallback:${probe.diagnostic.reason ?? 'OPFS_UNAVAILABLE'}`;
   }
-  await markStaging(owner, { mediaKey, storage, createdAt: Date.now(), operation });
+  const ownerId = STAGE_OWNER_ID;
+  const fence = 1;
+  const now = Date.now();
+  await markStaging(owner, { mediaKey, storage, createdAt: now, updatedAt: now, operation, state: 'writing', ownerId, leaseUntil: now + STAGE_LEASE_MS, fence });
+  const heartbeat = setInterval(() => {
+    void renewStaging(owner, mediaKey, ownerId, fence, 'writing').catch(() => {});
+  }, STAGE_HEARTBEAT_MS);
   try {
     if (storage === 'opfs') {
       try {
@@ -291,13 +416,18 @@ export async function stageMedia(
       } catch (e) {
         const code = storageErrorCode(e);
         if (String(e instanceof Error ? e.message : e) === 'OPFS_WRITABLE_UNSUPPORTED') {
-          await deleteMediaKey(owner, 'opfs', mediaKey);
+          await safeDeleteMediaKey(owner, 'opfs', mediaKey);
           storage = 'idb_blob';
           storageKey = mediaKey;
           diagnostic = 'fallback:OPFS_WRITABLE_UNSUPPORTED';
+          await withTx(owner, ['staging'], 'readwrite', async (tx) => {
+            const st = tx.objectStore('staging');
+            const cur = await request<StagingMarker | undefined>(st.get(mediaKey));
+            if (cur) await request(st.put({ ...cur, storage, updatedAt: Date.now(), leaseUntil: Date.now() + STAGE_LEASE_MS }, mediaKey));
+          });
         } else {
-          await deleteMediaKey(owner, 'opfs', mediaKey);
-          await clearStaging(owner, mediaKey);
+          await safeDeleteMediaKey(owner, 'opfs', mediaKey);
+          await clearStagingIfFence(owner, mediaKey, ownerId, fence);
           return { ok: false, error: { code: code === 'QUOTA_EXCEEDED' ? 'QUOTA_EXCEEDED' : code === 'STORAGE_ABORTED' ? 'STORAGE_ABORTED' : code } };
         }
       }
@@ -309,26 +439,49 @@ export async function stageMedia(
         });
         onProgress?.(file.size, file.size);
       } catch (e) {
-        await clearStaging(owner, mediaKey);
+        await clearStagingIfFence(owner, mediaKey, ownerId, fence);
         const code = storageErrorCode(e);
         return { ok: false, error: { code: code === 'QUOTA_EXCEEDED' ? 'QUOTA_EXCEEDED' : code } };
       }
     }
-    return { ok: true, value: { mediaKey, storage, storageKey, ...(diagnostic ? { diagnostic } : {}) } };
+    await renewStaging(owner, mediaKey, ownerId, fence, 'verifying');
+    return { ok: true, value: { mediaKey, storage, storageKey, ...(diagnostic ? { diagnostic } : {}), ownerId, fence } };
   } catch (e) {
-    await deleteMediaKey(owner, storage, mediaKey);
-    await clearStaging(owner, mediaKey);
+    await safeDeleteMediaKey(owner, storage, mediaKey);
+    await clearStagingIfFence(owner, mediaKey, ownerId, fence);
     return { ok: false, error: { code: storageErrorCode(e) } };
+  } finally {
+    clearInterval(heartbeat);
   }
 }
 
-export async function discardStagedMedia(owner: string, staged: Pick<StagedMedia, 'mediaKey' | 'storage'>): Promise<void> {
-  await deleteMediaKey(owner, staged.storage, staged.mediaKey);
-  await clearStaging(owner, staged.mediaKey);
+export async function discardStagedMedia(owner: string, staged: Pick<StagedMedia, 'mediaKey' | 'storage' | 'ownerId' | 'fence'>): Promise<void> {
+  let claim: { ownerId: string; fence: number } | undefined;
+  try {
+    await withTx(owner, ['staging'], 'readwrite', async (tx) => {
+      const store = tx.objectStore('staging');
+      const cur = await request<StagingMarker | undefined>(store.get(staged.mediaKey));
+      if (!cur || cur.ownerId !== staged.ownerId || (cur.fence ?? 0) !== staged.fence) return;
+      const fence = (cur.fence ?? 0) + 1;
+      await request(
+        store.put({ ...cur, state: 'failed', ownerId: staged.ownerId, fence, updatedAt: Date.now(), leaseUntil: Date.now() + STAGE_LEASE_MS }, staged.mediaKey),
+      );
+      claim = { ownerId: staged.ownerId, fence };
+    });
+  } catch {
+    return;
+  }
+  if (!claim) return;
+  try {
+    await deleteMediaKey(owner, staged.storage, staged.mediaKey);
+    await clearStagingIfFence(owner, staged.mediaKey, claim.ownerId, claim.fence);
+  } catch {
+    /* failed marker remains for bounded cleanup retry */
+  }
 }
 
-export async function commitStagedMedia(owner: string, mediaKey: string): Promise<void> {
-  await clearStaging(owner, mediaKey);
+export async function commitStagedMedia(owner: string, staged: Pick<StagedMedia, 'mediaKey' | 'ownerId' | 'fence'>): Promise<void> {
+  await clearStagingIfFence(owner, staged.mediaKey, staged.ownerId, staged.fence);
 }
 
 function mediaKeyOf(asset: Pick<AudioAsset, 'id' | 'storageKey'>): string {
@@ -360,12 +513,18 @@ export async function mediaMissing(owner: string, asset: AudioAsset): Promise<bo
   return (await getMediaBlob(owner, asset)) === undefined;
 }
 
-export async function contentSha256Stream(file: Blob, onProgress?: (done: number, total: number) => void): Promise<string> {
+export async function contentSha256Stream(
+  file: Blob,
+  onProgress?: (done: number, total: number) => void,
+  signal?: AbortSignal,
+): Promise<string> {
   const h = new Sha256Stream();
   const chunk = 1024 * 1024;
   for (let pos = 0; pos < file.size; pos += chunk) {
+    if (signal?.aborted) throw Error('HASH_ABORTED');
     const slice = file.slice(pos, Math.min(file.size, pos + chunk));
     h.update(new Uint8Array(await slice.arrayBuffer()));
+    if (signal?.aborted) throw Error('HASH_ABORTED');
     onProgress?.(Math.min(file.size, pos + chunk), file.size);
   }
   return 'sha256:' + h.hex();
@@ -605,14 +764,15 @@ export async function saveAudioBook(
       updatedAt: now,
       lastOpenedAt: now,
       revision: 1,
+      structureRevision: 1,
     };
     await withTx(owner, ['books', 'assets', 'chapters', 'subtitles', 'progress', 'staging'], 'readwrite', async (tx) => {
       const books = tx.objectStore('books');
       const assetStore = tx.objectStore('assets');
       const chapterStore = tx.objectStore('chapters');
       const progress = tx.objectStore('progress');
-      const stagingStore = tx.objectStore('staging');
       await request(books.put(meta, bookId));
+      for (const s of stagedList) await verifyStagingInTx(tx, s);
       for (const a of assets) await request(assetStore.put(a, a.id));
       for (const c of chapters) await request(chapterStore.put(c, `${bookId}|${c.index}`));
       await request(
@@ -631,7 +791,6 @@ export async function saveAudioBook(
           bookId,
         ),
       );
-      for (const s of stagedList) stagingStore.delete(s.mediaKey);
     });
     return { ok: true, value: meta };
   } catch (e) {
@@ -686,16 +845,78 @@ export async function getAudioProgress(owner: string, bookId: string): Promise<A
     return undefined;
   }
 }
-/** Independent media progress record; never writes semantic listening/session state. */
-export async function saveAudioProgress(owner: string, progress: AudioMediaProgress): Promise<void> {
-  await withTx(owner, ['progress'], 'readwrite', async (tx) => {
-    const store = tx.objectStore('progress');
-    const existing = await request<AudioMediaProgress | undefined>(store.get(progress.bookId));
-    // Multi-tab competition: older timestamps never overwrite newer persisted progress.
-    if (existing && existing.updatedAt > progress.updatedAt) return;
-    await request(store.put(progress, progress.bookId));
-  });
+const PROGRESS_LEASE_MS = 5000;
+
+export type ProgressWriteResult =
+  | Readonly<{ ok: true; revision: number; writerFence: number }>
+  | Readonly<{ ok: false; error: Readonly<{ code: 'STALE_WRITER' | 'PROGRESS_CONFLICT' | 'PROGRESS_NOT_FOUND' | string }> }>;
+
+/** Claim explicit progress ownership with a monotonic writer fence (bounded, no history rows). */
+export async function claimAudioProgressOwnership(
+  owner: string,
+  bookId: string,
+  writerId: string,
+): Promise<ProgressWriteResult> {
+  try {
+    return await withTx(owner, ['progress'], 'readwrite', async (tx) => {
+      const store = tx.objectStore('progress');
+      const cur = await request<AudioMediaProgress | undefined>(store.get(bookId));
+      if (!cur) return { ok: true, revision: 0, writerFence: 1 };
+      const now = Date.now();
+      const same = cur.writerId === writerId;
+      const writerFence = same ? (cur.writerFence ?? 1) : (cur.writerFence ?? 0) + 1;
+      const revision = (cur.revision ?? 0) + 1;
+      const next: AudioMediaProgress = {
+        ...cur,
+        revision,
+        writerId,
+        writerFence,
+        leaseUntil: now + PROGRESS_LEASE_MS,
+        updatedAt: now,
+      };
+      await request(store.put(next, bookId));
+      return { ok: true, revision, writerFence };
+    });
+  } catch (e) {
+    return { ok: false, error: { code: audioErrorCode(e) } };
+  }
 }
+
+/** Independent media progress write; never writes semantic listening state. */
+export async function saveAudioProgress(owner: string, progress: AudioMediaProgress): Promise<ProgressWriteResult> {
+  try {
+    return await withTx(owner, ['progress'], 'readwrite', async (tx) => {
+      const store = tx.objectStore('progress');
+      const existing = await request<AudioMediaProgress | undefined>(store.get(progress.bookId));
+      const now = Date.now();
+      const hasCas = typeof progress.revision === 'number' && typeof progress.writerFence === 'number';
+      if (existing && hasCas && existing.writerId !== undefined) {
+        if ((existing.writerFence ?? 0) !== progress.writerFence)
+          return { ok: false, error: { code: 'STALE_WRITER' } };
+        if ((existing.revision ?? 0) !== progress.revision)
+          return { ok: false, error: { code: 'PROGRESS_CONFLICT' } };
+      } else if (existing && typeof existing.updatedAt === 'number' && existing.updatedAt > progress.updatedAt && !hasCas) {
+        // legacy timestamp guard only when no writer CAS metadata exists
+        return { ok: false, error: { code: 'PROGRESS_CONFLICT' } };
+      }
+      const revision = (existing?.revision ?? 0) + 1;
+      const writerFence = progress.writerFence ?? existing?.writerFence ?? 1;
+      const writer = progress.writerId ?? existing?.writerId;
+      const next: AudioMediaProgress = {
+        ...progress,
+        revision,
+        ...(writer !== undefined ? { writerId: writer } : {}),
+        writerFence,
+        leaseUntil: now + PROGRESS_LEASE_MS,
+      };
+      await request(store.put(next, progress.bookId));
+      return { ok: true, revision, writerFence };
+    });
+  } catch (e) {
+    return { ok: false, error: { code: audioErrorCode(e) } };
+  }
+}
+
 export async function touchAudioBook(owner: string, bookId: string): Promise<void> {
   try {
     await withTx(owner, ['books'], 'readwrite', async (tx) => {
@@ -708,14 +929,45 @@ export async function touchAudioBook(owner: string, bookId: string): Promise<voi
   }
 }
 
+function migrateProgressForChapters(
+  progress: AudioMediaProgress | undefined,
+  chapters: readonly StoredAudioChapter[],
+  structureRevision: number,
+  now: number,
+): AudioMediaProgress | undefined {
+  if (!progress) return undefined;
+  const restored = restoreMediaProgress(progress, chapters);
+  const range = chapters[restored.chapterIndex]?.ranges[restored.rangeIndex];
+  return {
+    ...progress,
+    chapterIndex: restored.chapterIndex,
+    ...(restored.chapterId ? { chapterId: restored.chapterId } : {}),
+    rangeIndex: restored.rangeIndex,
+    ...(restored.rangeId ? { rangeId: restored.rangeId } : {}),
+    ...(restored.assetId ? { assetId: restored.assetId } : {}),
+    rangeStartMs: restored.rangeStartMs,
+    rangeEndMs: restored.rangeEndMs,
+    offsetInRangeMs: restored.offsetInRangeMs,
+    absoluteMediaMs: restored.absoluteMediaMs,
+    playbackRate: restored.playbackRate,
+    structureRevision,
+    ...(restored.needsReview ? { needsReview: true } : {}),
+    revision: (progress.revision ?? 0) + 1,
+    updatedAt: now,
+    ...(range && !restored.needsReview ? {} : {}),
+  };
+}
+
 export async function saveAudioChapters(owner: string, bookId: string, chapters: readonly StoredAudioChapter[]): Promise<void> {
-  await withTx(owner, ['books', 'chapters', 'subtitles'], 'readwrite', async (tx) => {
+  await withTx(owner, ['books', 'chapters', 'subtitles', 'progress'], 'readwrite', async (tx) => {
     const store = tx.objectStore('chapters');
     const existing = await request<StoredAudioChapter[]>(store.getAll());
     for (const c of existing) if (c.bookId === bookId) store.delete(`${bookId}|${c.index}`);
     for (let i = 0; i < chapters.length; i++) await request(store.put({ ...chapters[i]!, bookId, index: i }, `${bookId}|${i}`));
     const books = tx.objectStore('books');
     const b = await request<AudioBookMeta | undefined>(books.get(bookId));
+    const now = Date.now();
+    const structureRevision = (b?.structureRevision ?? 1) + 1;
     if (b)
       await request(
         books.put(
@@ -724,22 +976,24 @@ export async function saveAudioChapters(owner: string, bookId: string, chapters:
             chapterCount: chapters.length,
             chapterTitles: chapters.map((c) => c.title),
             totalChapterDurationMs: chapters.reduce((n, c) => n + c.ranges.reduce((m, r) => m + Math.max(0, r.endMs - r.startMs), 0), 0),
-            updatedAt: Date.now(),
+            structureRevision,
+            updatedAt: now,
             revision: b.revision + 1,
           },
           bookId,
         ),
       );
-    // Revalidate subtitle chapter association after split/merge/reorder.
+    const progressStore = tx.objectStore('progress');
+    const prog = await request<AudioMediaProgress | undefined>(progressStore.get(bookId));
+    const migrated = migrateProgressForChapters(prog, chapters, structureRevision, now);
+    if (migrated) await request(progressStore.put(migrated, bookId));
     const subStore = tx.objectStore('subtitles');
     const tracks = (await request<SubtitleTrack[]>(subStore.getAll())).filter((t) => t.bookId === bookId);
     for (const t of tracks) {
       const chapterChanged =
         t.chapterIndex !== undefined &&
         (t.chapterIndex >= chapters.length || chapters[t.chapterIndex]?.ranges.some((r) => t.assetId && r.assetId !== t.assetId) === true);
-      if (t.chapterIndex !== undefined && t.chapterIndex >= chapters.length) {
-        await request(subStore.put({ ...t, needsReview: true }, t.id));
-      } else if (chapterChanged && t.needsReview !== true) {
+      if (chapterChanged && t.needsReview !== true) {
         await request(subStore.put({ ...t, needsReview: true }, t.id));
       }
     }
@@ -747,10 +1001,17 @@ export async function saveAudioChapters(owner: string, bookId: string, chapters:
 }
 
 export async function mergeStoredAudioChapters(owner: string, bookId: string, index: number): Promise<boolean> {
-  const chapters = await getAudioChapters(owner, bookId);
-  const merged = mergeAudioChapters(chapters, index);
-  if (merged.length === chapters.length) return false;
-  await saveAudioChapters(owner, bookId, merged as StoredAudioChapter[]);
+  const before = await getAudioChapters(owner, bookId);
+  const merged = mergeAudioChapters(before, index);
+  if (merged.length === before.length) return false;
+  // Ensure ranges preserve stable ids through merges where legacy fixtures lacked them.
+  const withIds: StoredAudioChapter[] = merged.map((c, i) => ({
+    ...(c as StoredAudioChapter),
+    bookId,
+    index: i,
+    ranges: c.ranges.map((r, ri) => ({ ...r, id: r.id ?? `${c.id}-r${ri}` })),
+  }));
+  await saveAudioChapters(owner, bookId, withIds);
   return true;
 }
 
@@ -773,7 +1034,8 @@ export async function deleteAudioBook(owner: string, bookId: string): Promise<vo
 export type ReplaceAudioResult = Readonly<{
   ok: true;
   value: AudioAsset;
-  mode: 'relink_same_asset' | 'replace_compatible_asset' | 'replace_new_recording' | 'replace_incompatible_content';
+  mode: 'relink_same_asset' | 'relink_user_asserted' | 'replace_compatible_asset' | 'replace_new_recording' | 'replace_incompatible_content';
+  identityEvidence?: 'verified_same_content' | 'user_asserted_same_content' | 'different_content' | 'unknown_identity';
   notice?: string;
 }> | Readonly<{ ok: false; error: { code: string; detail?: string } }>;
 
@@ -788,7 +1050,13 @@ export async function replaceAudioAssetFile(
   bookId: string,
   oldAssetId: string,
   file: File,
-  options: Readonly<{ confirmIncompatible?: boolean; userConfirmedSameFile?: boolean }> = {},
+  options: Readonly<{
+    confirmIncompatible?: boolean;
+    userConfirmedSameFile?: boolean;
+    action?: 'relink_original' | 'relink_asserted_same' | 'replace_different' | 'keep_old_new_version' | 'confirm_incompatible' | 'cancel';
+    signal?: AbortSignal;
+    onHashProgress?: (done: number, total: number) => void;
+  }> = {},
 ): Promise<ReplaceAudioResult> {
   let staged: StagedMedia | undefined;
   try {
@@ -808,20 +1076,29 @@ export async function replaceAudioAssetFile(
       return m;
     }, 0);
     const fingerprint = await fingerprintAudioFile(file);
-    const newHash = file.size <= 64 * 1024 * 1024 ? await contentSha256Stream(file) : undefined;
-    let oldHash = old.contentSha256;
-    if (!oldHash && old.sizeBytes <= 64 * 1024 * 1024) {
-      const oldBlob = await getMediaBlob(owner, old);
-      if (oldBlob) oldHash = await contentSha256Stream(oldBlob);
+    if (options.signal?.aborted) return { ok: false, error: { code: 'CANCELLED' } };
+    // Full streaming content identity for ALL sizes (bounded 1MiB chunks); no 64MiB correctness cutoff.
+    let newHash: string | undefined;
+    try {
+      newHash = await contentSha256Stream(file, options.onHashProgress, options.signal);
+    } catch (e) {
+      const code = String(e instanceof Error ? e.message : e);
+      if (code === 'HASH_ABORTED' || options.signal?.aborted) return { ok: false, error: { code: 'CANCELLED' } };
+      return { ok: false, error: { code: 'CONTENT_IDENTITY_FAILED', detail: code } };
     }
-    const newMeta = (() => {
+    if (options.signal?.aborted) return { ok: false, error: { code: 'CANCELLED' } };
+    const oldBlobForHash = await getMediaBlob(owner, old);
+    const oldMediaMissing = oldBlobForHash === undefined;
+    let oldHash = old.contentSha256;
+    if (oldBlobForHash) {
       try {
-        return undefined;
+        oldHash = await contentSha256Stream(oldBlobForHash, undefined, options.signal);
       } catch {
-        return undefined;
+        if (options.signal?.aborted) return { ok: false, error: { code: 'CANCELLED' } };
+        oldHash = old.contentSha256;
       }
-    })();
-    void newMeta;
+    }
+    if (options.action === 'cancel') return { ok: false, error: { code: 'CANCELLED' } };
     const classification = classifyAudioReplacement({
       oldDurationMs: old.durationMs,
       newDurationMs: duration.durationMs,
@@ -833,23 +1110,34 @@ export async function replaceAudioAssetFile(
       ...(old.language ? { oldLanguage: old.language } : {}),
       newLanguage: book.language,
       ...(old.metadata ? { oldMetadata: old.metadata } : {}),
-      ...(options.userConfirmedSameFile ? { userConfirmedSameFile: true } : {}),
+      ...(options.userConfirmedSameFile || options.action === 'relink_asserted_same' || options.action === 'relink_original' ? { userConfirmedSameFile: true } : {}),
+      oldMediaMissing,
     });
-    if (classification.requiresConfirm && options.confirmIncompatible !== true)
+    // Identity choice semantics: unknown/asserted identity with existing old media must never
+    // silently relink or delete old; require explicit user operation.
+    const identityKnown = classification.identityEvidence === 'verified_same_content' || classification.identityEvidence === 'different_content';
+    if (!identityKnown && classification.mode !== 'relink_user_asserted') {
+      if (!options.action) {
+        return {
+          ok: false,
+          error: { code: 'IDENTITY_CHOICE_REQUIRED', detail: `${classification.identityEvidence}:${classification.reason}` },
+        };
+      }
+      if (options.action === 'relink_original' || options.action === 'relink_asserted_same') {
+        if (!oldMediaMissing)
+          return { ok: false, error: { code: 'IDENTITY_UNVERIFIED_OLD_EXISTS_KEEP_NEW_VERSION', detail: classification.reason } };
+      }
+    }
+    if (classification.mode === 'relink_user_asserted' && options.action !== 'relink_asserted_same' && !options.userConfirmedSameFile)
+      return { ok: false, error: { code: 'IDENTITY_CHOICE_REQUIRED', detail: classification.reason } };
+    if (classification.requiresConfirm && options.confirmIncompatible !== true && options.action !== 'confirm_incompatible')
       return { ok: false, error: { code: 'INCOMPATIBLE_REPLACEMENT_REQUIRES_CONFIRM', detail: classification.reason } };
-    if (
-      classification.mode !== 'relink_same_asset' &&
-      !newHash &&
-      !oldHash &&
-      options.userConfirmedSameFile !== true &&
-      options.confirmIncompatible !== true
-    )
-      return { ok: false, error: { code: 'FULL_IDENTITY_OR_CONFIRM_REQUIRED', detail: 'large_file' } };
     const stagedRes = await stageMedia(owner, file, classification.mode);
     if (!stagedRes.ok) return { ok: false, error: { code: stagedRes.error.code } };
     staged = stagedRes.value;
     const now = Date.now();
-    const newAssetId = classification.mode === 'relink_same_asset' ? old.id : 'aud-' + crypto.randomUUID();
+    const isRelink = classification.mode === 'relink_same_asset' || classification.mode === 'relink_user_asserted';
+    const newAssetId = isRelink ? old.id : 'aud-' + crypto.randomUUID();
     const scale =
       classification.mode === 'replace_incompatible_content' && old.durationMs && old.durationMs > 0
         ? duration.durationMs / old.durationMs
@@ -862,13 +1150,13 @@ export async function replaceAudioAssetFile(
       const chapterStore = tx.objectStore('chapters');
       const subtitleStore = tx.objectStore('subtitles');
       const progressStore = tx.objectStore('progress');
-      const stagingStore = tx.objectStore('staging');
+      await verifyStagingInTx(tx, staged!);
       const currentOld = await request<AudioAsset | undefined>(assetStore.get(oldAssetId));
       if (!currentOld || currentOld.storageKey !== old.storageKey || currentOld.fingerprint !== old.fingerprint)
         throw Error('CONCURRENT_ASSET_CHANGE');
       const currentBook = await request<AudioBookMeta | undefined>(books.get(bookId));
       if (!currentBook || currentBook.revision !== book.revision) throw Error('CONCURRENT_BOOK_CHANGE');
-      if (classification.mode === 'relink_same_asset') {
+      if (isRelink) {
         const updated: AudioAsset = {
           ...currentOld,
           fileName: file.name,
@@ -932,7 +1220,7 @@ export async function replaceAudioAssetFile(
         };
         delete (newAsset as unknown as Record<string, unknown>).supersededBy;
         resultAsset = newAsset;
-        const archivedOld: AudioAsset = { ...currentOld, supersededBy: newAssetId };
+        const archivedOld: AudioAsset = { ...currentOld, ...(oldHash ? { contentSha256: oldHash } : {}), supersededBy: newAssetId };
         await request(assetStore.put(archivedOld, oldAssetId));
         await request(assetStore.put(newAsset, newAssetId));
         const allChapters = (await request<StoredAudioChapter[]>(chapterStore.getAll())).filter((c) => c.bookId === bookId).sort((a, b) => a.index - b.index);
@@ -964,6 +1252,7 @@ export async function replaceAudioAssetFile(
           })),
           updatedAt: now,
           revision: currentBook.revision + 1,
+          ...(scale !== 1 ? { structureRevision: (currentBook.structureRevision ?? 1) + 1 } : {}),
         };
         await request(books.put(nextBook, bookId));
         // Subtitles: compatible replacements keep cues with new asset identity; incompatible mark review.
@@ -981,24 +1270,34 @@ export async function replaceAudioAssetFile(
         // Progress: compatible keeps offset; incompatible rescales offset and flags review. Never inherits blindly.
         const existingProgress = await request<AudioMediaProgress | undefined>(progressStore.get(bookId));
         if (existingProgress) {
-          const ch = nextChapters[existingProgress.chapterIndex] ?? nextChapters[0];
+          const progressForNew = {
+            ...existingProgress,
+            ...(existingProgress.assetId !== undefined
+              ? { assetId: existingProgress.assetId === oldAssetId ? newAssetId : existingProgress.assetId }
+              : {}),
+            ...(scale !== 1 ? { offsetInRangeMs: Math.round(existingProgress.offsetInRangeMs * scale) } : {}),
+          };
+          const restored = restoreMediaProgress(progressForNew, nextChapters);
+          const ch = nextChapters[restored.chapterIndex] ?? nextChapters[0];
           if (ch) {
-            let ri = Math.max(0, Math.min(ch.ranges.length - 1, existingProgress.rangeIndex));
-            const oldRange = allChapters[existingProgress.chapterIndex]?.ranges[existingProgress.rangeIndex];
-            if (oldRange?.assetId === oldAssetId) ri = Math.max(0, Math.min(ch.ranges.length - 1, existingProgress.rangeIndex));
-            const range = ch.ranges[ri]!;
-            const offset = scale === 1 ? Math.max(0, Math.min(range.endMs - range.startMs, existingProgress.offsetInRangeMs)) : Math.max(0, Math.min(range.endMs - range.startMs, Math.round(existingProgress.offsetInRangeMs * scale)));
             await request(
               progressStore.put(
                 {
                   ...existingProgress,
-                  chapterIndex: ch.index,
-                  chapterId: ch.id,
-                  rangeIndex: ri,
-                  assetId: range.assetId,
-                  offsetInRangeMs: offset,
-                  absoluteMediaMs: range.startMs + offset,
-                  ...(classification.mode === 'replace_incompatible_content' ? { needsReview: true } : {}),
+                  chapterIndex: restored.chapterIndex,
+                  chapterId: restored.chapterId,
+                  rangeIndex: restored.rangeIndex,
+                  rangeStartMs: restored.rangeStartMs,
+                  rangeEndMs: restored.rangeEndMs,
+                  ...(restored.rangeId ? { rangeId: restored.rangeId } : {}),
+                  assetId: restored.assetId,
+                  assetVersion: newHash,
+                  offsetInRangeMs: restored.offsetInRangeMs,
+                  absoluteMediaMs: restored.absoluteMediaMs,
+                  playbackRate: restored.playbackRate,
+                  structureRevision: (currentBook.structureRevision ?? 1) + (scale !== 1 ? 1 : 0),
+                  ...(classification.mode === 'replace_incompatible_content' || scale !== 1 || restored.needsReview ? { needsReview: true } : {}),
+                  revision: (existingProgress.revision ?? 0) + 1,
                   updatedAt: now,
                 },
                 bookId,
@@ -1007,13 +1306,12 @@ export async function replaceAudioAssetFile(
           }
         }
       }
-      stagingStore.delete(staged!.mediaKey);
     });
     // Relink identical asset: old media copy can be removed after successful metadata commit.
-    if (classification.mode === 'relink_same_asset' && mediaKeyOf(old) !== staged.mediaKey) {
-      await deleteMediaKey(owner, old.storage, mediaKeyOf(old));
+    if (isRelink && mediaKeyOf(old) !== staged.mediaKey) {
+      await safeDeleteMediaKey(owner, old.storage, mediaKeyOf(old));
     }
-    return { ok: true, value: resultAsset, mode: classification.mode as Exclude<typeof classification.mode, 'delete_source_asset'>, ...(notice ? { notice } : {}) };
+    return { ok: true, value: resultAsset, mode: classification.mode as Exclude<typeof classification.mode, 'delete_source_asset'>, identityEvidence: classification.identityEvidence, ...(notice ? { notice } : {}) };
   } catch (e) {
     if (staged) await discardStagedMedia(owner, staged);
     return { ok: false, error: { code: storageErrorCode(e) } };

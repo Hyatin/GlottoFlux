@@ -27,7 +27,10 @@
     "test:text": "node scripts/text-accept.mjs",
     "test:text-perf": "node --expose-gc --experimental-transform-types scripts/text-perf.mjs",
     "test:audio": "node scripts/audio-accept.mjs",
-    "test:audio-v": "node scripts/audio-v-accept.mjs"
+    "test:audio-v": "node scripts/audio-v-accept.mjs",
+    "test:audio-r2": "node scripts/audio-r2-accept.mjs",
+    "test:audio-recovery": "node scripts/audio-recovery-accept.mjs",
+    "test:audio-staging": "node scripts/audio-staging-accept.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.58.2",

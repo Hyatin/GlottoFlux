@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import assert from 'node:assert/strict';
 const port = 4293;
 const url = `http://127.0.0.1:${port}`;
-const shots = resolve('docs/evidence/audio3r');
+const shots = resolve(process.env.GF_AUDIO_V_OUT ?? 'docs/evidence/audio3r2/v-regression');
 await mkdir(shots, { recursive: true });
 const work = await mkdtemp(resolve(tmpdir(), 'gf-ar-'));
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));

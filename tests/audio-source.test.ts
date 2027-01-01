@@ -109,8 +109,8 @@ describe('II-3 original audio source domain', () => {
     ];
     const s = buildAudioBookStructure(assets, { language: 'en' });
     expect(s.chapters.length).toBe(3);
-    expect(s.chapters[0]!.ranges[0]).toEqual({ assetId: 'a1', startMs: 0, endMs: 20000 });
-    expect(s.chapters[1]!.ranges[0]).toEqual({ assetId: 'a1', startMs: 20000, endMs: 60000 });
+    expect(s.chapters[0]!.ranges[0]).toMatchObject({ assetId: 'a1', startMs: 0, endMs: 20000 });
+    expect(s.chapters[1]!.ranges[0]).toMatchObject({ assetId: 'a1', startMs: 20000, endMs: 60000 });
     expect(s.chapters[2]!.ranges[0]!.assetId).toBe('a2');
     expect(s.totalChapterDurationMs).toBe(90000);
     expect(s.distinctAssetDurationMs).toBe(90000);
