@@ -1,0 +1,91 @@
+{
+  "status": "guard_stopped",
+  "exitCode": 2,
+  "startedAt": "2027-01-01T00:54:46.911Z",
+  "finishedAt": "2027-01-01T01:00:03.281Z",
+  "plannedDurationSec": 2100,
+  "actualElapsedSec": 316,
+  "sampleIntervalMs": 45000,
+  "samplesPath": "/home/hyatin/GlottoFlux/docs/evidence/audio-endurance/samples.jsonl",
+  "eventsPath": "/home/hyatin/GlottoFlux/docs/evidence/audio-endurance/events.jsonl",
+  "sampleCount": 8,
+  "pid": 1150833,
+  "version": {
+    "commit": "9bbed204689f2b78f0a7c517ca588ea758d47dfd",
+    "node": "v24.24.0",
+    "chromiumExecutable": "/usr/bin/chromium",
+    "npm": "12.2.3"
+  },
+  "browser": "chromium Chromium 156.0.8078.159 built on Debian GNU/Linux 13 (trixie)",
+  "totals": {
+    "playedMediaSec": 495.836,
+    "playedWallSec": 305.797,
+    "rangeSwitches": 2
+  },
+  "autoTransitions": {
+    "rangeSwitches": 1,
+    "chapterCrossings": 1
+  },
+  "ownershipTransfers": 0,
+  "restartMetrics": null,
+  "finalSave": {
+    "label": "final",
+    "mediaBeforePauseMs": 159319,
+    "mediaMs": 159319,
+    "mediaAfterPauseMs": 0,
+    "paused": true,
+    "offsetInRangeMs": 159378,
+    "rangeStartMs": 0,
+    "rangeEndMs": 300000,
+    "absoluteMediaMs": 159378,
+    "assetId": "aud-2c1f7478-d65a-4726-8c99-de94b64b0b16",
+    "rangeId": "range-3-0",
+    "chapterIndex": 1,
+    "rangeIndex": 0,
+    "playbackRate": 2,
+    "revision": 328,
+    "updatedAt": 1798765202297,
+    "mediaErrorMs": -59
+  },
+  "abnormalPauses": 0,
+  "errorsTotal": 0,
+  "guardTriggered": {
+    "at": "2027-01-01T01:00:02.266Z",
+    "elapsedSec": 315,
+    "reason": "swapActivityDelta 544 pages > 512"
+  },
+  "guard": {
+    "limits": {
+      "memAvailableMinMb": 1024,
+      "tempMaxC": 75,
+      "diskFreeMinBytes": 5368709120,
+      "swapDeltaMaxPages": 512
+    },
+    "baseline": {
+      "memAvailableMb": 2253.65625,
+      "swapUsedPages": 1685308,
+      "swapTotalMb": 20479.96875,
+      "swapActivityPages": 2509442,
+      "diskFreeBytes": 146224447488
+    },
+    "triggered": {
+      "at": "2027-01-01T01:00:02.266Z",
+      "elapsedSec": 315,
+      "reason": "swapActivityDelta 544 pages > 512"
+    }
+  },
+  "eventsFile": "/home/hyatin/GlottoFlux/docs/evidence/audio-endurance/events.jsonl",
+  "resumableStatePath": "/home/hyatin/GlottoFlux/docs/evidence/audio-endurance/state.json",
+  "profilePath": "/tmp/gf-endurance-profile-TTE42U",
+  "profileRetained": false,
+  "lastResource": {
+    "tempC": 52.9,
+    "memAvailableMb": 2195.8,
+    "swapDeltaPages": 544,
+    "swapActivityDeltaPages": 544,
+    "swapUsedDeltaPages": -2452,
+    "diskFreeMb": 139450,
+    "chromiumRssMb": 0,
+    "chromiumCpuPct": null
+  }
+}

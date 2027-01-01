@@ -1,0 +1,8 @@
+{"ts":"2027-01-01T00:54:52.665Z","elapsedSec":6,"type":"setup_complete","bookId":"audiobook-a8112dee-adc7-41c0-8049-babd6fce1496","fixtures":4,"chapterCount":3,"sampleMs":45000,"durationSec":2100,"plannedEndMs":"2027-01-01T01:29:46.911Z"}
+{"ts":"2027-01-01T00:54:53.028Z","elapsedSec":6,"type":"rate","rate":1.25}
+{"ts":"2027-01-01T00:56:10.220Z","elapsedSec":83,"type":"auto_boundary","mode":"range","passed":true,"beforeRangeIndex":0,"afterRangeIndex":1,"afterChapterIndex":0,"switches":1,"assetId":"aud-35eea05d-3f2d-40d1-935c-5458ffb51df5","rangeId":"range-1-0"}
+{"ts":"2027-01-01T00:57:23.261Z","elapsedSec":156,"type":"rate","rate":2}
+{"ts":"2027-01-01T00:58:41.210Z","elapsedSec":234,"type":"auto_boundary","mode":"chapter","passed":true,"beforeRangeIndex":1,"afterRangeIndex":0,"afterChapterIndex":1,"switches":2,"assetId":"aud-2c1f7478-d65a-4726-8c99-de94b64b0b16","rangeId":"range-3-0"}
+{"ts":"2027-01-01T00:59:55.429Z","elapsedSec":309,"type":"pause_resume","mediaBeforeMs":145636,"pausedMediaMs":0,"persistedOffsetMs":145758,"resumed":true}
+{"ts":"2027-01-01T01:00:02.266Z","elapsedSec":315,"type":"guard_stopped","at":"2027-01-01T01:00:02.266Z","reason":"swapActivityDelta 544 pages > 512"}
+{"ts":"2027-01-01T01:00:03.131Z","elapsedSec":316,"type":"final_save","label":"final","mediaBeforePauseMs":159319,"mediaMs":159319,"mediaAfterPauseMs":0,"paused":true,"offsetInRangeMs":159378,"rangeStartMs":0,"rangeEndMs":300000,"absoluteMediaMs":159378,"assetId":"aud-2c1f7478-d65a-4726-8c99-de94b64b0b16","rangeId":"range-3-0","chapterIndex":1,"rangeIndex":0,"playbackRate":2,"revision":328,"updatedAt":1798765202297,"mediaErrorMs":-59}

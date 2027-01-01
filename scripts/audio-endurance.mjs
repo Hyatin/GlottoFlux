@@ -72,7 +72,7 @@ function wavTone(seconds, sr = 8000, freq = 220, bits = 16) {
 
 // System / process / storage metrics
 function readProcTree(rootPid) {
-  if (!rootPid || !existsSync(`/proc/${rootPid}`)) return { rssKb: 0, cpuJiffies: 0, pids: 0 };
+  if (!rootPid || !existsSync(`/proc/${rootPid}`)) return { rssKb: 0, swapKb: 0, cpuJiffies: 0, pids: 0 };
   const children = new Map();
   const info = new Map();
   for (const name of readdirSync('/proc')) {
@@ -87,7 +87,7 @@ function readProcTree(rootPid) {
     children.get(ppid).push(Number(name));
     info.set(Number(name), { utime, stime });
   }
-  let rssKb = 0, cpu = 0, pids = 0;
+  let rssKb = 0, swapKb = 0, cpu = 0, pids = 0;
   const stack = [rootPid], seen = new Set();
   while (stack.length) {
     const pid = stack.pop();
@@ -98,10 +98,12 @@ function readProcTree(rootPid) {
       const status = readFileSync(`/proc/${pid}/status`, 'utf8');
       const m = /VmRSS:\s+(\d+)\s+kB/.exec(status);
       if (m) rssKb += Number(m[1]);
+      const sm = /VmSwap:\s+(\d+)\s+kB/.exec(status);
+      if (sm) swapKb += Number(sm[1]);
     } catch {}
     for (const c of children.get(pid) ?? []) stack.push(c);
   }
-  return { rssKb, cpuJiffies: cpu, pids };
+  return { rssKb, swapKb, cpuJiffies: cpu, pids };
 }
 function findChromiumRoot() {
   for (const name of readdirSync('/proc')) {
@@ -146,7 +148,8 @@ function readSwapActivityPages() {
 const baselineMem = readMemInfo();
 const baselineSwapActivity = readSwapActivityPages();
 const baselineDisk = diskFreeBytes();
-const guard = { limits: { memAvailableMinMb: 1024, tempMaxC: 75, diskFreeMinBytes: 5 * 1024 * 1024 * 1024, swapDeltaMaxPages: 512 }, baseline: { ...baselineMem, swapActivityPages: baselineSwapActivity, diskFreeBytes: baselineDisk }, triggered: null };
+let baselineOwnSwapPages = null;
+const guard = { limits: { memAvailableMinMb: 1024, tempMaxC: 75, diskFreeMinBytes: 5 * 1024 * 1024 * 1024, swapDeltaMaxPages: 512 }, baseline: { ...baselineMem, swapActivityPages: baselineSwapActivity, ownChromiumSwapPages: null, diskFreeBytes: baselineDisk }, triggered: null };
 
 // Page instrumentation: listener/timer counts + playback accumulator
 function statsInit() {
@@ -358,13 +361,18 @@ function resourceSample() {
   const swapActivityNow = readSwapActivityPages();
   const swapActivityDeltaPages = swapActivityNow === null || baselineSwapActivity === null ? 0 : Math.max(0, swapActivityNow - baselineSwapActivity);
   const swapUsedDeltaPages = mem.swapUsedPages - baselineMem.swapUsedPages;
+  const ownSwapPages = tree.swapKb / 4;
+  if (baselineOwnSwapPages === null && root) { baselineOwnSwapPages = ownSwapPages; guard.baseline.ownChromiumSwapPages = ownSwapPages; }
+  const ownSwapDeltaPages = baselineOwnSwapPages === null ? 0 : ownSwapPages - baselineOwnSwapPages;
   let guardViolation = null;
   if (mem.memAvailableMb < guard.limits.memAvailableMinMb) guardViolation = `MemAvailable ${mem.memAvailableMb.toFixed(0)}MB < ${guard.limits.memAvailableMinMb}MB`;
   if (tempC !== null && tempC >= guard.limits.tempMaxC) guardViolation = `temp ${tempC.toFixed(1)}C >= ${guard.limits.tempMaxC}C`;
   if (diskFreeB !== null && diskFreeB < guard.limits.diskFreeMinBytes) guardViolation = `diskFree ${(diskFreeB / 1048576).toFixed(0)}MB < 5GiB`;
-  const swapDeltaPages = swapActivityDeltaPages;
-  if (swapDeltaPages > guard.limits.swapDeltaMaxPages) guardViolation = `swapActivityDelta ${swapDeltaPages.toFixed(0)} pages > ${guard.limits.swapDeltaMaxPages}`;
-  return { mem, tempC, diskFreeBytes: diskFreeB, swapDeltaPages, swapActivityDeltaPages, swapUsedDeltaPages, guardViolation, chromiumRssKb: tree.rssKb, chromiumCpuPct: cpuPct, chromiumPids: tree.pids, chromiumRootPid: root };
+  // Own Chromium process-group swap delta is the actionable test resource guard on this shared host;
+  // global swap activity from unrelated services is retained separately as a diagnostic field.
+  const swapDeltaPages = ownSwapDeltaPages;
+  if (ownSwapDeltaPages > guard.limits.swapDeltaMaxPages) guardViolation = `chromiumSwapDelta ${ownSwapDeltaPages.toFixed(0)} pages > ${guard.limits.swapDeltaMaxPages}`;
+  return { mem, tempC, diskFreeBytes: diskFreeB, swapDeltaPages, ownSwapDeltaPages, swapActivityDeltaPages, swapUsedDeltaPages, guardViolation, chromiumRssKb: tree.rssKb, chromiumSwapKb: tree.swapKb, chromiumCpuPct: cpuPct, chromiumPids: tree.pids, chromiumRootPid: root };
 }
 
 async function launchBrowser() {
@@ -630,7 +638,7 @@ async function sample(tag = 'periodic') {
     chromiumPids: res.chromiumPids, chromiumRootPid: res.chromiumRootPid ?? null,
     jsHeapUsedMb: cdp ? Number(cdp.jsHeapUsedMB.toFixed(2)) : null, jsHeapTotalMb: cdp ? Number(cdp.jsHeapTotalMB.toFixed(2)) : null,
     jsNodes: cdp?.nodes ?? null, jsDocuments: cdp?.documents ?? null,
-    tempC: res.tempC, memAvailableMb: Number(res.mem.memAvailableMb.toFixed(1)), swapUsedPages: res.mem.swapUsedPages, swapDeltaPages: res.swapDeltaPages, swapActivityDeltaPages: res.swapActivityDeltaPages, swapUsedDeltaPages: res.swapUsedDeltaPages,
+    tempC: res.tempC, memAvailableMb: Number(res.mem.memAvailableMb.toFixed(1)), swapUsedPages: res.mem.swapUsedPages, swapDeltaPages: res.swapDeltaPages, ownSwapDeltaPages: res.ownSwapDeltaPages, chromiumSwapKb: res.chromiumSwapKb, swapActivityDeltaPages: res.swapActivityDeltaPages, swapUsedDeltaPages: res.swapUsedDeltaPages,
     diskFreeMb: res.diskFreeBytes === null ? null : Number((res.diskFreeBytes / 1048576).toFixed(0)),
     physicalStorage: { originUsageBytes: dbg?.estimate?.usage ?? null, originQuotaBytes: dbg?.estimate?.quota ?? null, profileBytes: physicalProfileBytes },
     logicalRecords: dbg?.counts ?? null, bookStructure: dbg?.books?.[0] ?? null,

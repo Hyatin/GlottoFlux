@@ -89,10 +89,11 @@ try {
     await page.getByLabel('Pause local audio').click(); await delay(300);
     const afterPauseMs = await page.evaluate(() => Math.round(document.querySelector('.awPlayer audio').currentTime * 1000));
     const pausedProg = (await dbProgress())[0];
-    const pausePersistErrorMs = pausedProg ? pausedProg.offsetInRangeMs - (afterPauseMs - (pausedProg.rangeStartMs ?? 0)) : null;
+    // Pre-pause media currentTime vs persisted DB offset after pause (includes pause click handler latency).
+    const pausePersistErrorMs = pausedProg ? pausedProg.offsetInRangeMs - (beforePauseMs - (pausedProg.rangeStartMs ?? 0)) : null;
     const closeReopen = await measureRelaunch('rate-' + rate);
     const reload = await measureReload('rate-' + rate);
-    report.rates.push({ ...closeReopen, beforePauseMediaMs: beforePauseMs, afterPauseMediaMs: afterPauseMs, pausePersistErrorMs, reload });
+    report.rates.push({ ...closeReopen, beforePauseMediaMs: beforePauseMs, afterPauseMediaMs: afterPauseMs, persistedAfterPauseOffsetMs: pausedProg?.offsetInRangeMs ?? null, persistedAfterPauseAbsoluteMs: pausedProg?.absoluteMediaMs ?? null, pausePersistErrorMs, reload });
     await page.getByRole('button', { name: /返回音频书库/ }).click().catch(() => {});
     await page.locator('.awBookCard').first().waitFor();
   }
