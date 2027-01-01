@@ -1681,7 +1681,8 @@ function parseZipEntries(bytes: Uint8Array, limits: Required<EpubLimits>): { ok:
     const commentLen = u16(view, pos + 32);
     const localOffset = u32(view, pos + 42);
     const name = decodeUtf8(bytes.subarray(pos + 46, pos + 46 + nameLen));
-    const path = safeZipPath(name, limits.maxPathDepth);
+    const isDirectoryEntry = name.endsWith('/');
+    const path = safeZipPath(isDirectoryEntry ? name.slice(0, -1) : name, limits.maxPathDepth);
     if (!path) return { ok: false, error: { code: 'EPUB_UNSAFE_PATH' } };
     if (size > limits.maxEntryBytes) return { ok: false, error: { code: 'EPUB_ENTRY_TOO_LARGE' } };
     total += size;
@@ -1694,7 +1695,7 @@ function parseZipEntries(bytes: Uint8Array, limits: Required<EpubLimits>): { ok:
     if (dataStart + compressedSize > bytes.length) return { ok: false, error: { code: 'CORRUPT_EPUB_DATA' } };
     const data = bytes.subarray(dataStart, dataStart + compressedSize);
     if (method !== 0 && method !== 8) return { ok: false, error: { code: 'EPUB_UNSUPPORTED_COMPRESSION' } };
-    entries.set(path, { method, data, compressedSize, size });
+    if (!isDirectoryEntry) entries.set(path, { method, data, compressedSize, size });
     pos += 46 + nameLen + extraLen + commentLen;
   }
   return { ok: true, entries };

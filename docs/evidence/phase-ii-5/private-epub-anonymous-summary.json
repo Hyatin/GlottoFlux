@@ -1,0 +1,165 @@
+{
+  "startedAt": "2027-01-01T22:52:18.460Z",
+  "completedAt": "2027-01-01T22:52:27.643Z",
+  "status": "PASS",
+  "errorCode": null,
+  "pageSizeBytes": 16384,
+  "totalElapsedMs": 9183,
+  "files": [
+    {
+      "anonymousId": "Private-EN",
+      "fileSizeBytes": 2477356,
+      "parsed": true,
+      "drmProtected": false,
+      "language": "en",
+      "warnings": [],
+      "summary": {
+        "fileCount": 1,
+        "structureValid": true,
+        "titleCount": 227,
+        "chapterCount": 227,
+        "volumeCount": 0,
+        "paragraphCount": 13212,
+        "sentenceCount": 39776,
+        "chars": 3041492,
+        "nonWhitespaceChars": 2549747,
+        "cjkChars": 92,
+        "latinWords": 529372,
+        "duplicateParagraphs": 1,
+        "duplicateSentences": 1619,
+        "suspiciousFrontMatterChapters": 0,
+        "suspiciousBackMatterChapters": 0,
+        "notesOrAppendixChapters": 0,
+        "minChapterChars": 6,
+        "maxChapterChars": 208171,
+        "medianChapterChars": 2698,
+        "maxSentenceChars": 795,
+        "meanSentenceChars": 76.46,
+        "tocCount": 0,
+        "warnings": []
+      },
+      "tocCount": 0,
+      "chapterCount": 227,
+      "chapterTitleDuplicates": 224,
+      "maxChapterPreview": {
+        "chars": 208171,
+        "paragraphs": 887,
+        "sentences": 2762
+      },
+      "emptyChapters": 0,
+      "largeParagraphsOver4000Chars": 0,
+      "unknownMarkerChapters": 227
+    },
+    {
+      "anonymousId": "Private-ZH",
+      "fileSizeBytes": 1411978,
+      "parsed": true,
+      "drmProtected": false,
+      "language": "zh",
+      "warnings": [],
+      "summary": {
+        "fileCount": 1,
+        "structureValid": true,
+        "titleCount": 61,
+        "chapterCount": 61,
+        "volumeCount": 5,
+        "paragraphCount": 12104,
+        "sentenceCount": 24367,
+        "chars": 873795,
+        "nonWhitespaceChars": 873566,
+        "cjkChars": 771334,
+        "latinWords": 1129,
+        "duplicateParagraphs": 0,
+        "duplicateSentences": 727,
+        "suspiciousFrontMatterChapters": 1,
+        "suspiciousBackMatterChapters": 4,
+        "notesOrAppendixChapters": 3,
+        "minChapterChars": 62,
+        "maxChapterChars": 138786,
+        "medianChapterChars": 4114,
+        "maxSentenceChars": 375,
+        "meanSentenceChars": 35.86,
+        "tocCount": 0,
+        "warnings": []
+      },
+      "tocCount": 0,
+      "chapterCount": 61,
+      "chapterTitleDuplicates": 3,
+      "maxChapterPreview": {
+        "chars": 138786,
+        "paragraphs": 1870,
+        "sentences": 3594
+      },
+      "emptyChapters": 0,
+      "largeParagraphsOver4000Chars": 0,
+      "unknownMarkerChapters": 13
+    }
+  ],
+  "comparison": {
+    "left": "Private-ZH",
+    "right": "Private-EN",
+    "leftFileBytes": 1411978,
+    "rightFileBytes": 2477356,
+    "chapterCountDiff": -166,
+    "sentenceCountDiff": -15409,
+    "chapterCountRatio": 0.269,
+    "sentenceCountRatio": 0.613,
+    "leftDuplicateParagraphs": 0,
+    "rightDuplicateParagraphs": 1,
+    "leftSuspectFront": 1,
+    "leftSuspectBack": 4,
+    "rightSuspectFront": 0,
+    "rightSuspectBack": 0,
+    "charsetNote": "synthetic summary only; no title/text/hash of private content exported"
+  },
+  "fullAlignment": {
+    "elapsedMs": 7332.5,
+    "matchedChapters": 42,
+    "leftChapters": 61,
+    "rightChapters": 227,
+    "leftSentences": 24367,
+    "rightSentences": 39776,
+    "groups": 5664,
+    "inferredGroups": 6,
+    "needsReviewGroups": 5658,
+    "confirmedGroups": 0,
+    "unmatchedLeft": 17412,
+    "unmatchedRight": 32881,
+    "leftCoverage": 0.2854,
+    "rightCoverage": 0.1733,
+    "orderAnomalyChapters": 0,
+    "warnings": [],
+    "note": "No human semantic truth for private novel; these are structural/candidate coverage metrics only, NOT semantic accuracy."
+  },
+  "resources": {
+    "start": {
+      "memAvailableMb": 2775.6,
+      "tempC": 52.35,
+      "swapActivityPagesPer2s": 0,
+      "violation": null
+    },
+    "parsed-Private-EN": {
+      "memAvailableMb": 2645.2,
+      "tempC": 52.35,
+      "swapActivityPagesPer2s": 0,
+      "violation": null
+    },
+    "parsed-Private-ZH": {
+      "memAvailableMb": 2645.2,
+      "tempC": 52.35,
+      "swapActivityPagesPer2s": 0,
+      "violation": null
+    },
+    "full-alignment": {
+      "memAvailableMb": 2557.1,
+      "tempC": 51.25,
+      "swapActivityPagesPer2s": 0.25,
+      "violation": null
+    }
+  },
+  "privacy": {
+    "contentPrinted": false,
+    "networkCalls": 0,
+    "externalProviders": 0
+  }
+}

@@ -5,7 +5,7 @@ export default defineConfig({
   base:'./',
   server: {
     fs: {
-      deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/*.sqlite*'],
+      deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/*.sqlite*', '**/private-fixtures/**', '**/private-fixtures'],
     },
   },
 });

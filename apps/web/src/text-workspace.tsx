@@ -41,6 +41,7 @@ import {
 import './text-workspace.css';
 
 const LazyTranslationWorkspace = lazy(() => import('./translation-workspace.tsx').then((m) => ({ default: m.TranslationWorkspace })));
+const LazyAlignmentWorkspace = lazy(() => import('./alignment-workspace.tsx').then((m) => ({ default: m.AlignmentWorkspace })));
 type TranslationTarget = Readonly<{
   bookId: string; title: string; sourceLanguage: string; sourceRevision: number;
   chapters: readonly Readonly<{ id: string; index: number; text: string }>[];
@@ -133,6 +134,7 @@ export function TextWorkspace({ t, owner }: { t: T; owner: string }) {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [translationTarget, setTranslationTarget] = useState<TranslationTarget>();
   const [translationLoading, setTranslationLoading] = useState(false);
+  const [alignmentOpen, setAlignmentOpen] = useState(false);
 
   // Import state
   const [mode, setMode] = useState<ImportMode>('file');
@@ -493,6 +495,14 @@ export function TextWorkspace({ t, owner }: { t: T; owner: string }) {
     await touchTextBook(owner, bookId);
   }
 
+  function renderAlignmentWorkspace() {
+    if (!alignmentOpen) return null;
+    return (
+      <Suspense fallback={<p className="twNote">{t('正在加载跨语言版本对齐工作区…', 'Loading cross-language alignment workspace…')}</p>}>
+        <LazyAlignmentWorkspace t={t} owner={owner} onClose={() => setAlignmentOpen(false)} />
+      </Suspense>
+    );
+  }
   async function openTranslation(book: TextBookMeta) {
     setError('');
     setTranslationLoading(true);
@@ -701,6 +711,7 @@ export function TextWorkspace({ t, owner }: { t: T; owner: string }) {
     const windowSentences = targetWindowSentences;
     return (
       <section className="textWorkspace twReader" aria-label={t('文本阅读', 'Text reading')}>
+        {renderAlignmentWorkspace()}
         {renderTranslationWorkspace()}
         <div className="twHeader">
           <div>
@@ -714,6 +725,9 @@ export function TextWorkspace({ t, owner }: { t: T; owner: string }) {
             </small>
           </div>
           <div className="twActions">
+            <button type="button" aria-label="Open cross-language alignment workspace" onClick={() => setAlignmentOpen(true)}>
+              {t('跨语言版本对齐', 'Cross-language alignment')}
+            </button>
             <button aria-label={`Translate book ${book.id}`} disabled={translationLoading} onClick={() => void openTranslation(book)}>
               {t('双语翻译', 'Translate')}
             </button>
@@ -1536,6 +1550,7 @@ export function TextWorkspace({ t, owner }: { t: T; owner: string }) {
 
   return (
     <section className="textWorkspace" aria-label={t('文本工作区', 'Text workspace')}>
+      {renderAlignmentWorkspace()}
       {renderTranslationWorkspace()}
       <div className="twHeader">
         <div>
@@ -1566,6 +1581,9 @@ export function TextWorkspace({ t, owner }: { t: T; owner: string }) {
               }}
             />
           </label>
+          <button type="button" aria-label="Open cross-language alignment workspace" onClick={() => setAlignmentOpen(true)}>
+            {t('跨语言版本对齐', 'Cross-language alignment')}
+          </button>
         </div>
       </div>
       {notice && <p role="status" className="twNote">{notice}</p>}
